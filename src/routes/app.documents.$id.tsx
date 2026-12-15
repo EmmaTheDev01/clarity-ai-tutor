@@ -1081,8 +1081,15 @@ function Message({
 
 interface QuizQuestion {
   question: string;
+  questionType?: string;
+  codeOrFormula?: string;
   options: string[];
   correctIndex: number;
+  optionExplanations?: string[];
+  stepByStepWalkthrough?: string;
+  conceptExplanation?: string;
+  socratic_explanation?: string;
+  sourceExcerpt?: string;
 }
 
 function QuizPanel({ material }: { material: any }) {
@@ -1147,15 +1154,42 @@ function QuizPanel({ material }: { material: any }) {
             items: {
               type: "OBJECT",
               properties: {
+                questionType: {
+                  type: "STRING",
+                  enum: [
+                    "Code Trace",
+                    "Calculation",
+                    "Debug / Edge Case",
+                    "Mechanism",
+                    "Applied Scenario",
+                  ],
+                },
                 question: { type: "STRING" },
+                codeOrFormula: { type: "STRING" },
                 options: {
                   type: "ARRAY",
                   items: { type: "STRING" },
                 },
                 correctIndex: { type: "INTEGER" },
-                socratic_explanation: { type: "STRING" },
+                optionExplanations: {
+                  type: "ARRAY",
+                  items: { type: "STRING" },
+                },
+                stepByStepWalkthrough: { type: "STRING" },
+                conceptExplanation: { type: "STRING" },
+                sourceExcerpt: { type: "STRING" },
               },
-              required: ["question", "options", "correctIndex"],
+              required: [
+                "questionType",
+                "question",
+                "codeOrFormula",
+                "options",
+                "correctIndex",
+                "optionExplanations",
+                "stepByStepWalkthrough",
+                "conceptExplanation",
+                "sourceExcerpt",
+              ],
             },
           },
         },
@@ -1163,11 +1197,11 @@ function QuizPanel({ material }: { material: any }) {
       };
 
       const result = await generateGeminiStructured<{
-        questions: Array<{ question: string; options: string[]; correctIndex: number; socratic_explanation?: string }>;
+        questions: QuizQuestion[];
       }>({
         systemInstruction:
-          "You are PureLearn AI, an expert assessment author. Write questions answerable ONLY from the concepts, definitions, formulas, code behaviour, and processes in the provided material body. NEVER ask about the material's title, file name, course name, workspace, or app symbols. Prefer why/how/what-happens-if questions. Exactly 4 options each, plausible distractors, varied correctIndex (0-3).",
-        prompt: `Generate exactly 5 multiple-choice questions testing understanding of this material body.\n\n=== MATERIAL BODY START ===\n${contentExcerpt.slice(0, 12000)}\n=== MATERIAL BODY END ===`,
+          "You are PureLearn AI, an elite technical instructor authoring a hands-on, teachful technical quiz (NOT an essay quiz). Ask concrete problem-solving questions: trace short code snippets, spot bugs/edge cases, compute formulas, or predict mechanism behavior. Include a 3-8 line fenced code block or $$...$$ formula in codeOrFormula whenever the material has code or math. Keep questions to 1-2 sentences and options SHORT and punchy (values, outputs, expressions, or 2-12 word phrases — never essay sentences). NEVER ask about the title, course name, workspace, or app symbols. Provide 4 targeted optionExplanations diagnosing why each wrong option fails, a 2-4 step stepByStepWalkthrough teaching how to solve it, a crisp conceptExplanation takeaway, and a verbatim sourceExcerpt from the material body.",
+        prompt: `Generate exactly 5 technical, teachful multiple-choice questions strictly from this material body.\n\n=== MATERIAL BODY START ===\n${contentExcerpt.slice(0, 12000)}\n=== MATERIAL BODY END ===`,
         responseSchema: quizSchema,
         maxOutputTokens: 4096,
       });
@@ -1183,6 +1217,7 @@ function QuizPanel({ material }: { material: any }) {
         .insert({
           title: `Quiz for ${material.title}`,
           teacher_id: creatorId,
+          material_id: material.id,
           questions: parsedQuestions,
         })
         .select("*")
@@ -1196,7 +1231,11 @@ function QuizPanel({ material }: { material: any }) {
         .eq("id", material.id);
 
       setQuiz(newQuiz);
-      toast.success("AI Quiz generated successfully!");
+      setActiveQuestionIdx(0);
+      setSelectedOption(null);
+      setHasSubmitted(false);
+      setScore(0);
+      toast.success("Technical AI Quiz generated!");
     } catch (err) {
       console.warn("Quiz generation failed:", err);
       toast.error("Failed to generate quiz automatically. Please try again.");
@@ -1326,12 +1365,36 @@ function QuizPanel({ material }: { material: any }) {
 
   return (
     <Card className="p-6 md:p-8 bg-elevated/15 border border-border/50 rounded-2xl">
-      <div className="text-[10px] uppercase font-bold text-muted-foreground mb-2">
-        Question {activeQuestionIdx + 1} of {questions.length}
+      <div className="flex items-center justify-between gap-2 mb-3">
+        <div className="flex items-center gap-2 flex-wrap">
+          <span className="text-[10px] uppercase font-bold text-muted-foreground">
+            Question {activeQuestionIdx + 1} of {questions.length}
+          </span>
+          {currentQ.questionType && (
+            <span className="rounded-full border border-primary/25 bg-primary/10 px-2.5 py-0.5 text-[10px] font-bold uppercase tracking-wider text-primary">
+              {currentQ.questionType}
+            </span>
+          )}
+        </div>
+        <button
+          type="button"
+          onClick={handleGenerateQuiz}
+          disabled={generating}
+          className="text-[11px] font-semibold text-muted-foreground hover:text-foreground px-2.5 py-1 rounded-full border border-border hover:bg-muted transition disabled:opacity-50"
+        >
+          {generating ? "Generating..." : "New Questions"}
+        </button>
       </div>
-      <h3 className="text-base font-bold text-foreground mb-6 leading-snug">
-        {currentQ.question}
-      </h3>
+
+      <div className="text-base font-bold text-foreground mb-4 leading-snug [&_p]:m-0">
+        <MarkdownRenderer content={currentQ.question} />
+      </div>
+
+      {currentQ.codeOrFormula && currentQ.codeOrFormula.trim().length > 0 && (
+        <div className="mb-5 rounded-xl border border-border/80 bg-muted/30 p-3.5 overflow-x-auto text-xs sm:text-sm">
+          <MarkdownRenderer content={currentQ.codeOrFormula} />
+        </div>
+      )}
 
       <div className="space-y-2.5 mb-6">
         {currentQ.options.map((opt, idx) => {
@@ -1341,9 +1404,9 @@ function QuizPanel({ material }: { material: any }) {
           let btnClass = "border-border bg-background hover:bg-muted/40";
           if (hasSubmitted) {
             if (isCorrect) {
-              btnClass = "border-emerald-500/30 bg-emerald-500/10 text-emerald-400 font-medium";
+              btnClass = "border-emerald-500/40 bg-emerald-500/10 text-emerald-600 dark:text-emerald-300 font-medium";
             } else if (isSelected) {
-              btnClass = "border-rose-500/30 bg-rose-500/10 text-rose-400 font-medium";
+              btnClass = "border-rose-500/40 bg-rose-500/10 text-rose-600 dark:text-rose-300 font-medium";
             } else {
               btnClass = "border-border bg-background opacity-60";
             }
@@ -1356,18 +1419,61 @@ function QuizPanel({ material }: { material: any }) {
               key={idx}
               disabled={hasSubmitted}
               onClick={() => setSelectedOption(idx)}
-              className={`flex w-full items-center gap-3 rounded-xl border px-4 py-3 text-left text-xs transition duration-200 ${btnClass}`}
+              className={`flex w-full items-start gap-3 rounded-xl border px-4 py-3 text-left text-xs transition duration-200 ${btnClass}`}
             >
-              <span className={`flex h-5 w-5 shrink-0 items-center justify-center rounded-full border text-[10px] ${
+              <span className={`flex h-5 w-5 shrink-0 items-center justify-center rounded-full border text-[10px] mt-0.5 ${
                 isSelected ? "border-primary bg-primary text-primary-foreground" : "border-border"
               }`}>
                 {String.fromCharCode(65 + idx)}
               </span>
-              <span>{opt}</span>
+              <div className="min-w-0 flex-1 [&_p]:m-0">
+                <MarkdownRenderer content={opt} />
+              </div>
             </button>
           );
         })}
       </div>
+
+      {hasSubmitted && (
+        <div className="mb-6 space-y-3">
+          {selectedOption !== null &&
+            selectedOption !== currentQ.correctIndex &&
+            currentQ.optionExplanations?.[selectedOption] && (
+              <div className="rounded-xl border border-rose-500/30 bg-rose-500/10 p-3.5 text-xs space-y-1">
+                <div className="font-bold text-rose-600 dark:text-rose-400">
+                  Why Option {String.fromCharCode(65 + selectedOption)} misses the mark
+                </div>
+                <div className="text-foreground/95 [&_p]:m-0">
+                  <MarkdownRenderer content={currentQ.optionExplanations[selectedOption]} />
+                </div>
+              </div>
+            )}
+
+          {(currentQ.conceptExplanation || currentQ.socratic_explanation || currentQ.stepByStepWalkthrough) && (
+            <div className="rounded-xl border border-emerald-500/30 bg-emerald-500/10 p-3.5 text-xs space-y-2">
+              <div className="font-bold text-emerald-600 dark:text-emerald-400">
+                Key Takeaway &amp; Walkthrough
+              </div>
+              {(currentQ.conceptExplanation || currentQ.socratic_explanation) && (
+                <div className="text-foreground [&_p]:m-0">
+                  <MarkdownRenderer content={currentQ.conceptExplanation || currentQ.socratic_explanation || ""} />
+                </div>
+              )}
+              {currentQ.stepByStepWalkthrough && (
+                <div className="rounded-lg border border-emerald-500/20 bg-background/70 p-3 text-foreground/95">
+                  <MarkdownRenderer content={currentQ.stepByStepWalkthrough} />
+                </div>
+              )}
+              {currentQ.sourceExcerpt && (
+                <blockquote className="border-l-2 border-emerald-500/50 pl-3 text-[11px] text-muted-foreground italic">
+                  <span className="not-italic font-semibold text-foreground/80">From your material: </span>
+                  “{currentQ.sourceExcerpt}”
+                </blockquote>
+              )}
+            </div>
+          )}
+        </div>
+      )}
 
       <div className="flex justify-between items-center border-t border-border/40 pt-4">
         <button

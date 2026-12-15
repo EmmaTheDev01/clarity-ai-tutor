@@ -10,6 +10,7 @@ import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { Progress } from "@/components/ui/progress";
 import { SvgBadge, getUnderstandingCategory } from "@/components/ui/svg-badges";
+import { MarkdownRenderer } from "@/components/markdown";
 import { generateGeminiStructured } from "@/lib/gemini";
 import { supabase } from "@/lib/supabase";
 import { triggerCelebration, unlockBadge } from "@/lib/celebration";
@@ -23,13 +24,27 @@ import {
   Zap,
   HelpCircle,
   AlertCircle,
+  Code2,
+  XCircle,
+  ListChecks,
 } from "lucide-react";
 import { toast } from "sonner";
 
+export type QuizQuestionType =
+  | "Code Trace"
+  | "Calculation"
+  | "Debug / Edge Case"
+  | "Mechanism"
+  | "Applied Scenario";
+
 export interface QuizQuestion {
   question: string;
+  questionType?: QuizQuestionType;
+  codeOrFormula?: string;
   options: string[];
   correctIndex: number;
+  optionExplanations?: string[];
+  stepByStepWalkthrough?: string;
   empoweringAnalogyHint: string;
   conceptExplanation: string;
   sourceExcerpt?: string;
@@ -74,7 +89,7 @@ function sampleContent(text: string, maxChars = 14000): string {
   ].join("");
 }
 
-/** Keeps only well-formed, content-grounded questions. */
+/** Keeps only well-formed, technical, content-grounded questions. */
 function validateQuestions(raw: QuizQuestion[]): QuizQuestion[] {
   return (raw || []).filter((q) => {
     if (!q || typeof q.question !== "string" || !Array.isArray(q.options)) return false;
@@ -86,13 +101,21 @@ function validateQuestions(raw: QuizQuestion[]): QuizQuestion[] {
   });
 }
 
-/** A stored quiz is reusable only if it was generated from material content (has source excerpts). */
+/** A stored quiz is reusable only if it is grounded AND includes the teachful technical fields. */
 function isGroundedQuiz(questions: unknown): questions is QuizQuestion[] {
   return (
     Array.isArray(questions) &&
     questions.length > 0 &&
     questions.every(
-      (q: any) => q && typeof q.sourceExcerpt === "string" && q.sourceExcerpt.trim().length > 0 && !META_QUESTION_RE.test(q.question || "")
+      (q: any) =>
+        q &&
+        typeof q.sourceExcerpt === "string" &&
+        q.sourceExcerpt.trim().length > 0 &&
+        Array.isArray(q.optionExplanations) &&
+        q.optionExplanations.length === 4 &&
+        typeof q.stepByStepWalkthrough === "string" &&
+        q.stepByStepWalkthrough.trim().length > 0 &&
+        !META_QUESTION_RE.test(q.question || "")
     )
   );
 }
@@ -231,7 +254,7 @@ export function MaterialQuizModal({
 
         const materialBody = sampleContent(sourceText);
 
-        // 4. Generate questions grounded in specific facts, definitions, and mechanisms from the body
+        // 4. Generate technical, non-essay, teachful questions grounded strictly in the material body
         const schema = {
           type: "OBJECT",
           properties: {
@@ -240,21 +263,67 @@ export function MaterialQuizModal({
               items: {
                 type: "OBJECT",
                 properties: {
-                  question: { type: "STRING" },
-                  options: { type: "ARRAY", items: { type: "STRING" } },
+                  questionType: {
+                    type: "STRING",
+                    enum: [
+                      "Code Trace",
+                      "Calculation",
+                      "Debug / Edge Case",
+                      "Mechanism",
+                      "Applied Scenario",
+                    ],
+                  },
+                  question: {
+                    type: "STRING",
+                    description:
+                      "Crisp 1-2 sentence technical question (no essay prose). Use inline `code` or $math$ where appropriate.",
+                  },
+                  codeOrFormula: {
+                    type: "STRING",
+                    description:
+                      "Optional concise fenced code block (3-8 lines, e.g. ```python ... ```) or display LaTeX formula ($$...$$) that the student must trace, debug, or evaluate. Leave empty string if not needed.",
+                  },
+                  options: {
+                    type: "ARRAY",
+                    items: { type: "STRING" },
+                    description:
+                      "Exactly 4 SHORT, crisp technical options (values, outputs, expressions, formulas, or 2-12 word phrases — NEVER essay sentences). Use `code` or $math$ when fitting.",
+                  },
                   correctIndex: { type: "INTEGER" },
+                  optionExplanations: {
+                    type: "ARRAY",
+                    items: { type: "STRING" },
+                    description:
+                      "Exactly 4 targeted 1-sentence explanations (matching options 0-3). For wrong options, explain the exact technical bug/misconception (e.g. off-by-one, wrong sign, complexity error). For the correct option, explain why it holds.",
+                  },
+                  stepByStepWalkthrough: {
+                    type: "STRING",
+                    description:
+                      "Concise 2-4 step numbered technical walkthrough (markdown, using `code` or $math$) teaching the student HOW to solve/derive the answer.",
+                  },
                   sourceExcerpt: {
                     type: "STRING",
                     description:
                       "A short verbatim quote (1-2 sentences) copied from the MATERIAL BODY that proves the correct answer.",
                   },
-                  empoweringAnalogyHint: { type: "STRING" },
-                  conceptExplanation: { type: "STRING" },
+                  empoweringAnalogyHint: {
+                    type: "STRING",
+                    description:
+                      "A brief technical or intuitive nudge that helps the student rethink without giving away the answer.",
+                  },
+                  conceptExplanation: {
+                    type: "STRING",
+                    description: "A crisp 1-2 sentence key takeaway rule the student should remember.",
+                  },
                 },
                 required: [
+                  "questionType",
                   "question",
+                  "codeOrFormula",
                   "options",
                   "correctIndex",
+                  "optionExplanations",
+                  "stepByStepWalkthrough",
                   "sourceExcerpt",
                   "empoweringAnalogyHint",
                   "conceptExplanation",
@@ -265,23 +334,32 @@ export function MaterialQuizModal({
           required: ["questions"],
         };
 
-        const systemInstruction = `You are PureLearn AI, an expert assessment author. You write multiple-choice questions that test whether a student understood the ACTUAL CONTENT of a study material.
+        const systemInstruction = `You are PureLearn AI, an elite technical instructor (MIT/Stanford STEM caliber) authoring a hands-on, teachful technical quiz from a student's study material.
 
-STRICT RULES:
-1. Every question MUST be answerable ONLY from the MATERIAL BODY: its concepts, definitions, formulas, code behaviour, processes, cause-and-effect relationships, examples, and conclusions.
-2. NEVER ask about the material's title, file name, course name, workspace, platform, chat interface, or symbols/commands of the app (e.g. "@", "what does the title mean", "in the context of this workspace"). Treat the title as invisible.
-3. Prefer "why", "how", "what happens if", "which statement is correct", and applied/worked-example questions over trivial recall.
-4. Exactly 4 options per question. One clearly correct answer; the 3 distractors must be plausible misconceptions drawn from the same topic.
-5. correctIndex is the 0-based index (0-3) of the correct option. Vary the position of the correct answer.
-6. sourceExcerpt must be a short VERBATIM quote from the MATERIAL BODY that supports the correct answer.
-7. empoweringAnalogyHint: a vivid everyday analogy that nudges toward the answer without giving it away.
-8. conceptExplanation: 1-2 sentences explaining why the correct answer is right, referencing the material.
-9. Cover different sections of the material — do not repeat the same concept.`;
+STRICT TECHNICAL & PEDAGOGICAL RULES:
+1. TECHNICAL, NOT ESSAY:
+   - Ask concrete, problem-solving questions: trace a short code snippet's output, spot a bug/edge case, compute/evaluate a formula with specific values, predict system/algorithm behavior, or apply a mechanism to a concrete scenario.
+   - NEVER write vague essay-style questions ("Which statement best summarizes...", "What is the definition of...").
+   - Whenever the material involves code, syntax, algorithms, equations, or data structures, include a short, concrete snippet in \`codeOrFormula\` (3-8 lines of fenced code like \`\`\`python ... \`\`\` or display LaTeX \`$$...$$\`) that the student must actively trace or solve.
+   - Keep \`question\` crisp (1-2 sentences). Keep every option in \`options\` SHORT and PUNCHY (exact outputs, values, expressions, formulas, or 2-12 word technical phrases — NEVER long multi-clause sentences).
+2. STRICTLY GROUNDED IN THE MATERIAL BODY:
+   - Every question MUST be grounded in the MATERIAL BODY below.
+   - NEVER ask about the material's title, file name, course name, workspace, platform, or app UI symbols (e.g. "@"). Treat the title as invisible.
+   - \`sourceExcerpt\` must be a short VERBATIM quote from the MATERIAL BODY supporting the answer.
+3. DEEPLY TEACHFUL FEEDBACK:
+   - \`optionExplanations\`: 4 sharp 1-sentence diagnostics (index 0-3 matching \`options\`). Each wrong option's explanation must diagnose the EXACT technical error (e.g., "Forgets that range(5) stops at 4, not 5" or "Confuses $O(n \\log n)$ with $O(n^2)$").
+   - \`stepByStepWalkthrough\`: A crisp 2-4 step numbered breakdown (using inline \`code\` or \`$math$\`) teaching the student the exact method to solve the problem.
+   - \`empoweringAnalogyHint\`: A short intuitive or technical nudge that guides without spoiling.
+   - \`conceptExplanation\`: A memorable 1-2 sentence technical rule/takeaway.
+4. VARIETY & DISTRACTORS:
+   - Mix question types across the 5 questions and cover different parts of the material.
+   - Distractors must be realistic technical mistakes (off-by-one errors, inverted signs, wrong complexity, common edge-case bugs) — never obviously silly choices.
+   - Vary \`correctIndex\` across 0, 1, 2, 3.`;
 
         const buildPrompt = (strict: boolean) =>
-          `Write 5 multiple-choice questions testing understanding of the material body below.${
+          `Write 5 hands-on, technical, teachful multiple-choice questions from the material body below (NOT essay/definition questions).${
             strict
-              ? "\n\nIMPORTANT: Your previous attempt asked about the title/workspace or lacked verbatim source quotes. Ask ONLY about the concepts explained in the body and include a verbatim sourceExcerpt for each."
+              ? "\n\nIMPORTANT: Your previous attempt lacked verbatim source excerpts or asked meta/title questions. Ground every question in the material body, include a verbatim sourceExcerpt, and keep options crisp and technical."
               : ""
           }\n\n=== MATERIAL BODY START ===\n${materialBody}\n=== MATERIAL BODY END ===`;
 
@@ -512,9 +590,9 @@ STRICT RULES:
 
   return (
     <Dialog open={isOpen} onOpenChange={(open) => !open && onClose()}>
-      <DialogContent className="max-w-2xl bg-card border-border shadow-2xl p-0 overflow-hidden sm:rounded-2xl">
+      <DialogContent className="max-w-2xl max-h-[90vh] flex flex-col bg-card border-border shadow-2xl p-0 overflow-hidden sm:rounded-2xl">
         {/* Header */}
-        <div className="px-6 py-5 border-b border-border/60 flex items-start justify-between">
+        <div className="px-6 py-5 border-b border-border/60 flex items-start justify-between shrink-0">
           <div>
             <DialogTitle className="text-lg font-bold text-foreground tracking-tight flex items-center gap-2">
               <HelpCircle className="w-5 h-5 text-primary" />
@@ -544,7 +622,7 @@ STRICT RULES:
         </div>
 
         {/* Content Body */}
-        <div className="p-6">
+        <div className="p-6 overflow-y-auto flex-1">
           {loading ? (
             <div className="py-14 flex flex-col items-center justify-center space-y-4 text-center">
               <div className="w-14 h-14 rounded-2xl bg-primary/10 flex items-center justify-center animate-pulse border border-primary/20">
@@ -663,13 +741,26 @@ STRICT RULES:
               </div>
 
               {/* Question text */}
-              <div className="space-y-2">
-                <span className="text-[11px] font-bold uppercase tracking-wider text-muted-foreground">
-                  Question {currentIndex + 1}
-                </span>
-                <h3 className="text-base sm:text-lg font-bold text-foreground leading-snug">
-                  {currentQ.question}
-                </h3>
+              <div className="space-y-2.5">
+                <div className="flex items-center gap-2 flex-wrap">
+                  <span className="text-[11px] font-bold uppercase tracking-wider text-muted-foreground">
+                    Question {currentIndex + 1}
+                  </span>
+                  {currentQ.questionType && (
+                    <span className="inline-flex items-center gap-1 rounded-full border border-primary/25 bg-primary/10 px-2.5 py-0.5 text-[10px] font-bold uppercase tracking-wider text-primary">
+                      <Code2 className="w-3 h-3" />
+                      {currentQ.questionType}
+                    </span>
+                  )}
+                </div>
+                <div className="text-base sm:text-lg font-bold text-foreground leading-snug [&_*]:!text-base sm:[&_*]:!text-lg [&_p]:m-0">
+                  <MarkdownRenderer content={currentQ.question} />
+                </div>
+                {currentQ.codeOrFormula && currentQ.codeOrFormula.trim().length > 0 && (
+                  <div className="rounded-xl border border-border/80 bg-muted/30 p-3.5 overflow-x-auto text-xs sm:text-sm">
+                    <MarkdownRenderer content={currentQ.codeOrFormula} />
+                  </div>
+                )}
               </div>
 
               {/* Multiple Choice Options */}
@@ -710,42 +801,71 @@ STRICT RULES:
                       >
                         {String.fromCharCode(65 + idx)}
                       </div>
-                      <span className={`text-xs sm:text-sm leading-relaxed ${textStyle}`}>
-                        {opt}
-                      </span>
+                      <div className={`min-w-0 flex-1 text-xs sm:text-sm leading-relaxed [&_p]:m-0 ${textStyle}`}>
+                        <MarkdownRenderer content={opt} />
+                      </div>
                     </button>
                   );
                 })}
               </div>
 
-              {/* Socratic Hint / Analogy */}
+              {/* Targeted Wrong-Answer Diagnosis + Hint */}
               {showAnalogy && (
-                <div className="p-4 rounded-xl border border-amber-500/30 bg-amber-500/10 space-y-2 animate-in fade-in zoom-in-95 duration-200">
-                  <div className="flex items-center space-x-2 text-amber-600 dark:text-amber-400 font-bold text-xs">
-                    <Lightbulb className="w-4 h-4" />
-                    <span>Intuitive Mental Model Hint</span>
+                <div className="space-y-3 animate-in fade-in zoom-in-95 duration-200">
+                  {selectedOption !== null && currentQ.optionExplanations?.[selectedOption] && (
+                    <div className="p-4 rounded-xl border border-rose-500/30 bg-rose-500/10 space-y-1.5">
+                      <div className="flex items-center space-x-2 text-rose-600 dark:text-rose-400 font-bold text-xs">
+                        <XCircle className="w-4 h-4 shrink-0" />
+                        <span>Why Option {String.fromCharCode(65 + selectedOption)} misses the mark</span>
+                      </div>
+                      <div className="text-xs text-foreground/95 leading-relaxed [&_p]:m-0">
+                        <MarkdownRenderer content={currentQ.optionExplanations[selectedOption]} />
+                      </div>
+                    </div>
+                  )}
+
+                  <div className="p-4 rounded-xl border border-amber-500/30 bg-amber-500/10 space-y-1.5">
+                    <div className="flex items-center space-x-2 text-amber-600 dark:text-amber-400 font-bold text-xs">
+                      <Lightbulb className="w-4 h-4 shrink-0" />
+                      <span>Technical Hint</span>
+                    </div>
+                    <div className="text-xs text-foreground/90 leading-relaxed [&_p]:m-0">
+                      <MarkdownRenderer content={currentQ.empoweringAnalogyHint} />
+                    </div>
+                    <p className="text-[11px] text-muted-foreground font-medium pt-0.5">
+                      Use this clue to re-evaluate the options and try again.
+                    </p>
                   </div>
-                  <p className="text-xs text-foreground/90 leading-relaxed italic">
-                    "{currentQ.empoweringAnalogyHint}"
-                  </p>
-                  <p className="text-[11px] text-muted-foreground font-medium pt-1">
-                    Try choosing the answer that best captures this relationship.
-                  </p>
                 </div>
               )}
 
-              {/* Correct Feedback Explanation */}
+              {/* Teachful Correct Feedback: Walkthrough + Core Principle + Source */}
               {answeredCorrectly && (
-                <div className="p-4 rounded-xl border border-emerald-500/30 bg-emerald-500/10 space-y-1.5 animate-in fade-in zoom-in-95 duration-200">
-                  <div className="flex items-center space-x-2 text-emerald-600 dark:text-emerald-400 font-bold text-xs">
-                    <CheckCircle2 className="w-4 h-4" />
-                    <span>Core Principle Understood!</span>
+                <div className="p-4 rounded-xl border border-emerald-500/30 bg-emerald-500/10 space-y-3 animate-in fade-in zoom-in-95 duration-200">
+                  <div className="space-y-1">
+                    <div className="flex items-center space-x-2 text-emerald-600 dark:text-emerald-400 font-bold text-xs">
+                      <CheckCircle2 className="w-4 h-4 shrink-0" />
+                      <span>Correct — Key Takeaway</span>
+                    </div>
+                    <div className="text-xs text-foreground leading-relaxed [&_p]:m-0">
+                      <MarkdownRenderer content={currentQ.conceptExplanation} />
+                    </div>
                   </div>
-                  <p className="text-xs text-foreground leading-relaxed">
-                    {currentQ.conceptExplanation}
-                  </p>
+
+                  {currentQ.stepByStepWalkthrough && (
+                    <div className="rounded-lg border border-emerald-500/20 bg-background/70 p-3 space-y-1.5">
+                      <div className="flex items-center space-x-1.5 text-[11px] font-bold uppercase tracking-wider text-emerald-700 dark:text-emerald-300">
+                        <ListChecks className="w-3.5 h-3.5" />
+                        <span>Step-by-Step Walkthrough</span>
+                      </div>
+                      <div className="text-xs text-foreground/95 leading-relaxed">
+                        <MarkdownRenderer content={currentQ.stepByStepWalkthrough} />
+                      </div>
+                    </div>
+                  )}
+
                   {currentQ.sourceExcerpt && (
-                    <blockquote className="mt-2 border-l-2 border-emerald-500/50 pl-3 text-[11px] text-muted-foreground italic leading-relaxed">
+                    <blockquote className="border-l-2 border-emerald-500/50 pl-3 text-[11px] text-muted-foreground italic leading-relaxed">
                       <span className="not-italic font-semibold text-foreground/80">From your material: </span>
                       “{currentQ.sourceExcerpt}”
                     </blockquote>
