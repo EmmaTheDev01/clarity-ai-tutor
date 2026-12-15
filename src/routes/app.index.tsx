@@ -923,6 +923,20 @@ function Dashboard() {
     }, 1500);
   };
 
+  // Builds quiz source text from the material body plus recent tutor explanations (never just the title)
+  const buildQuizSourceContent = (doc: LearningMaterial | null, extra = "") => {
+    const docId = doc?.id || "general";
+    const body = (doc?.content || "").replace(/^General chat workspace$/im, "").trim();
+    const recentExplanations = (chatHistories[docId] || [])
+      .filter((m) => m.from === "ai" && m.text && m.text.length > 80)
+      .slice(-4)
+      .map((m) => m.text)
+      .join("\n\n");
+    return [body, recentExplanations ? `Tutor explanations from this session:\n${recentExplanations}` : "", extra]
+      .filter(Boolean)
+      .join("\n\n");
+  };
+
   // Execute Socratic in-chat commands (@quiz, @flashcards, @audio, @all)
   const executeChatCommand = async (
     cmdType: "quiz" | "flashcards" | "audio" | "all",
@@ -934,7 +948,7 @@ function Dashboard() {
     if (cmdType === "quiz") {
       setQuizModalMaterial({
         title: targetDoc.title || "Active Discussion",
-        content: `${targetDoc.content || ""}\n${extraInstructions ? "Focus: " + extraInstructions : ""}`,
+        content: buildQuizSourceContent(targetDoc, extraInstructions ? `Focus area requested by the student: ${extraInstructions}` : ""),
         id: targetDoc.id,
       });
       setIsQuizModalOpen(true);
@@ -2833,7 +2847,7 @@ ${baseContent || "None provided."}
                   onClick={() => {
                     setQuizModalMaterial({
                       title: activeDoc?.title || "Active Discussion",
-                      content: activeDoc?.content || "",
+                      content: buildQuizSourceContent(activeDoc),
                       id: activeDoc?.id,
                     });
                     setIsQuizModalOpen(true);
@@ -3014,7 +3028,7 @@ ${baseContent || "None provided."}
                                 onClick={() => {
                                   setQuizModalMaterial({
                                     title: msg.commandAction?.materialTitle || activeDoc?.title || "Active Discussion",
-                                    content: activeDoc?.content || "",
+                                    content: buildQuizSourceContent(activeDoc),
                                     id: msg.commandAction?.materialId || activeDoc?.id,
                                   });
                                   setIsQuizModalOpen(true);

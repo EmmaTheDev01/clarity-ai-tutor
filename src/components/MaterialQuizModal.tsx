@@ -32,6 +32,69 @@ export interface QuizQuestion {
   correctIndex: number;
   empoweringAnalogyHint: string;
   conceptExplanation: string;
+  sourceExcerpt?: string;
+}
+
+const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+// Placeholder strings that are not real study content
+const PLACEHOLDER_PATTERNS = [
+  /^general chat workspace$/gim,
+  /\[Supplemental Attachment:[^\]]*\]/g,
+  /^Content integrated\.?$/gim,
+];
+
+// Questions about the title / workspace / meta-context instead of the actual material
+const META_QUESTION_RE =
+  /(\bworkspace\b|in the context of (the|this) (course|material|workspace|document)|the title of|this (material|document|course)'s (title|name)|what (is|does) the (title|name)|symbol typically signify|uploaded (file|material)|study material (called|named))/i;
+
+/** Strips flashcards, placeholders, and noise so only real lesson content remains. */
+function cleanMaterialText(raw?: string | null): string {
+  if (!raw) return "";
+  let text = raw;
+  const fcIdx = text.indexOf("[FLASHCARDS]");
+  if (fcIdx !== -1) text = text.slice(0, fcIdx);
+  for (const re of PLACEHOLDER_PATTERNS) text = text.replace(re, "");
+  return text.replace(/\n{3,}/g, "\n\n").trim();
+}
+
+/** Samples the beginning, middle, and end of long materials so questions cover the whole document. */
+function sampleContent(text: string, maxChars = 14000): string {
+  if (text.length <= maxChars) return text;
+  const head = Math.floor(maxChars * 0.45);
+  const mid = Math.floor(maxChars * 0.3);
+  const tail = maxChars - head - mid;
+  const midStart = Math.floor(text.length / 2 - mid / 2);
+  return [
+    text.slice(0, head),
+    "\n\n[...]\n\n",
+    text.slice(midStart, midStart + mid),
+    "\n\n[...]\n\n",
+    text.slice(text.length - tail),
+  ].join("");
+}
+
+/** Keeps only well-formed, content-grounded questions. */
+function validateQuestions(raw: QuizQuestion[]): QuizQuestion[] {
+  return (raw || []).filter((q) => {
+    if (!q || typeof q.question !== "string" || !Array.isArray(q.options)) return false;
+    if (q.options.length !== 4) return false;
+    if (typeof q.correctIndex !== "number" || q.correctIndex < 0 || q.correctIndex > 3) return false;
+    if (META_QUESTION_RE.test(q.question)) return false;
+    if (!q.sourceExcerpt || q.sourceExcerpt.trim().length < 15) return false;
+    return true;
+  });
+}
+
+/** A stored quiz is reusable only if it was generated from material content (has source excerpts). */
+function isGroundedQuiz(questions: unknown): questions is QuizQuestion[] {
+  return (
+    Array.isArray(questions) &&
+    questions.length > 0 &&
+    questions.every(
+      (q: any) => q && typeof q.sourceExcerpt === "string" && q.sourceExcerpt.trim().length > 0 && !META_QUESTION_RE.test(q.question || "")
+    )
+  );
 }
 
 interface MaterialQuizModalProps {
@@ -54,6 +117,7 @@ export function MaterialQuizModal({
   const resolvedTitle = materialTitle || "Learning Material";
   const resolvedContent = materialContent || "";
   const [loading, setLoading] = useState(false);
+  const [regenerateNonce, setRegenerateNonce] = useState(0);
   const [emptyNotice, setEmptyNotice] = useState<string | null>(null);
   const [activeQuizId, setActiveQuizId] = useState<string | null>(null);
   const [questions, setQuestions] = useState<QuizQuestion[]>([]);
@@ -85,119 +149,113 @@ export function MaterialQuizModal({
     setEmptyNotice(null);
   }
 
-  // Load real quiz from Supabase or generate and persist authentic quiz
+  // Load an existing grounded quiz or generate a new one strictly from the material's actual content
   useEffect(() => {
     if (!isOpen) {
       resetState();
       return;
     }
 
+    let cancelled = false;
+    const forceRegenerate = regenerateNonce > 0;
+
     async function loadOrGenerateQuiz() {
       setLoading(true);
       resetState();
+      setQuestions([]);
 
       try {
-        const isValidUuid =
-          materialId &&
-          /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(materialId);
+        const isValidUuid = Boolean(materialId && UUID_RE.test(materialId));
 
-        // 1. Check if a real quiz already exists in the database
+        // 1. Always read the freshest material body from the database — never rely on the title
+        let dbContent = "";
+        let linkedQuizId: string | null = null;
         if (isValidUuid) {
-          // Check materials.quiz_id
           const { data: matData } = await supabase
             .from("materials")
-            .select("id, title, content, quiz_id")
+            .select("id, content, quiz_id")
             .eq("id", materialId)
             .maybeSingle();
+          dbContent = matData?.content || "";
+          linkedQuizId = matData?.quiz_id || null;
+        }
 
-          if (matData?.quiz_id) {
-            const { data: existingQuiz } = await supabase
+        // 2. Reuse a stored quiz only if it was grounded in material content (skip old title-based quizzes)
+        if (isValidUuid && !forceRegenerate) {
+          let existing: { id: string; questions: unknown } | null = null;
+
+          if (linkedQuizId) {
+            const { data } = await supabase
               .from("quizzes")
-              .select("*")
-              .eq("id", matData.quiz_id)
+              .select("id, questions")
+              .eq("id", linkedQuizId)
               .maybeSingle();
-
-            if (
-              existingQuiz?.questions &&
-              Array.isArray(existingQuiz.questions) &&
-              existingQuiz.questions.length > 0
-            ) {
-              setQuestions(existingQuiz.questions as QuizQuestion[]);
-              setActiveQuizId(existingQuiz.id);
-              setLoading(false);
-              return;
-            }
+            existing = data;
+          }
+          if (!existing || !isGroundedQuiz(existing.questions)) {
+            const { data } = await supabase
+              .from("quizzes")
+              .select("id, questions")
+              .eq("material_id", materialId)
+              .order("created_at", { ascending: false })
+              .limit(1)
+              .maybeSingle();
+            if (data) existing = data;
           }
 
-          // Check if quizzes table has material_id linked
-          const { data: existingQuizByMat } = await supabase
-            .from("quizzes")
-            .select("*")
-            .eq("material_id", materialId)
-            .maybeSingle();
-
-          if (
-            existingQuizByMat?.questions &&
-            Array.isArray(existingQuizByMat.questions) &&
-            existingQuizByMat.questions.length > 0
-          ) {
-            setQuestions(existingQuizByMat.questions as QuizQuestion[]);
-            setActiveQuizId(existingQuizByMat.id);
-            // Re-link material if needed
-            if (!matData?.quiz_id) {
-              await supabase
-                .from("materials")
-                .update({ quiz_id: existingQuizByMat.id })
-                .eq("id", materialId);
-            }
+          if (existing && isGroundedQuiz(existing.questions)) {
+            if (cancelled) return;
+            setQuestions(existing.questions);
+            setActiveQuizId(existing.id);
             setLoading(false);
             return;
           }
         }
 
-        // 2. If no existing quiz, check if material content is sufficient for authentic generation
-        const textSample = (resolvedContent || resolvedTitle).slice(0, 3500).trim();
-        if (textSample.length < 30) {
+        // 3. Build the source text from real content only (database body + any passed-in lesson/chat text)
+        const cleanedDb = cleanMaterialText(dbContent);
+        const cleanedPassed = cleanMaterialText(resolvedContent);
+        const sourceText =
+          cleanedPassed && !cleanedDb.includes(cleanedPassed.slice(0, 200))
+            ? [cleanedDb, cleanedPassed].filter(Boolean).join("\n\n---\n\n")
+            : cleanedDb || cleanedPassed;
+
+        if (sourceText.length < 150) {
+          if (cancelled) return;
           setEmptyNotice(
-            "This study material does not have sufficient content yet to author an authentic conceptual assessment. Upload notes or add lesson content to generate a real quiz."
+            "This material doesn't have enough readable content yet to build a meaningful quiz. Open the material, upload the document or notes, or chat with the tutor about it first — the quiz is built only from what's actually inside the material."
           );
           setLoading(false);
           return;
         }
 
-        // 3. Generate grounded assessment with Gemini
+        const materialBody = sampleContent(sourceText);
+
+        // 4. Generate questions grounded in specific facts, definitions, and mechanisms from the body
         const schema = {
-          type: "object",
+          type: "OBJECT",
           properties: {
             questions: {
-              type: "array",
+              type: "ARRAY",
               items: {
-                type: "object",
+                type: "OBJECT",
                 properties: {
-                  question: { type: "string" },
-                  options: {
-                    type: "array",
-                    items: { type: "string" },
-                    description: "Exactly 4 options",
-                  },
-                  correctIndex: {
-                    type: "integer",
-                    description: "0, 1, 2, or 3 corresponding to the correct answer",
-                  },
-                  empoweringAnalogyHint: {
-                    type: "string",
+                  question: { type: "STRING" },
+                  options: { type: "ARRAY", items: { type: "STRING" } },
+                  correctIndex: { type: "INTEGER" },
+                  sourceExcerpt: {
+                    type: "STRING",
                     description:
-                      "A vivid, empowering, relatable real-world analogy that explains the concept intuitively without making the student feel dumb.",
+                      "A short verbatim quote (1-2 sentences) copied from the MATERIAL BODY that proves the correct answer.",
                   },
-                  conceptExplanation: {
-                    type: "string",
-                    description: "A clear, empowering 1-2 sentence explanation of the core concept.",
-                  },
+                  empoweringAnalogyHint: { type: "STRING" },
+                  conceptExplanation: { type: "STRING" },
                 },
                 required: [
                   "question",
                   "options",
                   "correctIndex",
+                  "sourceExcerpt",
                   "empoweringAnalogyHint",
                   "conceptExplanation",
                 ],
@@ -207,59 +265,89 @@ export function MaterialQuizModal({
           required: ["questions"],
         };
 
-        const result = await generateGeminiStructured<{ questions: QuizQuestion[] }>({
-          systemInstruction:
-            "You are an empowering, world-class Socratic educator. Author high-quality multiple choice questions based strictly on the provided educational material. For every question, write an empoweringAnalogyHint that uses relatable, vivid everyday analogies (e.g. game mechanics, recipes, construction blueprints). Never invent facts not grounded in the topic.",
-          prompt: `Create 3 multiple choice questions that test conceptual understanding of this material:\n\nTitle: ${resolvedTitle}\nContent:\n${textSample}`,
-          responseSchema: schema,
-          temperature: 0.3,
-        });
+        const systemInstruction = `You are PureLearn AI, an expert assessment author. You write multiple-choice questions that test whether a student understood the ACTUAL CONTENT of a study material.
 
-        const generatedQuestions = result.data?.questions || [];
-        if (generatedQuestions.length === 0) {
-          setEmptyNotice("Could not author questions from this material. Please try again.");
+STRICT RULES:
+1. Every question MUST be answerable ONLY from the MATERIAL BODY: its concepts, definitions, formulas, code behaviour, processes, cause-and-effect relationships, examples, and conclusions.
+2. NEVER ask about the material's title, file name, course name, workspace, platform, chat interface, or symbols/commands of the app (e.g. "@", "what does the title mean", "in the context of this workspace"). Treat the title as invisible.
+3. Prefer "why", "how", "what happens if", "which statement is correct", and applied/worked-example questions over trivial recall.
+4. Exactly 4 options per question. One clearly correct answer; the 3 distractors must be plausible misconceptions drawn from the same topic.
+5. correctIndex is the 0-based index (0-3) of the correct option. Vary the position of the correct answer.
+6. sourceExcerpt must be a short VERBATIM quote from the MATERIAL BODY that supports the correct answer.
+7. empoweringAnalogyHint: a vivid everyday analogy that nudges toward the answer without giving it away.
+8. conceptExplanation: 1-2 sentences explaining why the correct answer is right, referencing the material.
+9. Cover different sections of the material — do not repeat the same concept.`;
+
+        const buildPrompt = (strict: boolean) =>
+          `Write 5 multiple-choice questions testing understanding of the material body below.${
+            strict
+              ? "\n\nIMPORTANT: Your previous attempt asked about the title/workspace or lacked verbatim source quotes. Ask ONLY about the concepts explained in the body and include a verbatim sourceExcerpt for each."
+              : ""
+          }\n\n=== MATERIAL BODY START ===\n${materialBody}\n=== MATERIAL BODY END ===`;
+
+        let validQuestions: QuizQuestion[] = [];
+        for (let attempt = 0; attempt < 2 && validQuestions.length < 3; attempt++) {
+          const result = await generateGeminiStructured<{ questions: QuizQuestion[] }>({
+            systemInstruction,
+            prompt: buildPrompt(attempt > 0),
+            responseSchema: schema,
+            temperature: attempt === 0 ? 0.4 : 0.2,
+            maxOutputTokens: 4096,
+          });
+          const validated = validateQuestions(result.data?.questions || []);
+          if (validated.length > validQuestions.length) validQuestions = validated;
+        }
+
+        if (cancelled) return;
+
+        if (validQuestions.length === 0) {
+          setEmptyNotice(
+            "The AI couldn't produce questions grounded in this material's content. Please try regenerating."
+          );
           setLoading(false);
           return;
         }
 
-        // 4. Save authentic quiz into Supabase public.quizzes table
+        // 5. Persist the grounded quiz and link it to the material
         const { data: authUser } = await supabase.auth.getUser();
         const currentUserId = authUser?.user?.id;
 
         if (currentUserId) {
-          const { data: newQuiz, error: insertErr } = await supabase
+          const { data: newQuiz } = await supabase
             .from("quizzes")
             .insert({
               title: `Quiz for ${resolvedTitle}`,
               teacher_id: currentUserId,
               material_id: isValidUuid ? materialId : null,
-              questions: generatedQuestions,
+              questions: validQuestions,
             })
-            .select("*")
+            .select("id")
             .maybeSingle();
 
           if (newQuiz) {
             setActiveQuizId(newQuiz.id);
             if (isValidUuid) {
-              await supabase
-                .from("materials")
-                .update({ quiz_id: newQuiz.id })
-                .eq("id", materialId);
+              await supabase.from("materials").update({ quiz_id: newQuiz.id }).eq("id", materialId);
             }
           }
         }
 
-        setQuestions(generatedQuestions);
+        setQuestions(validQuestions);
       } catch (err) {
-        console.warn("Error loading or generating authentic quiz:", err);
-        setEmptyNotice("Failed to author a quiz for this material. Please check connection.");
+        console.warn("Error loading or generating material quiz:", err);
+        if (!cancelled) {
+          setEmptyNotice("Failed to generate a quiz for this material. Please check your connection and try again.");
+        }
       } finally {
-        setLoading(false);
+        if (!cancelled) setLoading(false);
       }
     }
 
     loadOrGenerateQuiz();
-  }, [isOpen, resolvedTitle, resolvedContent, materialId]);
+    return () => {
+      cancelled = true;
+    };
+  }, [isOpen, resolvedTitle, resolvedContent, materialId, regenerateNonce]);
 
   const currentQ = questions[currentIndex];
 
@@ -438,9 +526,20 @@ export function MaterialQuizModal({
           </div>
 
           {!completed && !loading && questions.length > 0 && (
-            <span className="text-xs font-semibold text-primary px-2.5 py-1 rounded-full bg-primary/10 border border-primary/20">
-              {currentIndex + 1} / {questions.length}
-            </span>
+            <div className="flex items-center gap-2">
+              <button
+                type="button"
+                onClick={() => setRegenerateNonce((n) => n + 1)}
+                className="inline-flex items-center gap-1 text-[11px] font-semibold text-muted-foreground hover:text-foreground px-2.5 py-1 rounded-full border border-border hover:bg-muted transition"
+                title="Generate a fresh set of questions from this material"
+              >
+                <RotateCcw className="w-3 h-3" />
+                New questions
+              </button>
+              <span className="text-xs font-semibold text-primary px-2.5 py-1 rounded-full bg-primary/10 border border-primary/20">
+                {currentIndex + 1} / {questions.length}
+              </span>
+            </div>
           )}
         </div>
 
@@ -453,10 +552,10 @@ export function MaterialQuizModal({
               </div>
               <div>
                 <h4 className="text-sm font-bold text-foreground">
-                  Loading Assessment Questions...
+                  Reading your material & writing questions...
                 </h4>
                 <p className="text-xs text-muted-foreground mt-1 max-w-sm">
-                  Fetching authentic conceptual assessment from course materials.
+                  Building questions from the concepts inside this material — not its title.
                 </p>
               </div>
             </div>
@@ -466,19 +565,27 @@ export function MaterialQuizModal({
                 <AlertCircle className="w-6 h-6" />
               </div>
               <h4 className="text-sm font-bold text-foreground">
-                Authentic Quiz Unavailable
+                Quiz Unavailable
               </h4>
               <p className="text-xs text-muted-foreground max-w-sm mx-auto leading-relaxed">
                 {emptyNotice}
               </p>
-              <div className="pt-2">
+              <div className="pt-2 flex items-center justify-center gap-2">
                 <Button
                   variant="outline"
                   size="sm"
                   onClick={onClose}
-                  className="text-xs font-semibold px-4 py-2"
+                  className="text-xs font-semibold px-4 py-2 rounded-full"
                 >
                   Close
+                </Button>
+                <Button
+                  size="sm"
+                  onClick={() => setRegenerateNonce((n) => n + 1)}
+                  className="text-xs font-semibold px-4 py-2 rounded-full"
+                >
+                  <RotateCcw className="w-3.5 h-3.5 mr-1" />
+                  Try Again
                 </Button>
               </div>
             </div>
@@ -637,6 +744,12 @@ export function MaterialQuizModal({
                   <p className="text-xs text-foreground leading-relaxed">
                     {currentQ.conceptExplanation}
                   </p>
+                  {currentQ.sourceExcerpt && (
+                    <blockquote className="mt-2 border-l-2 border-emerald-500/50 pl-3 text-[11px] text-muted-foreground italic leading-relaxed">
+                      <span className="not-italic font-semibold text-foreground/80">From your material: </span>
+                      “{currentQ.sourceExcerpt}”
+                    </blockquote>
+                  )}
                 </div>
               )}
 

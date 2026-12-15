@@ -1132,7 +1132,13 @@ function QuizPanel({ material }: { material: any }) {
   const handleGenerateQuiz = async () => {
     setGenerating(true);
     try {
-      const contentExcerpt = material.content || "General learning contents.";
+      const rawContent = material.content || "";
+      const fcIdx = rawContent.indexOf("[FLASHCARDS]");
+      const contentExcerpt = (fcIdx !== -1 ? rawContent.slice(0, fcIdx) : rawContent).trim();
+      if (contentExcerpt.length < 150) {
+        toast.error("This material doesn't have enough content to build a quiz yet. Add notes or upload the document first.");
+        return;
+      }
       const quizSchema = {
         type: "OBJECT",
         properties: {
@@ -1159,9 +1165,11 @@ function QuizPanel({ material }: { material: any }) {
       const result = await generateGeminiStructured<{
         questions: Array<{ question: string; options: string[]; correctIndex: number; socratic_explanation?: string }>;
       }>({
-        systemInstruction: "You are an expert educational assessment author.",
-        prompt: `Based on the following educational text, generate exactly 3 multiple-choice study questions.\n\nEducational Text:\n${contentExcerpt.slice(0, 3000)}`,
+        systemInstruction:
+          "You are PureLearn AI, an expert assessment author. Write questions answerable ONLY from the concepts, definitions, formulas, code behaviour, and processes in the provided material body. NEVER ask about the material's title, file name, course name, workspace, or app symbols. Prefer why/how/what-happens-if questions. Exactly 4 options each, plausible distractors, varied correctIndex (0-3).",
+        prompt: `Generate exactly 5 multiple-choice questions testing understanding of this material body.\n\n=== MATERIAL BODY START ===\n${contentExcerpt.slice(0, 12000)}\n=== MATERIAL BODY END ===`,
         responseSchema: quizSchema,
+        maxOutputTokens: 4096,
       });
 
       const parsedQuestions = result.data.questions;
