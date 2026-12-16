@@ -20,6 +20,7 @@ import {
 import katex from "katex";
 import "katex/dist/katex.min.css";
 import { cleanLatexMathSyntax } from "./markdown";
+import { sanitizeHtmlStrict } from "@/lib/security";
 import { useCognitiveMode } from "@/hooks/use-cognitive-mode";
 
 /* ─── Markdown → HTML ───────────────────────────────────────────────── */
@@ -588,16 +589,7 @@ interface RichEditorProps {
 }
 
 function sanitizeHtml(html: string): string {
-  // Remove script tags and their content
-  let clean = html.replace(/<script[^>]*>([\s\S]*?)<\/script>/gi, "");
-
-  // Remove event handlers like onload, onerror, onclick, etc.
-  clean = clean.replace(/\s+on[a-z]+\s*=\s*("[^"]*"|'[^']*'|[^\s>]*)/gi, "");
-
-  // Remove javascript: URLs
-  clean = clean.replace(/href\s*=\s*(?:"javascript:[^"]*"|'javascript:[^']*'|javascript:[^\s>]*)/gi, 'href="#"');
-
-  return clean;
+  return sanitizeHtmlStrict(html);
 }
 
 export const RichEditor: React.FC<RichEditorProps> = ({
@@ -694,8 +686,9 @@ export const RichEditor: React.FC<RichEditorProps> = ({
           range.deleteContents();
           
           if (isHtml) {
+            const safeHtml = sanitizeHtmlStrict(content);
             const tempDiv = document.createElement("div");
-            tempDiv.innerHTML = content;
+            tempDiv.innerHTML = safeHtml;
             const frag = document.createDocumentFragment();
             while (tempDiv.firstChild) frag.appendChild(tempDiv.firstChild);
             
@@ -714,17 +707,22 @@ export const RichEditor: React.FC<RichEditorProps> = ({
           sel.removeAllRanges();
           sel.addRange(range);
         } else {
-          document.execCommand(isHtml ? "insertHTML" : "insertText", false, content);
+          document.execCommand(
+            isHtml ? "insertHTML" : "insertText",
+            false,
+            isHtml ? sanitizeHtmlStrict(content) : content,
+          );
         }
       };
 
       if (htmlData) {
-        // Parse the pasted HTML into Markdown to strip weird formatting, then convert back to our editor HTML
+        // Strictly sanitize pasted HTML in an inert DOMParser before converting to Markdown
+        const safePasted = sanitizeHtmlStrict(htmlData);
         const tempDiv = document.createElement("div");
-        tempDiv.innerHTML = htmlData;
+        tempDiv.innerHTML = safePasted;
         const md = htmlToMarkdown(tempDiv);
         if (md) {
-          const cleanHtml = markdownToHtml(cleanLatexMathSyntax(md));
+          const cleanHtml = sanitizeHtmlStrict(markdownToHtml(cleanLatexMathSyntax(md)));
           insertContent(cleanHtml, true);
           handleInput();
           return;

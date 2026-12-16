@@ -64,7 +64,7 @@ const META_QUESTION_RE =
   /(\bworkspace\b|in the context of (the|this) (course|material|workspace|document)|the title of|this (material|document|course)'s (title|name)|what (is|does) the (title|name)|symbol typically signify|uploaded (file|material)|study material (called|named))/i;
 
 /** Strips flashcards, placeholders, and noise so only real lesson content remains. */
-function cleanMaterialText(raw?: string | null): string {
+export function cleanMaterialText(raw?: string | null): string {
   if (!raw) return "";
   let text = raw;
   const fcIdx = text.indexOf("[FLASHCARDS]");
@@ -73,24 +73,74 @@ function cleanMaterialText(raw?: string | null): string {
   return text.replace(/\n{3,}/g, "\n\n").trim();
 }
 
-/** Samples the beginning, middle, and end of long materials so questions cover the whole document. */
-function sampleContent(text: string, maxChars = 14000): string {
+/**
+ * Prepares the ENTIRE material for dynamic quiz generation.
+ * - Up to 80,000 chars (~20k tokens): sends the complete, un-truncated material.
+ * - Beyond 80,000 chars: extracts 8 evenly distributed windows spanning 0%–100%
+ *   of the document, rotating window offsets per quiz round so every part is covered.
+ */
+export function sampleContent(text: string, maxChars = 80_000, round = 0): string {
   if (text.length <= maxChars) return text;
-  const head = Math.floor(maxChars * 0.45);
-  const mid = Math.floor(maxChars * 0.3);
-  const tail = maxChars - head - mid;
-  const midStart = Math.floor(text.length / 2 - mid / 2);
-  return [
-    text.slice(0, head),
-    "\n\n[...]\n\n",
-    text.slice(midStart, midStart + mid),
-    "\n\n[...]\n\n",
-    text.slice(text.length - tail),
-  ].join("");
+  const windowCount = 8;
+  const sep = "\n\n[...]\n\n";
+  const budget = Math.max(400, maxChars - sep.length * (windowCount - 1));
+  const sliceLen = Math.floor(budget / windowCount);
+  const stride = Math.floor((text.length - sliceLen) / Math.max(1, windowCount - 1));
+  const maxShift = Math.max(0, stride - sliceLen);
+  const shift = maxShift > 0 ? Math.floor(((round % 4) / 4) * maxShift) : 0;
+
+  const parts: string[] = [];
+  for (let i = 0; i < windowCount; i++) {
+    const rawStart = i * stride + (i === windowCount - 1 ? 0 : shift);
+    const start = Math.min(Math.max(0, rawStart), Math.max(0, text.length - sliceLen));
+    parts.push(text.slice(start, start + sliceLen));
+  }
+  return parts.join(sep);
+}
+
+/** Extracts section headings from markdown/text so the AI spreads questions across the entire material. */
+export function extractMaterialHeadings(text: string, maxHeadings = 20): string[] {
+  const headings: string[] = [];
+  const lines = text.split("\n");
+  for (const line of lines) {
+    const m = line.match(/^\s{0,3}#{1,4}\s+(.{3,90})$/);
+    if (m) {
+      const clean = m[1].replace(/[*`#]/g, "").trim();
+      if (clean && !headings.includes(clean)) {
+        headings.push(clean);
+        if (headings.length >= maxHeadings) break;
+      }
+    }
+  }
+  return headings;
+}
+
+const QUIZ_HISTORY_PREFIX = "purelearn_quiz_history_";
+
+function getPreviouslyAskedQuestions(key: string): string[] {
+  if (typeof window === "undefined" || !window.localStorage) return [];
+  try {
+    const raw = localStorage.getItem(`${QUIZ_HISTORY_PREFIX}${key}`);
+    const parsed = raw ? JSON.parse(raw) : [];
+    return Array.isArray(parsed) ? parsed.slice(-20) : [];
+  } catch {
+    return [];
+  }
+}
+
+function recordAskedQuestions(key: string, newQuestions: QuizQuestion[]): void {
+  if (typeof window === "undefined" || !window.localStorage) return;
+  try {
+    const prev = getPreviouslyAskedQuestions(key);
+    const merged = [...prev, ...newQuestions.map((q) => q.question)].slice(-20);
+    localStorage.setItem(`${QUIZ_HISTORY_PREFIX}${key}`, JSON.stringify(merged));
+  } catch {
+    // Best-effort storage
+  }
 }
 
 /** Keeps only well-formed, technical, content-grounded questions. */
-function validateQuestions(raw: QuizQuestion[]): QuizQuestion[] {
+export function validateQuestions(raw: QuizQuestion[]): QuizQuestion[] {
   return (raw || []).filter((q) => {
     if (!q || typeof q.question !== "string" || !Array.isArray(q.options)) return false;
     if (q.options.length !== 4) return false;
@@ -102,7 +152,7 @@ function validateQuestions(raw: QuizQuestion[]): QuizQuestion[] {
 }
 
 /** A stored quiz is reusable only if it is grounded AND includes the teachful technical fields. */
-function isGroundedQuiz(questions: unknown): questions is QuizQuestion[] {
+export function isGroundedQuiz(questions: unknown): questions is QuizQuestion[] {
   return (
     Array.isArray(questions) &&
     questions.length > 0 &&
@@ -172,7 +222,7 @@ export function MaterialQuizModal({
     setEmptyNotice(null);
   }
 
-  // Load an existing grounded quiz or generate a new one strictly from the material's actual content
+  // Dynamically generate a fresh quiz from the ENTIRE material on every launch (never static)
   useEffect(() => {
     if (!isOpen) {
       resetState();
@@ -180,7 +230,6 @@ export function MaterialQuizModal({
     }
 
     let cancelled = false;
-    const forceRegenerate = regenerateNonce > 0;
 
     async function loadOrGenerateQuiz() {
       setLoading(true);
@@ -190,52 +239,18 @@ export function MaterialQuizModal({
       try {
         const isValidUuid = Boolean(materialId && UUID_RE.test(materialId));
 
-        // 1. Always read the freshest material body from the database — never rely on the title
+        // 1. Always read the full, freshest material body from the database — never rely on the title
         let dbContent = "";
-        let linkedQuizId: string | null = null;
         if (isValidUuid) {
           const { data: matData } = await supabase
             .from("materials")
-            .select("id, content, quiz_id")
+            .select("id, content")
             .eq("id", materialId)
             .maybeSingle();
           dbContent = matData?.content || "";
-          linkedQuizId = matData?.quiz_id || null;
         }
 
-        // 2. Reuse a stored quiz only if it was grounded in material content (skip old title-based quizzes)
-        if (isValidUuid && !forceRegenerate) {
-          let existing: { id: string; questions: unknown } | null = null;
-
-          if (linkedQuizId) {
-            const { data } = await supabase
-              .from("quizzes")
-              .select("id, questions")
-              .eq("id", linkedQuizId)
-              .maybeSingle();
-            existing = data;
-          }
-          if (!existing || !isGroundedQuiz(existing.questions)) {
-            const { data } = await supabase
-              .from("quizzes")
-              .select("id, questions")
-              .eq("material_id", materialId)
-              .order("created_at", { ascending: false })
-              .limit(1)
-              .maybeSingle();
-            if (data) existing = data;
-          }
-
-          if (existing && isGroundedQuiz(existing.questions)) {
-            if (cancelled) return;
-            setQuestions(existing.questions);
-            setActiveQuizId(existing.id);
-            setLoading(false);
-            return;
-          }
-        }
-
-        // 3. Build the source text from real content only (database body + any passed-in lesson/chat text)
+        // 2. Combine the entire database material body + any passed-in lesson/chat text
         const cleanedDb = cleanMaterialText(dbContent);
         const cleanedPassed = cleanMaterialText(resolvedContent);
         const sourceText =
@@ -252,7 +267,11 @@ export function MaterialQuizModal({
           return;
         }
 
-        const materialBody = sampleContent(sourceText);
+        const historyKey = materialId || resolvedTitle.slice(0, 60);
+        const previouslyAsked = getPreviouslyAskedQuestions(historyKey);
+        const roundIndex = Math.floor(previouslyAsked.length / 5) + regenerateNonce;
+        const materialBody = sampleContent(sourceText, 80_000, roundIndex);
+        const headings = extractMaterialHeadings(sourceText);
 
         // 4. Generate technical, non-essay, teachful questions grounded strictly in the material body
         const schema = {
@@ -356,12 +375,22 @@ STRICT TECHNICAL & PEDAGOGICAL RULES:
    - Distractors must be realistic technical mistakes (off-by-one errors, inverted signs, wrong complexity, common edge-case bugs) — never obviously silly choices.
    - Vary \`correctIndex\` across 0, 1, 2, 3.`;
 
+        const headingsBlock =
+          headings.length > 1
+            ? `\n\nSECTIONS DETECTED ACROSS THIS MATERIAL (spread your 5 questions across DIFFERENT sections from start to end):\n- ${headings.join("\n- ")}`
+            : "";
+
+        const avoidBlock =
+          previouslyAsked.length > 0
+            ? `\n\nPREVIOUSLY ASKED QUESTIONS — DO NOT REPEAT OR REPHRASE THESE (pick fresh sections, concepts, calculations, or edge cases from elsewhere in the material):\n- ${previouslyAsked.slice(-12).join("\n- ")}`
+            : "";
+
         const buildPrompt = (strict: boolean) =>
-          `Write 5 hands-on, technical, teachful multiple-choice questions from the material body below (NOT essay/definition questions).${
+          `Write 5 FRESH, dynamic, hands-on technical multiple-choice questions drawn across the ENTIRE material body below (beginning, early-middle, middle, late-middle, and end — never cluster questions in the opening paragraphs).${headingsBlock}${avoidBlock}${
             strict
               ? "\n\nIMPORTANT: Your previous attempt lacked verbatim source excerpts or asked meta/title questions. Ground every question in the material body, include a verbatim sourceExcerpt, and keep options crisp and technical."
               : ""
-          }\n\n=== MATERIAL BODY START ===\n${materialBody}\n=== MATERIAL BODY END ===`;
+          }\n\n=== FULL MATERIAL BODY START (${sourceText.length} chars) ===\n${materialBody}\n=== FULL MATERIAL BODY END ===`;
 
         let validQuestions: QuizQuestion[] = [];
         for (let attempt = 0; attempt < 2 && validQuestions.length < 3; attempt++) {
@@ -369,7 +398,7 @@ STRICT TECHNICAL & PEDAGOGICAL RULES:
             systemInstruction,
             prompt: buildPrompt(attempt > 0),
             responseSchema: schema,
-            temperature: attempt === 0 ? 0.4 : 0.2,
+            temperature: attempt === 0 ? 0.55 : 0.25,
             maxOutputTokens: 4096,
           });
           const validated = validateQuestions(result.data?.questions || []);
@@ -385,6 +414,9 @@ STRICT TECHNICAL & PEDAGOGICAL RULES:
           setLoading(false);
           return;
         }
+
+        // Remember these questions so the next quiz session dynamically explores new parts of the material
+        recordAskedQuestions(historyKey, validQuestions);
 
         // 5. Persist the grounded quiz and link it to the material
         const { data: authUser } = await supabase.auth.getUser();
@@ -633,7 +665,7 @@ STRICT TECHNICAL & PEDAGOGICAL RULES:
                   Reading your material & writing questions...
                 </h4>
                 <p className="text-xs text-muted-foreground mt-1 max-w-sm">
-                  Building questions from the concepts inside this material — not its title.
+                  Building questions from the concepts inside this material.
                 </p>
               </div>
             </div>

@@ -1,4 +1,5 @@
 import { supabase } from "@/lib/supabase";
+import { geminiCircuitBreaker, aiRequestLimiter } from "@/lib/resilience";
 
 function isValidWorkingModel(m?: string | null): boolean {
   if (!m) return false;
@@ -405,81 +406,87 @@ export async function generateGeminiText(
   const isMultimodal = Boolean(options.images || options.mimeType);
   const requestTimeout = isMultimodal ? 45000 : 15000;
 
-  for (const model of models) {
-    const startTime = performance.now();
-    try {
-      const response = await fetchWithBackoff(
-        `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent?key=${apiKey}`,
-        {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify(bodyPayload),
-        },
-        1,
-        300,
-        requestTimeout,
-      );
+  if (!aiRequestLimiter.tryConsume(1)) {
+    throw new Error("Rate limit reached. Please wait a moment before sending another AI request.");
+  }
 
-      const latencyMs = Math.round(performance.now() - startTime);
-      const data = await response.json().catch(() => ({}));
-      const text = data.candidates?.[0]?.content?.parts?.[0]?.text?.trim();
+  return geminiCircuitBreaker.execute(async () => {
+    for (const model of models) {
+      const startTime = performance.now();
+      try {
+        const response = await fetchWithBackoff(
+          `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent?key=${apiKey}`,
+          {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify(bodyPayload),
+          },
+          1,
+          300,
+          requestTimeout,
+        );
 
-      if (response.ok && text) {
-        const promptTokens =
-          data.usageMetadata?.promptTokenCount ||
-          Math.ceil((typeof promptOrOptions === "string" ? promptOrOptions.length : (options.prompt?.length || 450)) / 3.8);
-        const completionTokens =
-          data.usageMetadata?.candidatesTokenCount || Math.ceil(text.length / 3.8);
+        const latencyMs = Math.round(performance.now() - startTime);
+        const data = await response.json().catch(() => ({}));
+        const text = data.candidates?.[0]?.content?.parts?.[0]?.text?.trim();
+
+        if (response.ok && text) {
+          const promptTokens =
+            data.usageMetadata?.promptTokenCount ||
+            Math.ceil((typeof promptOrOptions === "string" ? promptOrOptions.length : (options.prompt?.length || 450)) / 3.8);
+          const completionTokens =
+            data.usageMetadata?.candidatesTokenCount || Math.ceil(text.length / 3.8);
+
+          recordApiTelemetry({
+            id: `tel_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`,
+            timestamp: new Date().toISOString(),
+            model,
+            latencyMs,
+            promptTokens,
+            completionTokens,
+            totalTokens: promptTokens + completionTokens,
+            status: "success",
+            endpoint: "generateContent",
+            feature: options.responseSchema ? "Structured Output" : "AI Tutor Query",
+          });
+
+          return { text, model };
+        }
 
         recordApiTelemetry({
           id: `tel_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`,
           timestamp: new Date().toISOString(),
           model,
           latencyMs,
-          promptTokens,
-          completionTokens,
-          totalTokens: promptTokens + completionTokens,
-          status: "success",
+          promptTokens: 0,
+          completionTokens: 0,
+          totalTokens: 0,
+          status: "error",
           endpoint: "generateContent",
-          feature: options.responseSchema ? "Structured Output" : "AI Tutor Query",
+          feature: "AI Tutor Query",
         });
 
-        return { text, model };
+        failures.push(`${model}: ${getGeminiError(data, response.status, "Gemini returned no text.")}`);
+      } catch (err) {
+        const latencyMs = Math.round(performance.now() - startTime);
+        recordApiTelemetry({
+          id: `tel_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`,
+          timestamp: new Date().toISOString(),
+          model,
+          latencyMs,
+          promptTokens: 0,
+          completionTokens: 0,
+          totalTokens: 0,
+          status: "error",
+          endpoint: "generateContent",
+          feature: "AI Tutor Query",
+        });
+        failures.push(`${model}: ${err instanceof Error ? err.message : "Network request failed."}`);
       }
-
-      recordApiTelemetry({
-        id: `tel_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`,
-        timestamp: new Date().toISOString(),
-        model,
-        latencyMs,
-        promptTokens: 0,
-        completionTokens: 0,
-        totalTokens: 0,
-        status: "error",
-        endpoint: "generateContent",
-        feature: "AI Tutor Query",
-      });
-
-      failures.push(`${model}: ${getGeminiError(data, response.status, "Gemini returned no text.")}`);
-    } catch (err) {
-      const latencyMs = Math.round(performance.now() - startTime);
-      recordApiTelemetry({
-        id: `tel_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`,
-        timestamp: new Date().toISOString(),
-        model,
-        latencyMs,
-        promptTokens: 0,
-        completionTokens: 0,
-        totalTokens: 0,
-        status: "error",
-        endpoint: "generateContent",
-        feature: "AI Tutor Query",
-      });
-      failures.push(`${model}: ${err instanceof Error ? err.message : "Network request failed."}`);
     }
-  }
 
-  throw new Error(`Gemini did not respond. ${failures.join(" | ")}`);
+    throw new Error(`Gemini did not respond. ${failures.join(" | ")}`);
+  });
 }
 
 export async function generateGeminiMultimodal(
@@ -633,7 +640,11 @@ export async function generateGeminiStructured<T>(
   });
 
   try {
-    const data = JSON.parse(result.text) as T;
+    const cleaned = result.text
+      .replace(/^```(?:json)?\s*/i, "")
+      .replace(/\s*```$/i, "")
+      .trim();
+    const data = JSON.parse(cleaned) as T;
     return { data, model: result.model };
   } catch (err) {
     throw new Error(`Failed to parse Gemini structured JSON output: ${err instanceof Error ? err.message : "Invalid JSON"}\nRaw output: ${result.text}`);

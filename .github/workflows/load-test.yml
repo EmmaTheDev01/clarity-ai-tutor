@@ -1,0 +1,34 @@
+name: Load Test — k6 High-Concurrency Benchmark
+
+on:
+  workflow_dispatch:
+    inputs:
+      target_url:
+        description: "Target base URL to benchmark (e.g. https://purelearn.vigilance.rw)"
+        required: true
+        default: "http://127.0.0.1:8080"
+      profile:
+        description: "Load profile (smoke | stress | spike)"
+        required: true
+        default: "smoke"
+        type: choice
+        options:
+          - smoke
+          - stress
+          - spike
+
+jobs:
+  k6-benchmark:
+    name: Run k6 Load Test (${{ inputs.profile }})
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Run k6 load test
+        uses: grafana/k6-action@v0.3.1
+        with:
+          filename: tests/load/k6-100k.js
+        env:
+          TARGET_URL: ${{ inputs.target_url }}
+          LOAD_PROFILE: ${{ inputs.profile }}

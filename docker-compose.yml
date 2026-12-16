@@ -1,0 +1,68 @@
+# =============================================================================
+# PureLearn AI — Load-Balanced Multi-Container Docker Compose Stack
+# Run locally: docker compose up --build --scale web=3
+# =============================================================================
+
+services:
+  # Horizontal web replicas serving the production Vite SPA via Nginx
+  web:
+    build:
+      context: .
+      dockerfile: Dockerfile
+      args:
+        VITE_SUPABASE_URL: ${VITE_SUPABASE_URL:-}
+        VITE_SUPABASE_PUBLISHABLE_KEY: ${VITE_SUPABASE_PUBLISHABLE_KEY:-}
+        VITE_GEMINI_MODEL: ${VITE_GEMINI_MODEL:-gemini-3.5-flash-lite}
+    restart: unless-stopped
+    deploy:
+      replicas: 3
+      resources:
+        limits:
+          cpus: "1.0"
+          memory: 256M
+        reservations:
+          cpus: "0.25"
+          memory: 64M
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://127.0.0.1:8080/healthz"]
+      interval: 15s
+      timeout: 3s
+      retries: 3
+    networks:
+      - purelearn-net
+
+  # Edge Load Balancer (least_conn) distributing traffic across all web replicas
+  loadbalancer:
+    image: nginx:1.27-alpine
+    restart: unless-stopped
+    ports:
+      - "${APP_PORT:-8080}:80"
+    volumes:
+      - ./docker/nginx-lb.conf:/etc/nginx/nginx.conf:ro
+    depends_on:
+      web:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://127.0.0.1/healthz"]
+      interval: 15s
+      timeout: 3s
+      retries: 3
+    networks:
+      - purelearn-net
+
+  # Redis cache for rate limiting, session caching & AI response deduplication
+  redis:
+    image: redis:7-alpine
+    restart: unless-stopped
+    command: ["redis-server", "--maxmemory", "256mb", "--maxmemory-policy", "allkeys-lru", "--save", ""]
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 15s
+      timeout: 3s
+      retries: 3
+    networks:
+      - purelearn-net
+
+networks:
+  purelearn-net:
+    driver: bridge

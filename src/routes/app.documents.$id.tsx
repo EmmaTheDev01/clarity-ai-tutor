@@ -25,6 +25,7 @@ import { LearningMaterial, mapMaterialRow, uploadLearningMaterial, appendFileToC
 import { generateGeminiText, streamGeminiText, generateGeminiStructured, GeminiContent } from "@/lib/gemini";
 import { toast } from "sonner";
 import { MarkdownRenderer } from "@/components/markdown";
+import { cleanMaterialText, sampleContent, extractMaterialHeadings } from "@/components/MaterialQuizModal";
 import { useCognitiveMode } from "@/hooks/use-cognitive-mode";
 import { useSpeechRecognition } from "@/hooks/use-speech-recognition";
 import { detectVoiceCommand } from "@/lib/voice-commands";
@@ -1101,6 +1102,8 @@ function QuizPanel({ material }: { material: any }) {
   const [hasSubmitted, setHasSubmitted] = useState(false);
   const [score, setScore] = useState(0);
   const [confidence, setConfidence] = useState<number>(3); // scale 1-5
+  const [quizRound, setQuizRound] = useState(0);
+  const [askedHistory, setAskedHistory] = useState<string[]>([]);
 
   const loadQuiz = async () => {
     setLoading(true);
@@ -1139,13 +1142,22 @@ function QuizPanel({ material }: { material: any }) {
   const handleGenerateQuiz = async () => {
     setGenerating(true);
     try {
-      const rawContent = material.content || "";
-      const fcIdx = rawContent.indexOf("[FLASHCARDS]");
-      const contentExcerpt = (fcIdx !== -1 ? rawContent.slice(0, fcIdx) : rawContent).trim();
+      const contentExcerpt = cleanMaterialText(material.content || "");
       if (contentExcerpt.length < 150) {
         toast.error("This material doesn't have enough content to build a quiz yet. Add notes or upload the document first.");
         return;
       }
+      const nextRound = quizRound + 1;
+      const fullBody = sampleContent(contentExcerpt, 80_000, nextRound);
+      const headings = extractMaterialHeadings(contentExcerpt);
+      const headingsNote =
+        headings.length > 1
+          ? `\n\nSECTIONS ACROSS THIS MATERIAL (spread questions across different sections from start to end):\n- ${headings.join("\n- ")}`
+          : "";
+      const avoidNote =
+        askedHistory.length > 0
+          ? `\n\nPREVIOUSLY ASKED QUESTIONS — DO NOT REPEAT (pick fresh sections & concepts):\n- ${askedHistory.slice(-12).join("\n- ")}`
+          : "";
       const quizSchema = {
         type: "OBJECT",
         properties: {
@@ -1201,12 +1213,15 @@ function QuizPanel({ material }: { material: any }) {
       }>({
         systemInstruction:
           "You are PureLearn AI, an elite technical instructor authoring a hands-on, teachful technical quiz (NOT an essay quiz). Ask concrete problem-solving questions: trace short code snippets, spot bugs/edge cases, compute formulas, or predict mechanism behavior. Include a 3-8 line fenced code block or $$...$$ formula in codeOrFormula whenever the material has code or math. Keep questions to 1-2 sentences and options SHORT and punchy (values, outputs, expressions, or 2-12 word phrases — never essay sentences). NEVER ask about the title, course name, workspace, or app symbols. Provide 4 targeted optionExplanations diagnosing why each wrong option fails, a 2-4 step stepByStepWalkthrough teaching how to solve it, a crisp conceptExplanation takeaway, and a verbatim sourceExcerpt from the material body.",
-        prompt: `Generate exactly 5 technical, teachful multiple-choice questions strictly from this material body.\n\n=== MATERIAL BODY START ===\n${contentExcerpt.slice(0, 12000)}\n=== MATERIAL BODY END ===`,
+        prompt: `Generate exactly 5 FRESH, dynamic, technical, teachful multiple-choice questions spread across the ENTIRE material body below (start, middle, and end).${headingsNote}${avoidNote}\n\n=== FULL MATERIAL BODY START (${contentExcerpt.length} chars) ===\n${fullBody}\n=== FULL MATERIAL BODY END ===`,
         responseSchema: quizSchema,
+        temperature: 0.55,
         maxOutputTokens: 4096,
       });
 
       const parsedQuestions = result.data.questions;
+      setQuizRound(nextRound);
+      setAskedHistory((prev) => [...prev, ...parsedQuestions.map((q) => q.question)].slice(-20));
 
       const { data: userData } = await supabase.auth.getUser();
       const creatorId = userData?.user?.id;

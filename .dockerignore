@@ -1,0 +1,25 @@
+# Dependencies & build outputs
+node_modules
+dist
+.output
+.tanstack
+.wrangler
+coverage
+
+# Secrets & local environment files (NEVER bake into container images)
+.env
+.env.*
+!.env.example
+
+# Git & editor files
+.git
+.gitignore
+.DS_Store
+*.log
+npm-debug.log*
+
+# Docs & test artifacts
+*.md
+tests
+.github
+deploy

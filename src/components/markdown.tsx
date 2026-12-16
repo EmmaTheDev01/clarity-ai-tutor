@@ -448,11 +448,11 @@ export const MarkdownRenderer: React.FC<MarkdownRendererProps> = ({
         if (token.startsWith("$") && token.endsWith("$")) {
           const formula = cleanLatexMathSyntax(token.slice(1, -1)).replace(/\n/g, ' ');
           try {
-            const html = katex.renderToString(formula, { displayMode: false, throwOnError: true, strict: "ignore" });
+            const html = katex.renderToString(formula, { displayMode: false, throwOnError: true, strict: "ignore", trust: false, maxExpand: 200, maxSize: 10 });
             return <span key={i} dangerouslySetInnerHTML={{ __html: html }} />;
           } catch {
             try {
-              const html = katex.renderToString(`\\text{${formula}}`, { displayMode: false, throwOnError: true, strict: "ignore" });
+              const html = katex.renderToString(`\\text{${formula}}`, { displayMode: false, throwOnError: true, strict: "ignore", trust: false, maxExpand: 200, maxSize: 10 });
               return <span key={i} dangerouslySetInnerHTML={{ __html: html }} />;
             } catch {
               return <span key={i} className="font-serif italic text-foreground select-all">{formula}</span>;
@@ -463,7 +463,7 @@ export const MarkdownRenderer: React.FC<MarkdownRendererProps> = ({
         // If it reaches here and it's a matched token (i % 2 === 1), it must be one of the math/LaTeX branches of the regex
         const safeToken = cleanLatexMathSyntax(token).replace(/\n/g, ' ');
         try {
-          const html = katex.renderToString(safeToken, { displayMode: false, throwOnError: true, strict: "ignore" });
+          const html = katex.renderToString(safeToken, { displayMode: false, throwOnError: true, strict: "ignore", trust: false, maxExpand: 200, maxSize: 10 });
           return <span key={i} dangerouslySetInnerHTML={{ __html: html }} />;
         } catch {
           return <span key={i} className="font-serif italic text-foreground select-all">{token}</span>;
@@ -491,7 +491,7 @@ export const MarkdownRenderer: React.FC<MarkdownRendererProps> = ({
       if (isMathBlock) {
         const rawMath = cleanLatexMathSyntax(trimmedBlock);
         try {
-          const html = katex.renderToString(rawMath, { displayMode: true, throwOnError: true, strict: "ignore" });
+          const html = katex.renderToString(rawMath, { displayMode: true, throwOnError: true, strict: "ignore", trust: false, maxExpand: 200, maxSize: 10 });
           elements.push(
             <div
               key={`mathblock-${bIdx}`}
