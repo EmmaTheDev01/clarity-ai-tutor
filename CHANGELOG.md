@@ -11,6 +11,29 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Social Media & Community Links**: Connected footer links to external profiles on Twitter / X ([@CybeReazon](https://x.com/CybeReazon)), GitHub ([@EmmaTheDev01](https://github.com/EmmaTheDev01)), and Discord ([EmmaTheDev](https://discord.com/users/939201208235741184)).
 - **Community Discord Integration**: Direct link to the official Discord server from the Community page.
 
+## [1.9.0] - 2026-12-17
+
+### Added
+- **Dynamic Technical & Teachful Material Quizzes (`MaterialQuizModal.tsx`, `app.documents.$id.tsx`)**:
+  - Replaced static cached quiz replay with fresh, dynamic generation drawn from the **entire material** (up to 80,000 chars un-truncated, plus 8-window rotating coverage for ultra-long documents and section-heading distribution).
+  - Upgraded questions to technical problem-solving types (`Code Trace`, `Calculation`, `Debug / Edge Case`, `Mechanism`, `Applied Scenario`) with fenced code / KaTeX `codeOrFormula` blocks, crisp non-essay options, targeted wrong-option diagnostics, step-by-step walkthroughs, verbatim `sourceExcerpt` quotes, and per-material anti-repetition history.
+- **Docker, Kubernetes Autoscaling & GitHub Actions CI/CD**:
+  - Added multi-stage non-root `Dockerfile`, `.dockerignore`, high-concurrency `docker/nginx.conf`, load-balanced 3-replica `docker-compose.yml` + Redis, Kubernetes `Deployment` / `HorizontalPodAutoscaler` / `PodDisruptionBudget` (`deploy/k8s/`), and PostgreSQL composite scale indexes (`supabase/migrations/20261216000000_scale_indexes.sql`).
+  - Added `.github/workflows/ci.yml`, `cd.yml` (multi-arch GHCR + Trivy scan), `load-test.yml`, and `tests/load/k6-100k.js`.
+- **High-Concurrency Resilience & Security Hardening**:
+  - Added `src/lib/resilience.ts` (`CircuitBreaker`, `TokenBucketRateLimiter`, `RequestDeduplicator`, `retryWithBackoff`) integrated into `src/lib/gemini.ts`.
+  - Added `src/lib/security.ts` (DOM-based allowlist `sanitizeHtmlStrict`, `sanitizeUrl`, `escapeHtml`, `sanitizeHeaderValue`, `validateContactPayload`), hardened `rich-editor.tsx` paste/render paths, added KaTeX `trust: false` + `maxExpand` limits in `markdown.tsx`, escaped HTML/headers in `api/contact.ts` & `api/demo.ts`, and added `Content-Security-Policy` headers in `docker/nginx.conf` and `vercel.json`.
+- **Vitest Unit & Security Testing Suite**:
+  - Configured `vitest.config.ts` with 41 passing unit & security tests across 6 test suites (`resilience`, `security`, `cache`, `voice-commands`, `quiz-validation`, `markdown-utils`).
+- **Demo Scheduling with Google Calendar / Meet & Email Dispatch (`api/demo.ts`, `request-demo.tsx`)**:
+  - Added availability date & time slot picker, Student-first Role `<Select>` (hiding Learners size for students), Resend email dispatch to `emmanhabumugisha@gmail.com` with 1-click Google Calendar link, and automatic Google Calendar + Google Meet event creation when `GOOGLE_REFRESH_TOKEN` is configured.
+
+### Changed
+- **Minimalist Features & Demo Pages (`features.tsx`, `request-demo.tsx`)**:
+  - Streamlined `/features` into 4 clean sections and minimalized `/request-demo`.
+- **Teacher & Trainer Registration (`register.teacher.tsx`)**:
+  - Replaced stacked option buttons with Radix `<Select>` dropdowns for Role/Track and Subjects of Expertise (with removable chips).
+
 ## [1.8.0] - 2026-11-18
 
 ### Added

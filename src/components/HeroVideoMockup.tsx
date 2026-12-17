@@ -1,8 +1,5 @@
-import { useState, useEffect, useRef, useCallback } from "react";
+import { useState, useEffect, useRef } from "react";
 import {
-  Play,
-  Pause,
-  RotateCcw,
   LayoutGrid,
   Library,
   FileText,
@@ -32,54 +29,63 @@ const CHAPTERS: DemoChapter[] = [
     id: "chat",
     sidebarActive: "Dashboard",
     title: "Socratic Chat & Verified Citations",
-    durationSec: 8,
+    durationSec: 2.0,
   },
   {
     id: "commands",
     sidebarActive: "Dashboard",
     title: "In-Chat '@' Fast Action Palette",
-    durationSec: 7,
+    durationSec: 1.9,
   },
   {
     id: "audio",
     sidebarActive: "Notes",
     title: "Dual-Speaker Socratic Audio Dialogue",
-    durationSec: 7,
+    durationSec: 1.9,
   },
   {
     id: "scratchpad",
     sidebarActive: "Notepad",
     title: "Tablet Scratchpad & AI Vision Hinting",
-    durationSec: 7.5,
+    durationSec: 2.0,
   },
   {
     id: "flashcards",
     sidebarActive: "Flashcards",
     title: "Active Recall Spaced Repetition",
-    durationSec: 7,
+    durationSec: 1.9,
   },
 ];
+
+const CHAPTER_TARGET: Record<string, { selector: string; offsetX?: number; offsetY?: number }> = {
+  chat: { selector: '[data-demo-target="chat-send"]', offsetX: 0.5, offsetY: 0.5 },
+  commands: { selector: '[data-demo-target="quiz-option-1"]', offsetX: 0.55, offsetY: 0.5 },
+  audio: { selector: '[data-demo-target="audio-play"]', offsetX: 0.5, offsetY: 0.5 },
+  scratchpad: { selector: '[data-demo-target="scratchpad-canvas"]', offsetX: 0.48, offsetY: 0.48 },
+  flashcards: { selector: '[data-demo-target="flashcard-card"]', offsetX: 0.5, offsetY: 0.55 },
+};
 
 const TOTAL_DURATION_SEC = CHAPTERS.reduce((acc, c) => acc + c.durationSec, 0);
 
 export function HeroVideoMockup() {
   const [chapterIndex, setChapterIndex] = useState(0);
-  const [isPlaying, setIsPlaying] = useState(true);
   const [currentTimeSec, setCurrentTimeSec] = useState(0);
   const [cardFlipped, setCardFlipped] = useState(false);
   const [selectedQuizIdx, setSelectedQuizIdx] = useState<number | null>(null);
+  const [pointerPos, setPointerPos] = useState<{ x: number; y: number; visible: boolean }>({
+    x: 0,
+    y: 0,
+    visible: false,
+  });
+  const [isClicking, setIsClicking] = useState(false);
 
   const activeChapter = CHAPTERS[chapterIndex];
+  const containerRef = useRef<HTMLDivElement | null>(null);
   const timerRef = useRef<number | null>(null);
   const lastTimeRef = useRef<number>(Date.now());
 
-  // Continuous video timeline loop
+  // Continuous 60fps video loop
   useEffect(() => {
-    if (!isPlaying) {
-      if (timerRef.current) cancelAnimationFrame(timerRef.current);
-      return;
-    }
-
     lastTimeRef.current = Date.now();
 
     const updateFrame = () => {
@@ -90,7 +96,7 @@ export function HeroVideoMockup() {
       setCurrentTimeSec((prev) => {
         const next = prev + deltaSec;
         if (next >= TOTAL_DURATION_SEC) {
-          return 0; // loop video
+          return 0;
         }
         return next;
       });
@@ -102,7 +108,7 @@ export function HeroVideoMockup() {
     return () => {
       if (timerRef.current) cancelAnimationFrame(timerRef.current);
     };
-  }, [isPlaying]);
+  }, []);
 
   // Determine active chapter from currentTimeSec
   useEffect(() => {
@@ -120,52 +126,93 @@ export function HeroVideoMockup() {
     }
   }, [currentTimeSec, chapterIndex]);
 
-  // Flip card animation automatically during flashcards chapter
+  // Measure the exact DOM bounding box of the active focused element so the pointer lands pixel-exact
+  useEffect(() => {
+    const moveToTarget = () => {
+      const container = containerRef.current;
+      if (!container) return;
+      const cfg = CHAPTER_TARGET[activeChapter.id];
+      if (!cfg) return;
+      const el = container.querySelector(cfg.selector) as HTMLElement | null;
+      if (!el) return;
+
+      const cRect = container.getBoundingClientRect();
+      const tRect = el.getBoundingClientRect();
+      const x = tRect.left - cRect.left + tRect.width * (cfg.offsetX ?? 0.5);
+      const y = tRect.top - cRect.top + tRect.height * (cfg.offsetY ?? 0.5);
+      setPointerPos({ x, y, visible: true });
+    };
+
+    const rafId = requestAnimationFrame(moveToTarget);
+    const clickDownTimer = setTimeout(() => setIsClicking(true), 520);
+    const clickUpTimer = setTimeout(() => setIsClicking(false), 680);
+
+    window.addEventListener("resize", moveToTarget);
+    return () => {
+      cancelAnimationFrame(rafId);
+      clearTimeout(clickDownTimer);
+      clearTimeout(clickUpTimer);
+      window.removeEventListener("resize", moveToTarget);
+    };
+  }, [activeChapter.id]);
+
+  // Flip card animation right when the pointer clicks the flashcard
   useEffect(() => {
     if (activeChapter.id === "flashcards") {
       const timer = setTimeout(() => {
         setCardFlipped(true);
-      }, 2500);
+      }, 620);
       return () => clearTimeout(timer);
     }
     setCardFlipped(false);
   }, [activeChapter.id]);
 
-  // Auto-select quiz answer during commands chapter
+  // Auto-select quiz answer right when the pointer clicks Option B
   useEffect(() => {
     if (activeChapter.id === "commands") {
       const timer = setTimeout(() => {
         setSelectedQuizIdx(1);
-      }, 3500);
+      }, 620);
       return () => clearTimeout(timer);
     }
     setSelectedQuizIdx(null);
   }, [activeChapter.id]);
 
-  const togglePlay = useCallback(() => {
-    setIsPlaying((prev) => !prev);
-  }, []);
-
-  const restartVideo = () => {
-    setCurrentTimeSec(0);
-    setChapterIndex(0);
-    setIsPlaying(true);
-  };
-
-  const jumpToChapter = (idx: number) => {
-    let startSec = 0;
-    for (let i = 0; i < idx; i++) {
-      startSec += CHAPTERS[i].durationSec;
-    }
-    setCurrentTimeSec(startSec + 0.1);
-    setChapterIndex(idx);
-    setIsPlaying(true);
-  };
-
-  const progressPct = Math.min(100, (currentTimeSec / TOTAL_DURATION_SEC) * 100);
-
   return (
-    <div className="relative w-full rounded-2xl border border-border/80 bg-card shadow-2xl shadow-neutral-950/15 overflow-hidden text-foreground select-none group">
+    <div
+      ref={containerRef}
+      className="relative w-full rounded-2xl border border-border/80 bg-card shadow-2xl shadow-neutral-950/15 overflow-hidden text-foreground select-none group"
+    >
+      {/* Animated Simulated Mouse Pointer (tracks exact focused element) */}
+      {pointerPos.visible && (
+        <div
+          aria-hidden="true"
+          className="pointer-events-none absolute z-30 will-change-[left,top,transform]"
+          style={{
+            left: `${pointerPos.x}px`,
+            top: `${pointerPos.y}px`,
+            transform: `translate(-3px, -2px) scale(${isClicking ? 0.86 : 1})`,
+            transition:
+              "left 460ms cubic-bezier(0.22, 1, 0.36, 1), top 460ms cubic-bezier(0.22, 1, 0.36, 1), transform 110ms ease-out",
+          }}
+        >
+          <svg
+            width="22"
+            height="22"
+            viewBox="0 0 24 24"
+            fill="none"
+            className="drop-shadow-[0_3px_6px_rgba(0,0,0,0.35)]"
+          >
+            <path
+              d="M4 3L10.5 20.5L13.3 13.7L20.5 11L4 3Z"
+              fill="#09090b"
+              stroke="#ffffff"
+              strokeWidth="1.75"
+              strokeLinejoin="round"
+            />
+          </svg>
+        </div>
+      )}
       {/* 1. Browser Window Top Chrome (Clean Minimalist Frame without Demo Watermark) */}
       <div className="flex items-center justify-between border-b border-border/70 bg-muted/40 px-4 py-2.5 sm:px-5">
         <div className="flex items-center gap-2">
@@ -399,6 +446,7 @@ export function HeroVideoMockup() {
                     ].map((opt, i) => (
                       <div
                         key={opt.label}
+                        data-demo-target={`quiz-option-${i}`}
                         className={`p-2 rounded-lg border text-left transition-all ${
                           selectedQuizIdx === i
                             ? "bg-foreground text-background border-foreground font-semibold"
@@ -443,7 +491,10 @@ export function HeroVideoMockup() {
                   {/* Equalizer Visualizer */}
                   <div className="flex items-center justify-between pt-1">
                     <div className="flex items-center gap-2">
-                      <div className="h-7 w-7 rounded-full bg-foreground text-background flex items-center justify-center">
+                      <div
+                        data-demo-target="audio-play"
+                        className="h-7 w-7 rounded-full bg-foreground text-background flex items-center justify-center"
+                      >
                         <Volume2 className="h-3.5 w-3.5" />
                       </div>
                       <span className="text-[11px] font-mono text-muted-foreground">Natural Neural Voice</span>
@@ -484,6 +535,7 @@ export function HeroVideoMockup() {
 
                   {/* Dot Paper Surface */}
                   <div
+                    data-demo-target="scratchpad-canvas"
                     className="relative h-56 sm:h-64 w-full rounded-lg border border-border bg-muted/20 p-3.5 flex flex-col justify-between overflow-hidden"
                     style={{
                       backgroundImage: "radial-gradient(circle, currentColor 0.75px, transparent 0.75px)",
@@ -528,7 +580,10 @@ export function HeroVideoMockup() {
             {/* 5. SCENE: SPACED REPETITION FLASHCARDS */}
             {activeChapter.id === "flashcards" && (
               <div className="space-y-3 animate-in fade-in duration-300 max-w-xl mx-auto w-full">
-                <div className="rounded-xl border border-border bg-card p-6 min-h-[260px] sm:min-h-[290px] flex flex-col justify-between shadow-xs">
+                <div
+                  data-demo-target="flashcard-card"
+                  className="rounded-xl border border-border bg-card p-6 min-h-[260px] sm:min-h-[290px] flex flex-col justify-between shadow-xs"
+                >
                   <div className="flex items-center justify-between border-b border-border/50 pb-2 text-xs">
                     <span className="text-[10px] font-mono text-muted-foreground uppercase font-semibold">
                       Memory Anchor #04 / 28
@@ -596,57 +651,12 @@ export function HeroVideoMockup() {
                 )}
               </div>
               <div className="flex items-center gap-1.5 shrink-0">
-                <div className="h-7 w-7 rounded-full bg-foreground text-background flex items-center justify-center shadow-xs">
+                <div
+                  data-demo-target="chat-send"
+                  className="h-7 w-7 rounded-full bg-foreground text-background flex items-center justify-center shadow-xs"
+                >
                   <ArrowUp className="h-3.5 w-3.5" />
                 </div>
-              </div>
-            </div>
-
-            {/* Video Player Timeline & Navigation Footer */}
-            <div className="pt-3 mt-2 border-t border-border/50 flex flex-wrap items-center justify-between gap-2.5 text-xs">
-              <div className="flex items-center gap-2">
-                <button
-                  type="button"
-                  onClick={togglePlay}
-                  className="h-6 w-6 rounded-full bg-foreground text-background flex items-center justify-center hover:opacity-90 transition cursor-pointer shadow-xs shrink-0"
-                  aria-label={isPlaying ? "Pause demo" : "Play demo"}
-                >
-                  {isPlaying ? <Pause className="h-3 w-3" /> : <Play className="h-3 w-3 ml-0.5" />}
-                </button>
-                <button
-                  type="button"
-                  onClick={restartVideo}
-                  className="h-6 w-6 rounded-full bg-muted text-muted-foreground hover:text-foreground flex items-center justify-center transition cursor-pointer shrink-0"
-                  aria-label="Restart video"
-                >
-                  <RotateCcw className="h-3 w-3" />
-                </button>
-              </div>
-
-              {/* Chapter Jumper Buttons */}
-              <div className="flex items-center gap-1 overflow-x-auto max-w-full pb-0.5">
-                {CHAPTERS.map((ch, idx) => (
-                  <button
-                    key={ch.id}
-                    type="button"
-                    onClick={() => jumpToChapter(idx)}
-                    className={`px-2 py-0.5 rounded text-[10px] font-medium transition cursor-pointer whitespace-nowrap ${
-                      chapterIndex === idx
-                        ? "bg-foreground text-background font-semibold"
-                        : "bg-muted/60 text-muted-foreground hover:text-foreground hover:bg-muted"
-                    }`}
-                  >
-                    {ch.sidebarActive}
-                  </button>
-                ))}
-              </div>
-
-              {/* Mini Scrubber Track */}
-              <div className="w-24 sm:w-32 h-1 bg-muted rounded-full overflow-hidden shrink-0">
-                <div
-                  className="h-full bg-foreground transition-all duration-100 ease-linear"
-                  style={{ width: `${progressPct}%` }}
-                />
               </div>
             </div>
           </div>

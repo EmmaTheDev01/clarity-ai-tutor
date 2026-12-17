@@ -10,6 +10,20 @@ export const Route = createFileRoute("/changelog")({
 function ChangelogPage() {
   const releases = [
     {
+      version: "v1.9.0",
+      date: "December 2026",
+      title: "Dynamic Technical Quizzes, Docker/CI-CD Scaling, Security Hardening & Minimalist Pages",
+      changes: [
+        "Rebuilt Material Quiz & Document Quiz to generate dynamic, non-essay technical questions (Code Trace, Calculation, Debug / Edge Case, Mechanism, Applied Scenario) across the entire material (up to 80,000 chars + rotating 8-window coverage) with code/KaTeX blocks, wrong-answer misconception diagnostics, step-by-step walkthroughs, verbatim source quotes, and anti-repetition history.",
+        "Added production multi-stage Docker containers (unprivileged Nginx), a 3-replica load-balanced Docker Compose stack with Redis, Kubernetes HPA/PDB autoscaling manifests, and PostgreSQL composite scale indexes for 100k-user readiness.",
+        "Configured GitHub Actions CI/CD pipelines (typecheck, Vitest coverage, production build, multi-arch GHCR container publishing, Trivy CVE scanning, and k6 load testing).",
+        "Added client-side resilience primitives (Circuit Breaker, Token-Bucket Rate Limiter, In-Flight Request Deduplicator, and jittered exponential backoff) integrated into the AI client.",
+        "Hardened platform security with a strict DOM-based allowlist HTML sanitizer for the Rich Editor, KaTeX trust/macro-bomb limits, HTML & CR/LF header escaping on API endpoints, Content-Security-Policy headers, and a 41-test Vitest unit & security suite.",
+        "Minimalized the Features page into 4 focused sections and streamlined the Request Demo page with date/time availability scheduling, Student-first Role Select UI, direct email dispatch, and Google Calendar / Google Meet integration.",
+        "Upgraded Teacher & Trainer registration to use Radix Select dropdowns for Role/Track and Subjects of Expertise with removable chips.",
+      ],
+    },
+    {
       version: "v1.8.0",
       date: "November 2026",
       title: "Contact Portal Modernization, Direct Dispatch & Administrative Analytics",

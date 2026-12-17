@@ -122,6 +122,190 @@ function contactApiPlugin(env: Record<string, string>): Plugin {
           }
         });
       });
+
+      server.middlewares.use("/api/demo", (req, res) => {
+        if (req.method !== "POST") {
+          res.statusCode = 405;
+          res.setHeader("Content-Type", "application/json");
+          res.end(JSON.stringify({ error: "Method not allowed" }));
+          return;
+        }
+
+        const esc = (v: unknown) =>
+          String(v ?? "")
+            .replace(/&/g, "&amp;")
+            .replace(/</g, "&lt;")
+            .replace(/>/g, "&gt;")
+            .replace(/"/g, "&quot;")
+            .replace(/'/g, "&#x27;")
+            .replace(/\//g, "&#x2F;");
+        const cleanHeader = (v: unknown, max: number) =>
+          String(v ?? "").replace(/[\r\n\u0000-\u001F\u007F]/g, " ").replace(/\s+/g, " ").trim().slice(0, max);
+
+        let body = "";
+        let tooLarge = false;
+        req.on("data", (chunk) => {
+          body += chunk;
+          if (body.length > 16_384) {
+            tooLarge = true;
+            req.destroy();
+          }
+        });
+
+        req.on("end", async () => {
+          if (tooLarge) {
+            res.statusCode = 413;
+            res.setHeader("Content-Type", "application/json");
+            res.end(JSON.stringify({ error: "Payload too large" }));
+            return;
+          }
+          try {
+            const parsed = JSON.parse(body || "{}");
+            const name = cleanHeader(parsed?.name, 120);
+            const email = cleanHeader(parsed?.email, 254).toLowerCase();
+            const organization = cleanHeader(parsed?.organization, 160);
+            const role = cleanHeader(parsed?.role, 80) || "Educator";
+            const studentCount = cleanHeader(parsed?.studentCount, 40) || "50-200";
+            const useCase = String(parsed?.useCase ?? "").replace(/\u0000/g, "").trim().slice(0, 2000);
+            const startIso = cleanHeader(parsed?.startIso, 64);
+            const timeZone = cleanHeader(parsed?.timeZone, 64) || "UTC";
+
+            if (name.length < 2 || !/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(email) || organization.length < 2) {
+              res.statusCode = 400;
+              res.setHeader("Content-Type", "application/json");
+              res.end(JSON.stringify({ error: "Invalid demo request fields." }));
+              return;
+            }
+
+            const parsedStart =
+              startIso && !Number.isNaN(Date.parse(startIso))
+                ? new Date(startIso)
+                : new Date(Date.now() + 24 * 60 * 60 * 1000);
+            const parsedEnd = new Date(parsedStart.getTime() + 30 * 60 * 1000);
+            const toGCal = (d: Date) => d.toISOString().replace(/[-:]/g, "").replace(/\.\d{3}Z$/, "Z");
+
+            const meetingTitle = `PureLearn.ai Live Demo — ${organization} (${name})`;
+            const meetingDesc = [
+              `Requester: ${name} (${email})`,
+              `Organization: ${organization}`,
+              `Role: ${role} | Learners: ${studentCount}`,
+              `Timezone: ${timeZone}`,
+              useCase ? `Notes: ${useCase}` : "",
+            ]
+              .filter(Boolean)
+              .join("\n");
+
+            let meetUrl: string | null = null;
+            let calendarEventUrl: string | null = null;
+
+            const clientId = env.CLIENT_ID || process.env.CLIENT_ID || "";
+            const clientSecret = env.CLIENT_SECRET || process.env.CLIENT_SECRET || "";
+            const refreshToken = env.GOOGLE_REFRESH_TOKEN || process.env.GOOGLE_REFRESH_TOKEN || "";
+
+            if (clientId && clientSecret && refreshToken) {
+              try {
+                const tokenRes = await fetch("https://oauth2.googleapis.com/token", {
+                  method: "POST",
+                  headers: { "Content-Type": "application/x-www-form-urlencoded" },
+                  body: new URLSearchParams({
+                    client_id: clientId,
+                    client_secret: clientSecret,
+                    refresh_token: refreshToken,
+                    grant_type: "refresh_token",
+                  }),
+                });
+                const tokenData = await tokenRes.json();
+                if (tokenData?.access_token) {
+                  const eventRes = await fetch(
+                    "https://www.googleapis.com/calendar/v3/calendars/primary/events?conferenceDataVersion=1&sendUpdates=all",
+                    {
+                      method: "POST",
+                      headers: {
+                        Authorization: `Bearer ${tokenData.access_token}`,
+                        "Content-Type": "application/json",
+                      },
+                      body: JSON.stringify({
+                        summary: meetingTitle,
+                        description: meetingDesc,
+                        start: { dateTime: parsedStart.toISOString() },
+                        end: { dateTime: parsedEnd.toISOString() },
+                        attendees: [{ email: "emmanhabumugisha@gmail.com" }, { email }],
+                        conferenceData: {
+                          createRequest: {
+                            requestId: `purelearn-demo-${Date.now()}`,
+                            conferenceSolutionKey: { type: "hangoutsMeet" },
+                          },
+                        },
+                      }),
+                    },
+                  );
+                  if (eventRes.ok) {
+                    const eventData = await eventRes.json();
+                    meetUrl = eventData?.hangoutLink || eventData?.conferenceData?.entryPoints?.[0]?.uri || null;
+                    calendarEventUrl = eventData?.htmlLink || null;
+                  }
+                }
+              } catch {
+                // Fall back to email + Google Calendar link
+              }
+            }
+
+            const qs = new URLSearchParams({
+              action: "TEMPLATE",
+              text: meetingTitle,
+              dates: `${toGCal(parsedStart)}/${toGCal(parsedEnd)}`,
+              details: meetingDesc,
+              add: email,
+            });
+            const addToCalendarUrl = calendarEventUrl || `https://calendar.google.com/calendar/render?${qs.toString()}`;
+
+            const resendApiKey = env.RESEND_API_KEY || process.env.RESEND_API_KEY || "";
+            let emailDispatched = false;
+            if (resendApiKey) {
+              const formattedSlot = `${parsedStart.toUTCString()} (${timeZone})`;
+              const meetBlock = meetUrl
+                ? `<div style="margin:16px 0;padding:14px;background:#ecfdf5;border:1px solid #a7f3d0;border-radius:8px;"><strong style="font-size:12px;color:#065f46;display:block;margin-bottom:4px;">Google Meet Auto-Created</strong><a href="${esc(meetUrl)}" style="color:#047857;font-weight:600;font-size:14px;">${esc(meetUrl)}</a></div>`
+                : `<div style="margin:16px 0;"><a href="${esc(addToCalendarUrl)}" style="display:inline-block;background:#000;color:#fff;padding:10px 18px;border-radius:9999px;text-decoration:none;font-size:13px;font-weight:600;">Add to Google Calendar &amp; Attach Google Meet</a></div>`;
+
+              const emailHtml = `<div style="font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif;max-width:600px;margin:0 auto;padding:24px;border:1px solid #e4e4e7;border-radius:12px;background:#fff;"><div style="border-bottom:1px solid #f4f4f5;padding-bottom:16px;margin-bottom:20px;"><span style="background:#000;color:#fff;padding:4px 10px;border-radius:9999px;font-size:11px;font-weight:700;text-transform:uppercase;">PureLearn Demo Request</span><h2 style="font-size:20px;font-weight:700;color:#09090b;margin:12px 0 4px;">Live Demo Request: ${esc(organization)}</h2><p style="font-size:13px;color:#71717a;margin:0;">Requested slot: <strong>${esc(formattedSlot)}</strong></p></div><div style="margin-bottom:16px;font-size:14px;color:#18181b;line-height:1.6;"><div><strong>Name:</strong> ${esc(name)}</div><div><strong>Email:</strong> <a href="mailto:${esc(email)}" style="color:#2563eb;text-decoration:none;">${esc(email)}</a></div><div><strong>Organization:</strong> ${esc(organization)}</div><div><strong>Role / Learners:</strong> ${esc(role)} (${esc(studentCount)})</div></div><div style="background:#f8fafc;border:1px solid #e2e8f0;border-radius:8px;padding:14px;margin-bottom:16px;"><strong style="font-size:12px;text-transform:uppercase;color:#64748b;display:block;margin-bottom:6px;">Notes</strong><p style="font-size:14px;color:#1e293b;margin:0;white-space:pre-wrap;">${esc(useCase || "No additional notes provided.")}</p></div>${meetBlock}<div style="border-top:1px solid #f4f4f5;padding-top:14px;font-size:12px;color:#a1a1aa;text-align:center;">Forwarded to emmanhabumugisha@gmail.com &bull; PureLearn.ai</div></div>`;
+
+              const resendRes = await fetch("https://api.resend.com/emails", {
+                method: "POST",
+                headers: {
+                  Authorization: `Bearer ${resendApiKey.trim()}`,
+                  "Content-Type": "application/json",
+                },
+                body: JSON.stringify({
+                  from: "PureLearn Demos <onboarding@resend.dev>",
+                  to: ["emmanhabumugisha@gmail.com"],
+                  reply_to: email,
+                  subject: `[PureLearn Demo] ${organization} — ${name}`,
+                  html: emailHtml,
+                  text: `${meetingDesc}\n\nRequested slot: ${formattedSlot}\n${meetUrl ? `Google Meet: ${meetUrl}` : `Add to Calendar: ${addToCalendarUrl}`}`,
+                }),
+              });
+              emailDispatched = resendRes.ok;
+            }
+
+            res.setHeader("Content-Type", "application/json");
+            res.statusCode = 200;
+            res.end(
+              JSON.stringify({
+                ok: true,
+                emailDispatched,
+                meetUrl,
+                addToCalendarUrl,
+                startIso: parsedStart.toISOString(),
+                endIso: parsedEnd.toISOString(),
+              }),
+            );
+          } catch (err: any) {
+            res.statusCode = 500;
+            res.setHeader("Content-Type", "application/json");
+            res.end(JSON.stringify({ error: err?.message || "Internal server error" }));
+          }
+        });
+      });
     },
   };
 }

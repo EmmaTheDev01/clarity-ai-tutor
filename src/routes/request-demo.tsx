@@ -1,20 +1,13 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { useState } from "react";
+import { ArrowRight, Calendar, Check, Loader2, Video } from "lucide-react";
 import {
-  Bot,
-  CheckCircle2,
-  ArrowRight,
-  Loader2,
-  Building,
-  Mail,
-  User,
-  Users,
-  Calendar,
-  MessageSquare,
-  ShieldCheck,
-  GraduationCap,
-  FileCheck2,
-} from "lucide-react";
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
 import { supabase } from "@/lib/supabase";
 import { toast } from "sonner";
 
@@ -23,16 +16,50 @@ export const Route = createFileRoute("/request-demo")({
   component: RequestDemoPage,
 });
 
+const HIGHLIGHTS = [
+  "Choose your preferred date & time slot (30-min Google Meet)",
+  "Walkthrough of Socratic AI tutoring, dynamic quizzes & audio notes",
+  "Educator verification, cohort controls, and institutional pricing",
+];
+
+const TIME_SLOTS = [
+  "09:00",
+  "10:00",
+  "11:00",
+  "12:00",
+  "14:00",
+  "15:00",
+  "16:00",
+  "17:00",
+];
+
+function getTomorrowDateStr(): string {
+  const d = new Date(Date.now() + 24 * 60 * 60 * 1000);
+  const year = d.getFullYear();
+  const month = String(d.getMonth() + 1).padStart(2, "0");
+  const day = String(d.getDate()).padStart(2, "0");
+  return `${year}-${month}-${day}`;
+}
+
 function RequestDemoPage() {
   const [name, setName] = useState("");
   const [email, setEmail] = useState("");
   const [organization, setOrganization] = useState("");
-  const [role, setRole] = useState("Higher Ed Faculty");
+  const [role, setRole] = useState("Student");
   const [studentCount, setStudentCount] = useState("50-200");
-  const [preferredDate, setPreferredDate] = useState("");
+  const isStudent = role === "Student";
+  const [preferredDate, setPreferredDate] = useState(getTomorrowDateStr);
+  const [preferredTime, setPreferredTime] = useState("10:00");
   const [useCase, setUseCase] = useState("");
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [isSubmitted, setIsSubmitted] = useState(false);
+  const [bookingResult, setBookingResult] = useState<{
+    meetUrl: string | null;
+    addToCalendarUrl: string | null;
+  }>({ meetUrl: null, addToCalendarUrl: null });
+
+  const localTimeZone =
+    typeof Intl !== "undefined" ? Intl.DateTimeFormat().resolvedOptions().timeZone : "UTC";
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -41,26 +68,59 @@ function RequestDemoPage() {
       return;
     }
 
+    const combinedDateTime = preferredDate
+      ? new Date(`${preferredDate}T${preferredTime}:00`)
+      : new Date(Date.now() + 24 * 60 * 60 * 1000);
+    const startIso = Number.isNaN(combinedDateTime.getTime())
+      ? new Date(Date.now() + 24 * 60 * 60 * 1000).toISOString()
+      : combinedDateTime.toISOString();
+
     setIsSubmitting(true);
     try {
-      const { error } = await supabase.from("demo_requests").insert({
-        name: name.trim(),
-        email: email.trim(),
-        organization: organization.trim(),
-        role,
-        student_count: studentCount,
-        preferred_date: preferredDate || null,
-        use_case: useCase.trim() || null,
-        status: "pending",
-      });
-
-      if (error) {
-        console.error("Demo request insert error:", error);
-        throw error;
+      // 1. Save demo request to Supabase
+      try {
+        await supabase.from("demo_requests").insert({
+          name: name.trim(),
+          email: email.trim(),
+          organization: organization.trim(),
+          role,
+          student_count: isStudent ? "1 (Individual)" : studentCount,
+          preferred_date: `${preferredDate} ${preferredTime} (${localTimeZone})`,
+          use_case: useCase.trim() || null,
+          status: "pending",
+        });
+      } catch (dbErr) {
+        console.warn("Supabase demo_requests insert warning:", dbErr);
       }
 
+      // 2. Dispatch email to emmanhabumugisha@gmail.com + create Google Meet/Calendar event (when configured)
+      const res = await fetch("/api/demo", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          name: name.trim(),
+          email: email.trim(),
+          organization: organization.trim(),
+          role,
+          studentCount: isStudent ? "1 (Individual)" : studentCount,
+          startIso,
+          timeZone: localTimeZone,
+          useCase: useCase.trim(),
+        }),
+      });
+
+      const data = await res.json().catch(() => ({}));
+      setBookingResult({
+        meetUrl: data?.meetUrl || null,
+        addToCalendarUrl: data?.addToCalendarUrl || null,
+      });
+
       setIsSubmitted(true);
-      toast.success("Demo request submitted successfully!");
+      toast.success(
+        data?.meetUrl
+          ? "Demo scheduled with Google Meet & Calendar!"
+          : "Demo request sent! We'll confirm your slot shortly.",
+      );
     } catch (err: any) {
       toast.error(err?.message || "Failed to submit demo request. Please try again.");
     } finally {
@@ -69,133 +129,109 @@ function RequestDemoPage() {
   };
 
   return (
-    <div className="min-h-screen bg-background text-foreground flex flex-col selection:bg-primary/20">
-      {/* Top Navigation */}
-      <header className="sticky top-0 z-40 border-b border-border/80 bg-background/80 backdrop-blur">
-        <div className="mx-auto flex h-16 max-w-7xl items-center justify-between px-6">
-          <div className="flex items-center gap-6">
-            <Link to="/" className="flex items-center">
-              <img src="/logo.png" alt="Purelearn.ai Logo" className="h-10 w-auto sm:h-11" />
-            </Link>
-          </div>
-          <div className="flex items-center gap-3">
+    <div className="min-h-screen bg-background text-foreground flex flex-col antialiased">
+      {/* Minimal Header */}
+      <header className="sticky top-0 z-40 border-b border-border/70 bg-background/80 backdrop-blur">
+        <div className="mx-auto flex h-16 max-w-6xl items-center justify-between px-6">
+          <Link to="/" className="flex items-center">
+            <img src="/logo.png" alt="Purelearn.ai" className="h-9 w-auto sm:h-10" />
+          </Link>
+          <div className="flex items-center gap-2.5">
             <Link
               to="/auth/sign-in"
-              className="rounded-full px-3.5 py-2 text-sm font-medium text-muted-foreground hover:text-foreground hover:bg-muted transition-colors"
+              className="rounded-full px-4 py-2 text-xs font-medium text-muted-foreground hover:text-foreground hover:bg-muted transition-colors"
             >
               Sign In
             </Link>
             <Link
               to="/auth/sign-up"
-              className="rounded-full bg-primary px-4 py-2 text-sm font-medium text-primary-foreground hover:opacity-90 transition-opacity shadow-xs"
+              className="inline-flex items-center gap-1.5 rounded-full bg-primary px-4 py-2 text-xs font-semibold text-primary-foreground hover:opacity-90 transition-opacity"
             >
               Get Started
+              <ArrowRight className="h-3.5 w-3.5" />
             </Link>
           </div>
         </div>
       </header>
 
-      {/* Main Content Area */}
-      <main className="flex-1 py-12 sm:py-16 md:py-20">
-        <div className="mx-auto max-w-7xl px-6">
+      {/* Main Content */}
+      <main className="flex-1 flex items-center py-14 sm:py-20">
+        <div className="mx-auto w-full max-w-5xl px-6">
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-12 lg:gap-16 items-start">
-            
-            {/* Left Column: Context & Value Props */}
-            <div className="lg:col-span-5 space-y-8">
+            {/* Left Column: Minimal Context */}
+            <div className="lg:col-span-5 lg:pt-4 space-y-6">
               <div>
-                <span className="inline-flex items-center rounded-full bg-primary/10 px-3 py-1 text-xs font-semibold text-primary border border-primary/20">
-                  Live Demonstration
-                </span>
-                <h1 className="mt-4 text-3xl sm:text-4xl font-bold tracking-tight text-foreground leading-tight">
-                  Experience PureLearn in action.
+                <p className="text-xs font-semibold uppercase tracking-widest text-muted-foreground">
+                  Live Demo
+                </p>
+                <h1 className="mt-3 text-3xl sm:text-4xl font-bold tracking-tight text-foreground leading-tight">
+                  See PureLearn in action.
                 </h1>
-                <p className="mt-4 text-base text-muted-foreground leading-relaxed">
-                  See how educators, university departments, and dedicated students turn complex course materials into conversational intelligence and automated practice exams.
+                <p className="mt-4 text-sm sm:text-base text-muted-foreground leading-relaxed">
+                  Pick a date and time that works for you. We&apos;ll send a Google Calendar invite and Meet link straight to your inbox.
                 </p>
               </div>
 
-              {/* Feature Highlights */}
-              <div className="space-y-6 pt-2">
-                <div className="flex items-start gap-4">
-                  <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-primary/10 text-primary border border-primary/20">
-                    <Bot className="h-5 w-5" />
-                  </div>
-                  <div>
-                    <h3 className="text-base font-semibold text-foreground">
-                      Adaptive Socratic Tutoring
-                    </h3>
-                    <p className="mt-1 text-sm text-muted-foreground leading-relaxed">
-                      Experience conversational scaffolding that guides learners step-by-step toward conceptual mastery instead of generating shallow answers.
-                    </p>
-                  </div>
-                </div>
+              <ul className="space-y-3 pt-2">
+                {HIGHLIGHTS.map((item) => (
+                  <li key={item} className="flex items-start gap-2.5 text-sm text-muted-foreground">
+                    <Check className="h-4 w-4 text-foreground shrink-0 mt-0.5" />
+                    <span>{item}</span>
+                  </li>
+                ))}
+              </ul>
 
-                <div className="flex items-start gap-4">
-                  <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-primary/10 text-primary border border-primary/20">
-                    <FileCheck2 className="h-5 w-5" />
-                  </div>
-                  <div>
-                    <h3 className="text-base font-semibold text-foreground">
-                      Automated Curriculum Exam Generation
-                    </h3>
-                    <p className="mt-1 text-sm text-muted-foreground leading-relaxed">
-                      Generate targeted quizzes mapped directly to your course syllabus, lecture slides, and assigned papers with instant citation breakdowns.
-                    </p>
-                  </div>
-                </div>
-
-                <div className="flex items-start gap-4">
-                  <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-primary/10 text-primary border border-primary/20">
-                    <GraduationCap className="h-5 w-5" />
-                  </div>
-                  <div>
-                    <h3 className="text-base font-semibold text-foreground">
-                      Classroom & Institutional Telemetry
-                    </h3>
-                    <p className="mt-1 text-sm text-muted-foreground leading-relaxed">
-                      Manage multiple student cohorts with strict cognitive isolation, diagnostic analytics, and customized volume seat pricing.
-                    </p>
-                  </div>
-                </div>
-              </div>
-
-              {/* Trust badges */}
-              <div className="flex items-center gap-6 pt-4 text-sm text-muted-foreground border-t border-border/80">
-                <span className="flex items-center gap-2">
-                  <ShieldCheck className="h-4 w-4 text-emerald-500" />
-                  GDPR & FERPA Aligned
-                </span>
-                <span className="flex items-center gap-2">
-                  <ShieldCheck className="h-4 w-4 text-emerald-500" />
-                  Strict Data Isolation
-                </span>
-              </div>
+              <p className="text-xs text-muted-foreground pt-2">
+                Have a quick question instead?{" "}
+                <Link to="/contact" className="text-foreground underline underline-offset-4 hover:opacity-80">
+                  Contact us directly
+                </Link>
+                .
+              </p>
             </div>
 
-            {/* Right Column: Interactive Form Card */}
+            {/* Right Column: Minimal Form */}
             <div className="lg:col-span-7">
-              <div className="rounded-2xl border border-border bg-card p-6 sm:p-10 shadow-lg relative overflow-hidden">
+              <div className="rounded-2xl border border-border/80 bg-card p-6 sm:p-8">
                 {isSubmitted ? (
-                  <div className="py-12 text-center space-y-5">
-                    <div className="mx-auto flex h-16 w-16 items-center justify-center rounded-full bg-emerald-500/10 text-emerald-500">
-                      <CheckCircle2 className="h-10 w-10" />
+                  <div className="py-8 text-center space-y-4">
+                    <div className="mx-auto flex h-11 w-11 items-center justify-center rounded-full bg-emerald-500/10 text-emerald-600 dark:text-emerald-400">
+                      <Check className="h-5 w-5" />
                     </div>
-                    <div className="space-y-2">
-                      <h2 className="text-2xl sm:text-3xl font-bold text-foreground">
-                        Demo Request Received!
-                      </h2>
-                      <p className="text-sm sm:text-base text-muted-foreground max-w-md mx-auto leading-relaxed">
-                        Thank you, <strong className="text-foreground">{name}</strong>. Our academic onboarding team has received your request and will reach out to <strong className="text-foreground">{email}</strong> within 1 business day to schedule your walkthrough.
-                      </p>
-                    </div>
+                    <h2 className="text-xl font-semibold text-foreground">
+                      {bookingResult.meetUrl ? "Demo Scheduled!" : "Request Received"}
+                    </h2>
+                    <p className="text-sm text-muted-foreground max-w-sm mx-auto leading-relaxed">
+                      Thanks, <span className="font-medium text-foreground">{name}</span>. Your slot for{" "}
+                      <span className="font-medium text-foreground">
+                        {preferredDate} at {preferredTime}
+                      </span>{" "}
+                      ({localTimeZone}) has been sent to our team.
+                    </p>
 
-                    <div className="pt-4 flex flex-col sm:flex-row items-center justify-center gap-3">
-                      <Link
-                        to="/"
-                        className="inline-flex w-full sm:w-auto items-center justify-center rounded-full bg-primary px-6 py-3 text-sm font-semibold text-primary-foreground hover:opacity-90 transition-opacity"
-                      >
-                        Return to Homepage
-                      </Link>
+                    <div className="pt-2 flex flex-wrap items-center justify-center gap-2.5">
+                      {bookingResult.meetUrl && (
+                        <a
+                          href={bookingResult.meetUrl}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="inline-flex items-center gap-1.5 rounded-full bg-emerald-600 px-5 py-2.5 text-xs font-semibold text-white hover:bg-emerald-700 transition-colors"
+                        >
+                          <Video className="h-3.5 w-3.5" />
+                          Join Google Meet
+                        </a>
+                      )}
+                      {bookingResult.addToCalendarUrl && (
+                        <a
+                          href={bookingResult.addToCalendarUrl}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="inline-flex items-center gap-1.5 rounded-full bg-primary px-5 py-2.5 text-xs font-semibold text-primary-foreground hover:opacity-90 transition-opacity"
+                        >
+                          <Calendar className="h-3.5 w-3.5" />
+                          Add to Google Calendar
+                        </a>
+                      )}
                       <button
                         type="button"
                         onClick={() => {
@@ -204,200 +240,218 @@ function RequestDemoPage() {
                           setEmail("");
                           setOrganization("");
                           setUseCase("");
-                          setPreferredDate("");
+                          setBookingResult({ meetUrl: null, addToCalendarUrl: null });
                         }}
-                        className="inline-flex w-full sm:w-auto items-center justify-center rounded-full border border-border bg-background px-6 py-3 text-sm font-semibold text-foreground hover:bg-muted transition-colors"
+                        className="rounded-full border border-border px-5 py-2.5 text-xs font-medium text-foreground hover:bg-muted transition-colors"
                       >
-                        Submit Another Request
+                        Book another
                       </button>
                     </div>
                   </div>
                 ) : (
-                  <div>
-                    <div className="mb-6 border-b border-border/80 pb-4">
-                      <h2 className="text-2xl font-bold tracking-tight text-foreground">
-                        Schedule a Personalized Walk-Through
-                      </h2>
-                      <p className="mt-1.5 text-sm text-muted-foreground">
-                        Fill out the details below and we&apos;ll tailor the demo session specifically to your institution&apos;s curriculum or learning needs.
-                      </p>
+                  <form onSubmit={handleSubmit} className="space-y-5">
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                      <div className="space-y-1.5">
+                        <label
+                          htmlFor="demo-name"
+                          className="block text-xs font-medium text-muted-foreground"
+                        >
+                          Full name *
+                        </label>
+                        <input
+                          id="demo-name"
+                          type="text"
+                          required
+                          placeholder="Dr. Sarah Adeyemi"
+                          value={name}
+                          onChange={(e) => setName(e.target.value)}
+                          className="w-full rounded-xl border border-border bg-background px-3.5 py-2.5 text-sm text-foreground placeholder:text-muted-foreground/60 focus:border-foreground focus:outline-none transition-colors"
+                        />
+                      </div>
+
+                      <div className="space-y-1.5">
+                        <label
+                          htmlFor="demo-email"
+                          className="block text-xs font-medium text-muted-foreground"
+                        >
+                          Work email *
+                        </label>
+                        <input
+                          id="demo-email"
+                          type="email"
+                          required
+                          placeholder="sarah@university.edu"
+                          value={email}
+                          onChange={(e) => setEmail(e.target.value)}
+                          className="w-full rounded-xl border border-border bg-background px-3.5 py-2.5 text-sm text-foreground placeholder:text-muted-foreground/60 focus:border-foreground focus:outline-none transition-colors"
+                        />
+                      </div>
                     </div>
 
-                    <form onSubmit={handleSubmit} className="space-y-4">
-                      {/* Name & Email */}
-                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                        <div>
-                          <label className="block text-sm font-medium text-foreground mb-1.5">
-                            Full Name <span className="text-rose-500">*</span>
-                          </label>
-                          <div className="relative">
-                            <User className="absolute left-3 top-2.5 h-4 w-4 text-muted-foreground" />
-                            <input
-                              type="text"
-                              required
-                              placeholder="Your full name"
-                              value={name}
-                              onChange={(e) => setName(e.target.value)}
-                              className="w-full rounded-lg border border-border bg-background pl-9 pr-3 py-2 text-sm text-foreground placeholder:text-muted-foreground/40 focus:border-primary focus:outline-none focus:ring-1 focus:ring-primary"
-                            />
-                          </div>
-                        </div>
+                    <div className="space-y-1.5">
+                      <label
+                        htmlFor="demo-org"
+                        className="block text-xs font-medium text-muted-foreground"
+                      >
+                        Institution or organization *
+                      </label>
+                      <input
+                        id="demo-org"
+                        type="text"
+                        required
+                        placeholder="University / School / Organization"
+                        value={organization}
+                        onChange={(e) => setOrganization(e.target.value)}
+                        className="w-full rounded-xl border border-border bg-background px-3.5 py-2.5 text-sm text-foreground placeholder:text-muted-foreground/60 focus:border-foreground focus:outline-none transition-colors"
+                      />
+                    </div>
 
-                        <div>
-                          <label className="block text-sm font-medium text-foreground mb-1.5">
-                            Work / School Email <span className="text-rose-500">*</span>
-                          </label>
-                          <div className="relative">
-                            <Mail className="absolute left-3 top-2.5 h-4 w-4 text-muted-foreground" />
-                            <input
-                              type="email"
-                              required
-                              placeholder="name@institution.edu"
-                              value={email}
-                              onChange={(e) => setEmail(e.target.value)}
-                              className="w-full rounded-lg border border-border bg-background pl-9 pr-3 py-2 text-sm text-foreground placeholder:text-muted-foreground/40 focus:border-primary focus:outline-none focus:ring-1 focus:ring-primary"
-                            />
-                          </div>
-                        </div>
-                      </div>
-
-                      {/* Organization & Role */}
-                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                        <div>
-                          <label className="block text-sm font-medium text-foreground mb-1.5">
-                            School / Institution Name <span className="text-rose-500">*</span>
-                          </label>
-                          <div className="relative">
-                            <Building className="absolute left-3 top-2.5 h-4 w-4 text-muted-foreground" />
-                            <input
-                              type="text"
-                              required
-                              placeholder="University, school, or organization"
-                              value={organization}
-                              onChange={(e) => setOrganization(e.target.value)}
-                              className="w-full rounded-lg border border-border bg-background pl-9 pr-3 py-2 text-sm text-foreground placeholder:text-muted-foreground/40 focus:border-primary focus:outline-none focus:ring-1 focus:ring-primary"
-                            />
-                          </div>
-                        </div>
-
-                        <div>
-                          <label className="block text-sm font-medium text-foreground mb-1.5">
-                            Your Role
-                          </label>
-                          <select
-                            value={role}
-                            onChange={(e) => setRole(e.target.value)}
-                            className="w-full rounded-lg border border-border bg-background px-3 py-2 text-sm text-foreground focus:border-primary focus:outline-none focus:ring-1 focus:ring-primary"
-                          >
-                            <option value="Higher Ed Faculty">Higher Ed Professor / Faculty</option>
-                            <option value="K-12 Educator">K-12 School Teacher</option>
-                            <option value="Academic Dean / Admin">Academic Dean / Administrator</option>
-                            <option value="Department Chair">Department Chair</option>
-                            <option value="Researcher / Grad Student">Researcher / Graduate Student</option>
-                            <option value="Undergraduate Student">Undergraduate Student</option>
-                            <option value="Enterprise / Other">Enterprise Learning & Development</option>
-                          </select>
-                        </div>
-                      </div>
-
-                      {/* Learners Count & Preferred Date */}
-                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                        <div>
-                          <label className="block text-sm font-medium text-foreground mb-1.5">
-                            Estimated Learners / Seats
-                          </label>
-                          <div className="relative">
-                            <Users className="absolute left-3 top-2.5 h-4 w-4 text-muted-foreground" />
-                            <select
-                              value={studentCount}
-                              onChange={(e) => setStudentCount(e.target.value)}
-                              className="w-full rounded-lg border border-border bg-background pl-9 pr-3 py-2 text-sm text-foreground focus:border-primary focus:outline-none focus:ring-1 focus:ring-primary"
-                            >
-                              <option value="1-20">1 - 20 learners (Small Seminar / Lab)</option>
-                              <option value="20-50">20 - 50 learners (Standard Class)</option>
-                              <option value="50-200">50 - 200 learners (Lecture Course)</option>
-                              <option value="200-1000">200 - 1,000 learners (Department)</option>
-                              <option value="1000+">1,000+ learners (Campus-Wide)</option>
-                            </select>
-                          </div>
-                        </div>
-
-                        <div>
-                          <label className="block text-sm font-medium text-foreground mb-1.5">
-                            Preferred Timing
-                          </label>
-                          <div className="relative">
-                            <Calendar className="absolute left-3 top-2.5 h-4 w-4 text-muted-foreground" />
-                            <input
-                              type="text"
-                              placeholder="e.g. Next week, or specific day/time"
-                              value={preferredDate}
-                              onChange={(e) => setPreferredDate(e.target.value)}
-                              className="w-full rounded-lg border border-border bg-background pl-9 pr-3 py-2 text-sm text-foreground placeholder:text-muted-foreground/40 focus:border-primary focus:outline-none focus:ring-1 focus:ring-primary"
-                            />
-                          </div>
-                        </div>
-                      </div>
-
-                      {/* Use Case / Challenges Textarea */}
-                      <div>
-                        <label className="block text-sm font-medium text-foreground mb-1.5">
-                          What learning challenges or courses would you like to focus on?
-                        </label>
-                        <div className="relative">
-                          <MessageSquare className="absolute left-3 top-2.5 h-4 w-4 text-muted-foreground" />
-                          <textarea
-                            rows={3}
-                            placeholder="Briefly describe your courses, curriculum goals, or topics..."
-                            value={useCase}
-                            onChange={(e) => setUseCase(e.target.value)}
-                            className="w-full rounded-lg border border-border bg-background pl-9 pr-3 py-2 text-sm text-foreground placeholder:text-muted-foreground/40 focus:border-primary focus:outline-none focus:ring-1 focus:ring-primary resize-none"
-                          />
-                        </div>
-                      </div>
-
-                      {/* Submit Button */}
-                      <div className="pt-3">
-                        <button
-                          type="submit"
-                          disabled={isSubmitting}
-                          className="w-full inline-flex items-center justify-center gap-2 rounded-full bg-primary px-6 py-3.5 text-sm font-semibold text-primary-foreground shadow-sm hover:opacity-90 hover:scale-[1.01] active:scale-[0.99] transition-all disabled:opacity-50 cursor-pointer"
+                    {/* Availability Date & Time Slot */}
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                      <div className="space-y-1.5">
+                        <label
+                          htmlFor="demo-date"
+                          className="block text-xs font-medium text-muted-foreground"
                         >
-                          {isSubmitting ? (
-                            <>
-                              <Loader2 className="h-4 w-4 animate-spin" />
-                              Submitting Your Request...
-                            </>
-                          ) : (
-                            <>
-                              Request Demo Walkthrough
-                              <ArrowRight className="h-4 w-4" />
-                            </>
-                          )}
-                        </button>
+                          Preferred date *
+                        </label>
+                        <input
+                          id="demo-date"
+                          type="date"
+                          required
+                          min={getTomorrowDateStr()}
+                          value={preferredDate}
+                          onChange={(e) => setPreferredDate(e.target.value)}
+                          className="w-full h-10 rounded-xl border border-border bg-background px-3.5 text-sm text-foreground focus:border-foreground focus:outline-none transition-colors"
+                        />
                       </div>
 
-                      <p className="text-center text-xs text-muted-foreground pt-1">
-                        No credit card required. We usually respond within 24 hours.
-                      </p>
-                    </form>
-                  </div>
+                      <div className="space-y-1.5">
+                        <label
+                          htmlFor="demo-time"
+                          className="block text-xs font-medium text-muted-foreground"
+                        >
+                          Time slot ({localTimeZone})
+                        </label>
+                        <Select value={preferredTime} onValueChange={setPreferredTime}>
+                          <SelectTrigger id="demo-time" className="h-10 rounded-xl bg-background">
+                            <SelectValue placeholder="Choose time" />
+                          </SelectTrigger>
+                          <SelectContent>
+                            {TIME_SLOTS.map((slot) => (
+                              <SelectItem key={slot} value={slot}>
+                                {slot} (30 min)
+                              </SelectItem>
+                            ))}
+                          </SelectContent>
+                        </Select>
+                      </div>
+                    </div>
+
+                    <div className={`grid grid-cols-1 ${isStudent ? "" : "sm:grid-cols-2"} gap-4`}>
+                      <div className="space-y-1.5">
+                        <label
+                          htmlFor="demo-role"
+                          className="block text-xs font-medium text-muted-foreground"
+                        >
+                          Role
+                        </label>
+                        <Select value={role} onValueChange={setRole}>
+                          <SelectTrigger id="demo-role" className="h-10 rounded-xl bg-background">
+                            <SelectValue placeholder="Select role" />
+                          </SelectTrigger>
+                          <SelectContent>
+                            <SelectItem value="Student">Student</SelectItem>
+                            <SelectItem value="Higher Ed Faculty">Higher Ed Faculty</SelectItem>
+                            <SelectItem value="School Administrator">School Administrator</SelectItem>
+                            <SelectItem value="K-12 Educator">K-12 Educator</SelectItem>
+                            <SelectItem value="Corporate Trainer">Corporate Trainer</SelectItem>
+                          </SelectContent>
+                        </Select>
+                      </div>
+
+                      {!isStudent && (
+                        <div className="space-y-1.5">
+                          <label
+                            htmlFor="demo-size"
+                            className="block text-xs font-medium text-muted-foreground"
+                          >
+                            Learners
+                          </label>
+                          <Select value={studentCount} onValueChange={setStudentCount}>
+                            <SelectTrigger id="demo-size" className="h-10 rounded-xl bg-background">
+                              <SelectValue placeholder="Cohort size" />
+                            </SelectTrigger>
+                            <SelectContent>
+                              <SelectItem value="1-50">1 – 50</SelectItem>
+                              <SelectItem value="50-200">50 – 200</SelectItem>
+                              <SelectItem value="200-1000">200 – 1,000</SelectItem>
+                              <SelectItem value="1000+">1,000+</SelectItem>
+                            </SelectContent>
+                          </Select>
+                        </div>
+                      )}
+                    </div>
+
+                    <div className="space-y-1.5">
+                      <label
+                        htmlFor="demo-notes"
+                        className="block text-xs font-medium text-muted-foreground"
+                      >
+                        What would you like to see? (optional)
+                      </label>
+                      <textarea
+                        id="demo-notes"
+                        rows={3}
+                        placeholder="Courses, subjects, or goals..."
+                        value={useCase}
+                        onChange={(e) => setUseCase(e.target.value)}
+                        className="w-full rounded-xl border border-border bg-background px-3.5 py-2.5 text-sm text-foreground placeholder:text-muted-foreground/60 focus:border-foreground focus:outline-none transition-colors resize-none"
+                      />
+                    </div>
+
+                    <button
+                      type="submit"
+                      disabled={isSubmitting}
+                      className="w-full inline-flex items-center justify-center gap-2 rounded-full bg-primary px-6 py-3 text-sm font-medium text-primary-foreground hover:opacity-90 disabled:opacity-50 transition-opacity cursor-pointer"
+                    >
+                      {isSubmitting ? (
+                        <>
+                          <Loader2 className="h-4 w-4 animate-spin" />
+                          <span>Scheduling...</span>
+                        </>
+                      ) : (
+                        <>
+                          <span>Schedule Demo</span>
+                          <ArrowRight className="h-4 w-4" />
+                        </>
+                      )}
+                    </button>
+                  </form>
                 )}
               </div>
             </div>
-
           </div>
         </div>
       </main>
 
-      {/* Simple Footer */}
-      <footer className="border-t border-border/80 py-8 text-center text-sm text-muted-foreground">
-        <div className="mx-auto max-w-7xl px-6 flex flex-col sm:flex-row items-center justify-between gap-4">
-          <div>© {new Date().getFullYear()} Purelearn.ai. All rights reserved.</div>
+      {/* Minimal Footer */}
+      <footer className="border-t border-border/70 py-8">
+        <div className="mx-auto max-w-6xl px-6 flex flex-col sm:flex-row items-center justify-between gap-4 text-xs text-muted-foreground">
+          <span>© {new Date().getFullYear()} Purelearn.ai. All rights reserved.</span>
           <div className="flex items-center gap-6">
-            <Link to="/privacy" className="hover:text-foreground transition-colors">Privacy Policy</Link>
-            <Link to="/terms" className="hover:text-foreground transition-colors">Terms of Service</Link>
-            <Link to="/contact" className="hover:text-foreground transition-colors">Contact Support</Link>
+            <Link to="/features" className="hover:text-foreground transition-colors">
+              Features
+            </Link>
+            <Link to="/pricing" className="hover:text-foreground transition-colors">
+              Pricing
+            </Link>
+            <Link to="/privacy" className="hover:text-foreground transition-colors">
+              Privacy
+            </Link>
+            <Link to="/terms" className="hover:text-foreground transition-colors">
+              Terms
+            </Link>
           </div>
         </div>
       </footer>

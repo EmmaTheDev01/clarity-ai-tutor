@@ -2,26 +2,43 @@ import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { useState } from "react";
 import { AuthShell } from "@/components/auth-shell";
 import { Button, Input, Label } from "@/components/ui-kit";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
 import { supabase } from "@/lib/supabase";
-import { Eye, EyeOff } from "lucide-react";
+import { Eye, EyeOff, X } from "lucide-react";
 
 export const Route = createFileRoute("/register/teacher")({
   head: () => ({
     meta: [
-      { title: "Teacher Onboarding — tutor.vigilance.rw" },
-      { name: "description", content: "Register as an educator and set up classrooms." },
+      { title: "Teacher & Trainer Onboarding — Purelearn.ai" },
+      { name: "description", content: "Register as a teacher or trainer and set up classrooms." },
     ],
   }),
   component: TeacherRegister,
 });
 
-const subjects = [
+const EDUCATOR_ROLES = [
+  "Teacher / Lecturer",
+  "Corporate / Technical Trainer",
+  "University Professor",
+  "Academic Tutor / Mentor",
+  "Curriculum Designer",
+];
+
+const SUBJECT_OPTIONS = [
   "Mathematics & Calculus",
   "Machine Learning & AI",
   "Physics & Electromagnetism",
   "Organic Chemistry",
   "Molecular Biology",
   "Computer Science & Algorithms",
+  "Data Science & Statistics",
+  "Software Engineering",
 ];
 
 function TeacherRegister() {
@@ -30,14 +47,21 @@ function TeacherRegister() {
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [showPassword, setShowPassword] = useState(false);
+  const [educatorType, setEducatorType] = useState(EDUCATOR_ROLES[0]);
   const [institution, setInstitution] = useState("");
   const [credentialId, setCredentialId] = useState("");
   const [selectedSubjects, setSelectedSubjects] = useState<string[]>([]);
+  const [subjectPickerKey, setSubjectPickerKey] = useState(0);
 
-  const toggleSubject = (s: string) => {
-    setSelectedSubjects((prev) =>
-      prev.includes(s) ? prev.filter((item) => item !== s) : [...prev, s],
-    );
+  const handleAddSubject = (subject: string) => {
+    if (!subject) return;
+    setSelectedSubjects((prev) => (prev.includes(subject) ? prev : [...prev, subject]));
+    // Reset select trigger placeholder after adding
+    setSubjectPickerKey((k) => k + 1);
+  };
+
+  const handleRemoveSubject = (subject: string) => {
+    setSelectedSubjects((prev) => prev.filter((item) => item !== subject));
   };
 
   const handleSubmit = async (e: React.FormEvent) => {
@@ -46,13 +70,14 @@ function TeacherRegister() {
 
     try {
       // 1. Supabase Auth signup
-      const { data, error } = await supabase.auth.signUp({
+      const { data } = await supabase.auth.signUp({
         email,
         password,
         options: {
           data: {
             name,
             role: "teacher",
+            educator_type: educatorType,
           },
         },
       });
@@ -72,20 +97,21 @@ function TeacherRegister() {
         await supabase.from("user_logs").insert({
           user_id: data.user.id,
           action_type: "teacher_onboarding_complete",
-          details: `Completed onboarding at ${institution} (Credential ID: ${credentialId})`,
+          details: `Completed ${educatorType} onboarding at ${institution} (Credential ID: ${credentialId})`,
         });
       }
     } catch (err) {
       console.warn("Teacher DB signup integration warning:", err);
     }
 
-    // Direct local state simulation fallbacks
+    // Direct local state fallbacks
     localStorage.setItem(
       "user_profile",
       JSON.stringify({
         name,
         email,
         role: "teacher",
+        educatorType,
         institution,
         credentialId,
         subjects: selectedSubjects,
@@ -95,10 +121,12 @@ function TeacherRegister() {
     navigate({ to: "/teacher" as any });
   };
 
+  const availableSubjects = SUBJECT_OPTIONS.filter((s) => !selectedSubjects.includes(s));
+
   return (
     <AuthShell
       title="Create Educator Profile"
-      subtitle="Verify your credentials to build isolated classrooms."
+      subtitle="Verify your credentials as a teacher or trainer to build classrooms."
       footer={
         <>
           Already have an account?{" "}
@@ -151,6 +179,7 @@ function TeacherRegister() {
                 type="button"
                 onClick={() => setShowPassword(!showPassword)}
                 className="absolute right-3 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground focus:outline-none"
+                aria-label={showPassword ? "Hide password" : "Show password"}
               >
                 {showPassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
               </button>
@@ -158,10 +187,25 @@ function TeacherRegister() {
           </div>
         </div>
 
-        {/* Institutional Affiliation */}
+        {/* Institutional Affiliation & Role */}
         <div className="border-t border-border pt-4 space-y-4">
           <div>
-            <Label htmlFor="institution">Institution / University</Label>
+            <Label htmlFor="educator-type">Role / Track</Label>
+            <Select value={educatorType} onValueChange={setEducatorType}>
+              <SelectTrigger id="educator-type" className="h-10 bg-background">
+                <SelectValue placeholder="Select your role" />
+              </SelectTrigger>
+              <SelectContent>
+                {EDUCATOR_ROLES.map((roleOption) => (
+                  <SelectItem key={roleOption} value={roleOption}>
+                    {roleOption}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          </div>
+          <div>
+            <Label htmlFor="institution">Institution / Organization</Label>
             <Input
               id="institution"
               placeholder="University of Rwanda"
@@ -182,32 +226,57 @@ function TeacherRegister() {
           </div>
         </div>
 
-        {/* Areas of Expertise */}
-        <div className="border-t border-border pt-4">
-          <Label>Subjects of Expertise</Label>
-          <p className="text-[10px] text-muted-foreground mb-3">
-            Select the subjects you instruct to map dynamic AI sandbox prompts.
-          </p>
-          <div className="flex flex-col gap-2">
-            {subjects.map((s) => {
-              const active = selectedSubjects.includes(s);
-              return (
-                <button
-                  type="button"
-                  key={s}
-                  onClick={() => toggleSubject(s)}
-                  className={`w-full flex items-center justify-between p-2.5 rounded-lg border text-left text-xs transition ${
-                    active
-                      ? "border-primary bg-primary/5 text-foreground font-semibold"
-                      : "border-border bg-background text-muted-foreground hover:bg-muted"
-                  }`}
-                >
-                  <span>{s}</span>
-                  {active && <span className="text-primary text-[10px] font-bold">✓ Active</span>}
-                </button>
-              );
-            })}
+        {/* Areas of Expertise (Select UI) */}
+        <div className="border-t border-border pt-4 space-y-3">
+          <div>
+            <Label htmlFor="subjects-select">Subjects of Expertise</Label>
+            <p className="text-[11px] text-muted-foreground mb-2">
+              Choose one or more subjects you teach or train.
+            </p>
+            <Select
+              key={subjectPickerKey}
+              onValueChange={handleAddSubject}
+              disabled={availableSubjects.length === 0}
+            >
+              <SelectTrigger id="subjects-select" className="h-10 bg-background">
+                <SelectValue
+                  placeholder={
+                    availableSubjects.length === 0
+                      ? "All subjects selected"
+                      : "Select a subject..."
+                  }
+                />
+              </SelectTrigger>
+              <SelectContent>
+                {availableSubjects.map((subject) => (
+                  <SelectItem key={subject} value={subject}>
+                    {subject}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
           </div>
+
+          {selectedSubjects.length > 0 && (
+            <div className="flex flex-wrap gap-1.5 pt-1">
+              {selectedSubjects.map((subject) => (
+                <span
+                  key={subject}
+                  className="inline-flex items-center gap-1.5 rounded-full border border-border bg-elevated px-3 py-1 text-xs font-medium text-foreground"
+                >
+                  <span>{subject}</span>
+                  <button
+                    type="button"
+                    onClick={() => handleRemoveSubject(subject)}
+                    className="text-muted-foreground hover:text-foreground transition-colors"
+                    aria-label={`Remove ${subject}`}
+                  >
+                    <X className="h-3 w-3" />
+                  </button>
+                </span>
+              ))}
+            </div>
+          )}
         </div>
 
         <Button type="submit" size="lg" className="w-full">

@@ -31,7 +31,7 @@ function SignUp() {
   return (
     <AuthShell
       title="Join Purelearn.ai."
-      subtitle="Select your account type to get st`arted."
+      subtitle="Select your account type to get started."
       footer={
         <>
           Already have an account?{" "}
