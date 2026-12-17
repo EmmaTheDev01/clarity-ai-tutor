@@ -28,7 +28,7 @@ export const Route = createFileRoute("/teacher/")({
   component: TeacherPortal,
 });
 
-export function TeacherPortal() {
+function TeacherPortal() {
   const navigate = useNavigate();
 
   // Teacher Approval & Profile state

@@ -200,7 +200,10 @@ export async function createGeneralChatMaterial() {
   // Notify UI that materials changed
   try {
     CacheManager.invalidate("materials_");
-  } catch {}
+    notifyMaterialsUpdated();
+  } catch {
+    // best-effort cache invalidation
+  }
   return mapMaterialRow(data);
 }
 
@@ -226,7 +229,10 @@ export async function createNewChatSession(title?: string) {
   // Notify UI that materials changed
   try {
     CacheManager.invalidate("materials_");
-  } catch {}
+    notifyMaterialsUpdated();
+  } catch {
+    // best-effort cache invalidation
+  }
   return mapMaterialRow(data);
 }
 
@@ -593,7 +599,10 @@ Use clean, beautiful markdown formatting throughout. Be thorough.`;
   // Notify UI that materials changed
   try {
     CacheManager.invalidate("materials_");
-  } catch {}
+    notifyMaterialsUpdated();
+  } catch {
+    // best-effort cache invalidation
+  }
 
   // Enrich with AI flashcards asynchronously in the background so uploads finish immediately
   if (extractedContent && !extractedContent.includes("[FLASHCARDS]")) {

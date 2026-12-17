@@ -214,17 +214,16 @@ function Dashboard() {
   const navigateDashboard = Route.useNavigate();
   const [materials, setMaterials] = useState<LearningMaterial[]>([]);
   const [activeDoc, setActiveDoc] = useState<LearningMaterial | null>(null);
+  const [loading, setLoading] = useState(true);
 
   // Open chat for a material selected from the global search bar (?material=<id>)
   useEffect(() => {
-    if (!requestedMaterialId) return;
+    if (!requestedMaterialId || loading) return;
     let cancelled = false;
 
     const openRequested = async () => {
       let target = materials.find((m) => m.id === requestedMaterialId) || null;
       if (!target) {
-        // Wait for the material list to load first before falling back to a direct lookup
-        if (materials.length === 0) return;
         try {
           const { data } = await supabase
             .from("materials")
@@ -258,7 +257,7 @@ function Dashboard() {
       cancelled = true;
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [requestedMaterialId, materials]);
+  }, [requestedMaterialId, materials, loading]);
   const [activeFilter, setActiveFilter] = useState<(typeof filters)[number]>("All");
   const [searchQuery, setSearchQuery] = useState("");
   const [inputText, setInputText] = useState("");
@@ -374,7 +373,6 @@ function Dashboard() {
   const [isRenaming, setIsRenaming] = useState(false);
   const [teacherBlockStatus, setTeacherBlockStatus] = useState<"pending" | "rejected" | null>(null);
   const [showMaterialsSidebar, setShowMaterialsSidebar] = useState(false);
-  const [loading, setLoading] = useState(true);
 
   // ─── Global Keyboard Shortcuts ──────────────────────────────────────────────
   useEffect(() => {
@@ -563,7 +561,10 @@ function Dashboard() {
         setMaterials(cached.materials);
         setPinnedIds(new Set(cached.pinnedIds));
         if (cached.materials.length > 0) {
-          setActiveDoc(cached.materials[0]);
+          const preferred = requestedMaterialId
+            ? cached.materials.find((m: LearningMaterial) => m.id === requestedMaterialId)
+            : null;
+          setActiveDoc(preferred || cached.materials[0]);
           setShowOnboarding(false);
         } else {
           setActiveDoc(null);
@@ -766,7 +767,10 @@ function Dashboard() {
           mappedMats = accessibleMats;
           setMaterials(mappedMats);
           setPinnedIds(new Set(mappedMats.filter((item) => item.pinned).map((item) => item.id)));
-          setActiveDoc(mappedMats[0]);
+          const preferred = requestedMaterialId
+            ? mappedMats.find((item) => item.id === requestedMaterialId)
+            : null;
+          setActiveDoc(preferred || mappedMats[0]);
           setShowOnboarding(false);
         } else {
           setMaterials([]);

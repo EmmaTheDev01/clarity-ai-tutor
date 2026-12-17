@@ -239,7 +239,7 @@ export function AppShell({
       isCurrent = false;
       clearTimeout(timer);
     };
-  }, [searchQuery]);
+  }, [searchQuery, navigate]);
 
   // Refresh material search cache when materials change elsewhere in the app
   useEffect(() => {
@@ -1289,6 +1289,7 @@ export function AppShell({
                             const tourCompleted = localStorage.getItem("purelearn_tour_completed");
                             const tourDismissed = localStorage.getItem("purelearn_tour_dismissed");
                             await supabase.auth.signOut();
+                            CacheManager.invalidate("");
                             localStorage.clear();
                             if (tourCompleted) localStorage.setItem("purelearn_tour_completed", tourCompleted);
                             if (tourDismissed) localStorage.setItem("purelearn_tour_dismissed", tourDismissed);

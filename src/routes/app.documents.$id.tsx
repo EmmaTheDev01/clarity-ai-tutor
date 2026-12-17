@@ -826,7 +826,7 @@ You write responses that read like **award-winning university lecture notes** â€
             const encryptedUser = encryptText(trimmed);
             const encryptedAi = encryptText(text);
 
-            let { data: session } = await supabase
+            const { data: session } = await supabase
               .from("chat_sessions")
               .select("id")
               .eq("student_id", userData.user.id)

@@ -189,7 +189,7 @@ const exportToCsv = (filename: string, headers: string[], rows: (string | number
 
 const ITEMS_PER_PAGE = 20;
 
-export function AdminPortal() {
+function AdminPortal() {
   const navigate = useNavigate();
 
   // Reactive URL Search tab synchronization via TanStack Router

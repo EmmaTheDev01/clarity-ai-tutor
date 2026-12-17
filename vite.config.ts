@@ -399,7 +399,7 @@ export default defineConfig(({ mode }) => {
     plugins: [
       tsConfigPaths({ projects: ["./tsconfig.json"] }),
       tailwindcss(),
-      TanStackRouterVite(),
+      TanStackRouterVite({ autoCodeSplitting: true }),
       viteReact(),
       contactApiPlugin(env),
     ].filter(Boolean),
