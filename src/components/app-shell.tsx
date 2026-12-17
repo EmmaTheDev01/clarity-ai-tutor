@@ -46,6 +46,7 @@ import { toast } from "sonner";
 import { useCognitiveMode } from "@/hooks/use-cognitive-mode";
 import { useDailyReminders } from "@/hooks/use-daily-reminders";
 import { InteractiveAppTour, startAppTour } from "@/components/InteractiveAppTour";
+import { fetchStudentAccessibleMaterials, type LearningMaterial } from "@/lib/learning-materials";
 
 const nav = [
   { to: "/app", label: "Dashboard", icon: LayoutGrid, exact: true },
@@ -161,558 +162,73 @@ export function AppShell({
     return () => document.removeEventListener("mousedown", handleClickOutside);
   }, []);
 
-  // Live Role-Tailored Search Execution with Deep Database Indexing
+  // Materials-only search: suggests study materials the user can open in chat
+  const searchMaterialsCacheRef = useRef<{ userId: string; at: number; items: LearningMaterial[] } | null>(null);
+
   useEffect(() => {
     let isCurrent = true;
+    const q = searchQuery.trim();
+
+    if (!q) {
+      setSearchResults([]);
+      setSelectedSearchIndex(0);
+      setIsSearching(false);
+      return;
+    }
+
     const executeSearch = async () => {
-      const q = searchQuery.trim();
-      // Derive active role strictly from authenticated userRole
-      const currentRole =
-        userRole === "admin"
-          ? "admin"
-          : userRole === "teacher"
-            ? "teacher"
-            : "student";
-
-      // If empty query, provide role-specific quick shortcuts
-      if (!q) {
-        if (currentRole === "admin") {
-          setSearchResults([
-            {
-              id: "nav_overview",
-              category: "Admin Portal",
-              title: "System Overview & Metrics",
-              subtitle: "Live database records, classrooms, and materials count",
-              badge: "Overview",
-              icon: LayoutDashboard,
-              onSelect: () => {
-                navigate({ to: "/admin", search: { tab: "overview" } as any });
-                setIsSearchOpen(false);
-              },
-            },
-            {
-              id: "nav_users",
-              category: "Admin Portal",
-              title: "User Directory & Verification",
-              subtitle: "Index all students, educators, and admin accounts",
-              badge: "Users",
-              icon: Users,
-              onSelect: () => {
-                navigate({ to: "/admin", search: { tab: "users" } as any });
-                setIsSearchOpen(false);
-              },
-            },
-            {
-              id: "nav_materials",
-              category: "Admin Portal",
-              title: "Whole System Study Materials",
-              subtitle: "Directory of all course documents and files",
-              badge: "Materials",
-              icon: BookOpen,
-              onSelect: () => {
-                navigate({ to: "/admin", search: { tab: "materials" } as any });
-                setIsSearchOpen(false);
-              },
-            },
-            {
-              id: "nav_flashcards",
-              category: "Admin Portal",
-              title: "System Flashcard Decks",
-              subtitle: "Active recall study decks created across platform",
-              badge: "Flashcards",
-              icon: Layers,
-              onSelect: () => {
-                navigate({ to: "/admin", search: { tab: "flashcards" } as any });
-                setIsSearchOpen(false);
-              },
-            },
-            {
-              id: "nav_email",
-              category: "Admin Portal",
-              title: "Email Broadcasts & Resend Campaigns",
-              subtitle: "Compose and dispatch emails to students, educators, or custom lists",
-              badge: "Email",
-              icon: Mail,
-              onSelect: () => {
-                navigate({ to: "/admin", search: { tab: "email" } as any });
-                setIsSearchOpen(false);
-              },
-            },
-            {
-              id: "nav_logs",
-              category: "Admin Portal",
-              title: "Weekly Telemetry & Activity Logs",
-              subtitle: "Index and search user queries, logins, and audit logs",
-              badge: "Logs",
-              icon: Activity,
-              onSelect: () => {
-                navigate({ to: "/admin", search: { tab: "logs" } as any });
-                setIsSearchOpen(false);
-              },
-            },
-            {
-              id: "nav_settings",
-              category: "Admin Portal",
-              title: "Global Gemini API Key & App Settings",
-              subtitle: "Configure default AI models, temperature, and keys",
-              badge: "Settings",
-              icon: Settings,
-              onSelect: () => {
-                navigate({ to: "/admin", search: { tab: "settings" } as any });
-                setIsSearchOpen(false);
-              },
-            },
-          ]);
-        } else if (currentRole === "teacher") {
-          setSearchResults([
-            {
-              id: "t_classrooms",
-              category: "Teacher Portal",
-              title: "My Classrooms & Student Cohorts",
-              subtitle: "Manage student enrollments and assignments",
-              badge: "Classrooms",
-              icon: GraduationCap,
-              onSelect: () => {
-                navigate({ to: "/teacher" });
-                setIsSearchOpen(false);
-              },
-            },
-            {
-              id: "t_materials",
-              category: "Teacher Portal",
-              title: "Study Documents & Materials Library",
-              subtitle: "Upload and publish syllabus materials",
-              badge: "Library",
-              icon: Library,
-              onSelect: () => {
-                navigate({ to: "/app/library" });
-                setIsSearchOpen(false);
-              },
-            },
-            {
-              id: "t_ai_tutor",
-              category: "AI Workspace",
-              title: "Open AI Study Workspace",
-              subtitle: "Interactive tutoring and automated synthesis",
-              badge: "AI Tutor",
-              icon: Bot,
-              onSelect: () => {
-                navigate({ to: "/app" });
-                setIsSearchOpen(false);
-              },
-            },
-            {
-              id: "t_analytics",
-              category: "Teacher Portal",
-              title: "Student Analytics & Progress",
-              subtitle: "Monitor learning velocity and quiz scores",
-              badge: "Analytics",
-              icon: BarChart3,
-              onSelect: () => {
-                navigate({ to: "/app/analytics" });
-                setIsSearchOpen(false);
-              },
-            },
-          ]);
-        } else {
-          // Student default shortcuts
-          setSearchResults([
-            {
-              id: "s_tutor",
-              category: "Study Workspace",
-              title: "AI Cognitive Study Workspace",
-              subtitle: "Ask questions, review documents, and explore concepts",
-              badge: "AI Tutor",
-              icon: Bot,
-              onSelect: () => {
-                navigate({ to: "/app" });
-                setIsSearchOpen(false);
-              },
-            },
-            {
-              id: "s_notes",
-              category: "Study Workspace",
-              title: "Digital Notebook & Notes",
-              subtitle: "Access markdown notes, flashcard tags, and takeaways",
-              badge: "Notes",
-              icon: FileText,
-              onSelect: () => {
-                navigate({ to: "/app/notes" });
-                setIsSearchOpen(false);
-              },
-            },
-            {
-              id: "s_notepad",
-              category: "Study Workspace",
-              title: "Tablet Scratchpad & Handwriting",
-              subtitle: "Apple Pencil & stylus natural scratchpad with Socratic AI synthesis",
-              badge: "Notepad",
-              icon: PenTool,
-              onSelect: () => {
-                navigate({ to: "/app/notepad" });
-                setIsSearchOpen(false);
-              },
-            },
-            {
-              id: "s_flashcards",
-              category: "Study Workspace",
-              title: "Spaced Retrieval Flashcard Sets",
-              subtitle: "Practice active recall with spaced repetitions",
-              badge: "Flashcards",
-              icon: Layers,
-              onSelect: () => {
-                navigate({ to: "/app/flashcards" });
-                setIsSearchOpen(false);
-              },
-            },
-            {
-              id: "s_library",
-              category: "Study Workspace",
-              title: "Materials & Course Library",
-              subtitle: "Access syllabus documents, PDFs, and guides",
-              badge: "Library",
-              icon: Library,
-              onSelect: () => {
-                navigate({ to: "/app/library" });
-                setIsSearchOpen(false);
-              },
-            },
-            {
-              id: "s_teasers",
-              category: "Study Workspace",
-              title: "Brain Teasers & Daily Challenges",
-              subtitle: "Adaptive problem solving and cognitive puzzles",
-              badge: "Challenges",
-              icon: Gamepad2,
-              onSelect: () => {
-                navigate({ to: "/app/teasers" });
-                setIsSearchOpen(false);
-              },
-            },
-          ]);
-        }
-        setIsSearching(false);
-        setSelectedSearchIndex(0);
-        return;
-      }
-
-      // Live Database Search
       setIsSearching(true);
-      const results: SearchResultItem[] = [];
-      const cleanQ = q.replace(/[%_]/g, "");
-
       try {
-        if (currentRole === "admin") {
-          // 1. Index & Search Users in Database
-          const [usersByName, usersByEmail] = await Promise.all([
-            supabase
-              .from("profiles")
-              .select("id, name, email, role, approval_status")
-              .ilike("name", `%${cleanQ}%`)
-              .limit(5),
-            supabase
-              .from("profiles")
-              .select("id, name, email, role, approval_status")
-              .ilike("email", `%${cleanQ}%`)
-              .limit(5),
-          ]);
+        const { data: sessionData } = await supabase.auth.getSession();
+        const uid = sessionData.session?.user?.id;
+        if (!uid) {
+          if (isCurrent) setSearchResults([]);
+          return;
+        }
 
-          const userMap = new Map<string, any>();
-          (usersByName.data || []).forEach((u) => userMap.set(u.id, u));
-          (usersByEmail.data || []).forEach((u) => userMap.set(u.id, u));
-
-          userMap.forEach((u) => {
-            results.push({
-              id: `u_${u.id}`,
-              category: "Indexed Users",
-              title: u.name || "User Account",
-              subtitle: `${u.email} · Role: ${u.role} (${u.approval_status || "approved"})`,
-              badge: u.role,
-              icon: User,
-              onSelect: () => {
-                navigate({ to: "/admin", search: { tab: "users" } as any });
-                setIsSearchOpen(false);
-              },
-            });
-          });
-
-          // 2. Index & Search System Materials in Database
-          const { data: mats } = await supabase
-            .from("materials")
-            .select("id, title, type, source_kind, content")
-            .or(`title.ilike.%${cleanQ}%,content.ilike.%${cleanQ}%`)
-            .limit(5);
-
-          if (mats) {
-            mats.forEach((m) => {
-              results.push({
-                id: `m_${m.id}`,
-                category: "Indexed Materials",
-                title: m.title,
-                subtitle: `Format: ${m.type} · Source: ${m.source_kind || "file"}`,
-                badge: m.type,
-                icon: BookOpen,
-                onSelect: () => {
-                  navigate({ to: "/admin", search: { tab: "materials" } as any });
-                  setIsSearchOpen(false);
-                },
-              });
-            });
-          }
-
-          // 3. Index & Search Telemetry & Audit Logs
-          const { data: logs } = await supabase
-            .from("user_logs")
-            .select("id, action_type, details, created_at")
-            .or(`action_type.ilike.%${cleanQ}%,details.ilike.%${cleanQ}%`)
-            .order("created_at", { ascending: false })
-            .limit(4);
-
-          if (logs) {
-            logs.forEach((l) => {
-              results.push({
-                id: `log_${l.id}`,
-                category: "System Audit Logs",
-                title: l.details || l.action_type,
-                subtitle: `Action: ${l.action_type} · ${new Date(l.created_at).toLocaleDateString()}`,
-                badge: "Log",
-                icon: Activity,
-                onSelect: () => {
-                  navigate({ to: "/admin", search: { tab: "logs" } as any });
-                  setIsSearchOpen(false);
-                },
-              });
-            });
-          }
-
-          // 4. Index & Search Flashcards
-          const { data: decks } = await supabase
-            .from("flashcard_decks")
-            .select("id, title, subject")
-            .or(`title.ilike.%${cleanQ}%,subject.ilike.%${cleanQ}%`)
-            .limit(4);
-
-          if (decks) {
-            decks.forEach((d) => {
-              results.push({
-                id: `d_${d.id}`,
-                category: "Flashcard Decks",
-                title: d.title,
-                subtitle: `Subject: ${d.subject || "General"}`,
-                badge: "Deck",
-                icon: Layers,
-                onSelect: () => {
-                  navigate({ to: "/admin", search: { tab: "flashcards" } as any });
-                  setIsSearchOpen(false);
-                },
-              });
-            });
-          }
-
-          // 5. Index & Search Classrooms
-          const { data: classrooms } = await supabase
-            .from("classrooms")
-            .select("id, name, subject")
-            .or(`name.ilike.%${cleanQ}%,subject.ilike.%${cleanQ}%`)
-            .limit(3);
-
-          if (classrooms) {
-            classrooms.forEach((c) => {
-              results.push({
-                id: `c_${c.id}`,
-                category: "Classrooms",
-                title: c.name,
-                subtitle: `Subject: ${c.subject || "General"}`,
-                badge: "Classroom",
-                icon: GraduationCap,
-                onSelect: () => {
-                  navigate({ to: "/admin", search: { tab: "overview" } as any });
-                  setIsSearchOpen(false);
-                },
-              });
-            });
-          }
-        } else if (currentRole === "teacher") {
-          // 1. Search Classrooms
-          const { data: classrooms } = await supabase
-            .from("classrooms")
-            .select("id, name, subject")
-            .or(`name.ilike.%${cleanQ}%,subject.ilike.%${cleanQ}%`)
-            .limit(4);
-
-          if (classrooms) {
-            classrooms.forEach((c) => {
-              results.push({
-                id: `tc_${c.id}`,
-                category: "My Classrooms",
-                title: c.name,
-                subtitle: `Subject: ${c.subject || "General"}`,
-                badge: "Cohort",
-                icon: GraduationCap,
-                onSelect: () => {
-                  navigate({ to: "/teacher" });
-                  setIsSearchOpen(false);
-                },
-              });
-            });
-          }
-
-          // 2. Search Teaching Materials
-          const { data: mats } = await supabase
-            .from("materials")
-            .select("id, title, type")
-            .ilike("title", `%${cleanQ}%`)
-            .limit(4);
-
-          if (mats) {
-            mats.forEach((m) => {
-              results.push({
-                id: `tm_${m.id}`,
-                category: "Course Materials",
-                title: m.title,
-                subtitle: `Format: ${m.type}`,
-                badge: m.type,
-                icon: BookOpen,
-                onSelect: () => {
-                  navigate({ to: "/app/library" });
-                  setIsSearchOpen(false);
-                },
-              });
-            });
-          }
-
-          // 3. Search Quizzes
-          const { data: quizzes } = await supabase
-            .from("quizzes")
-            .select("id, title")
-            .ilike("title", `%${cleanQ}%`)
-            .limit(4);
-
-          if (quizzes) {
-            quizzes.forEach((qz) => {
-              results.push({
-                id: `tq_${qz.id}`,
-                category: "Assessments",
-                title: qz.title,
-                subtitle: "Student evaluation quiz",
-                badge: "Quiz",
-                icon: FileText,
-                onSelect: () => {
-                  navigate({ to: "/teacher" });
-                  setIsSearchOpen(false);
-                },
-              });
-            });
-          }
+        const cache = searchMaterialsCacheRef.current;
+        let items: LearningMaterial[];
+        if (cache && cache.userId === uid && Date.now() - cache.at < 60_000) {
+          items = cache.items;
         } else {
-          // Normal User (Student) Search: Notes, Flashcards, Library Materials, Quizzes
-          // 1. Search Notes
-          const { data: notes } = await supabase
-            .from("notes")
-            .select("id, title, subject, content")
-            .or(`title.ilike.%${cleanQ}%,subject.ilike.%${cleanQ}%,content.ilike.%${cleanQ}%`)
-            .limit(5);
-
-          if (notes) {
-            notes.forEach((n) => {
-              results.push({
-                id: `sn_${n.id}`,
-                category: "My Notes",
-                title: n.title,
-                subtitle: `Subject: ${n.subject || "Personal Note"}`,
-                badge: "Note",
-                icon: FileText,
-                onSelect: () => {
-                  navigate({ to: "/app/notes" });
-                  setIsSearchOpen(false);
-                },
-              });
-            });
-          }
-
-          // 2. Search Flashcards
-          const { data: decks } = await supabase
-            .from("flashcard_decks")
-            .select("id, title, subject")
-            .or(`title.ilike.%${cleanQ}%,subject.ilike.%${cleanQ}%`)
-            .limit(5);
-
-          if (decks) {
-            decks.forEach((d) => {
-              results.push({
-                id: `sd_${d.id}`,
-                category: "My Flashcards",
-                title: d.title,
-                subtitle: `Subject: ${d.subject || "General"}`,
-                badge: "Deck",
-                icon: Layers,
-                onSelect: () => {
-                  navigate({ to: "/app/flashcards" });
-                  setIsSearchOpen(false);
-                },
-              });
-            });
-          }
-
-          // 3. Search Library Materials (strictly user's own materials)
-          const { data: authUser } = await supabase.auth.getUser();
-          const currentUid = authUser?.user?.id;
-          let matsQuery = supabase
-            .from("materials")
-            .select("id, title, type, content")
-            .or(`title.ilike.%${cleanQ}%,content.ilike.%${cleanQ}%`);
-          if (currentUid) {
-            matsQuery = matsQuery.eq("uploaded_by", currentUid);
-          }
-          const { data: mats } = await matsQuery.limit(5);
-
-          if (mats) {
-            mats.forEach((m) => {
-              results.push({
-                id: `sm_${m.id}`,
-                category: "Library Materials",
-                title: m.title,
-                subtitle: `Type: ${m.type}`,
-                badge: m.type,
-                icon: BookOpen,
-                onSelect: () => {
-                  navigate({ to: "/app/library" });
-                  setIsSearchOpen(false);
-                },
-              });
-            });
-          }
-
-          // 4. Search Brain Teasers & Quizzes
-          const { data: quizzes } = await supabase
-            .from("quizzes")
-            .select("id, title")
-            .ilike("title", `%${cleanQ}%`)
-            .limit(4);
-
-          if (quizzes) {
-            quizzes.forEach((qz) => {
-              results.push({
-                id: `sq_${qz.id}`,
-                category: "Practice Challenges",
-                title: qz.title,
-                subtitle: "Interactive evaluation test",
-                badge: "Quiz",
-                icon: Gamepad2,
-                onSelect: () => {
-                  navigate({ to: "/app/teasers" });
-                  setIsSearchOpen(false);
-                },
-              });
-            });
-          }
+          items = await fetchStudentAccessibleMaterials(uid);
+          searchMaterialsCacheRef.current = { userId: uid, at: Date.now(), items };
         }
 
-        if (isCurrent) {
-          setSearchResults(results);
-          setSelectedSearchIndex(0);
-        }
-      } catch (err) {
+        const needle = q.toLowerCase();
+        const scored = items
+          .map((m) => {
+            const title = (m.title || "").toLowerCase();
+            const content = (m.content || "").toLowerCase();
+            let score = 0;
+            if (title.startsWith(needle)) score = 3;
+            else if (title.includes(needle)) score = 2;
+            else if (content.includes(needle)) score = 1;
+            return { m, score };
+          })
+          .filter((x) => x.score > 0)
+          .sort((a, b) => b.score - a.score)
+          .slice(0, 8);
+
+        if (!isCurrent) return;
+        setSearchResults(
+          scored.map(({ m }) => ({
+            id: `m_${m.id}`,
+            category: "Materials",
+            title: m.title || "Untitled material",
+            subtitle: `${m.type}${m.updated ? ` · Updated ${m.updated}` : ""}`,
+            badge: m.type,
+            icon: BookOpen,
+            onSelect: () => {
+              setIsSearchOpen(false);
+              setSearchQuery("");
+              navigate({ to: "/app", search: { material: m.id } as any });
+            },
+          })),
+        );
+        setSelectedSearchIndex(0);
+      } catch {
+        if (isCurrent) setSearchResults([]);
       } finally {
         if (isCurrent) setIsSearching(false);
       }
@@ -723,7 +239,16 @@ export function AppShell({
       isCurrent = false;
       clearTimeout(timer);
     };
-  }, [searchQuery, userRole, pathname]);
+  }, [searchQuery]);
+
+  // Refresh material search cache when materials change elsewhere in the app
+  useEffect(() => {
+    const invalidate = () => {
+      searchMaterialsCacheRef.current = null;
+    };
+    window.addEventListener("materials:updated", invalidate);
+    return () => window.removeEventListener("materials:updated", invalidate);
+  }, []);
 
   const { mode, setMode } = useCognitiveMode();
 
@@ -870,186 +395,199 @@ export function AppShell({
           } catch (e) {}
           setTier(finalTier);
 
-          // Fetch dynamic notifications from Supabase
+          // Fetch dynamic notifications strictly tailored to the current user
           const loadedNotifications: NotificationItem[] = [];
-          const isAdmin = prof?.role === "admin";
+          const readAtKey = `purelearn_notifications_read_at_${userId}`;
+          const lastReadAtIso =
+            typeof window !== "undefined" ? window.localStorage.getItem(readAtKey) : null;
+          const lastReadAtMs = lastReadAtIso ? Date.parse(lastReadAtIso) : 0;
 
-          // 1. Fetch live activity logs as notifications (Admin gets all, users get their own)
+          // 1. Fetch this user's own recent activity logs (never other users' logs)
           try {
             let logsQuery = supabase
               .from("user_logs")
-              .select("id, action_type, details, created_at, user_id, profiles(name, email)")
+              .select("id, action_type, details, created_at, user_id")
+              .eq("user_id", userId)
               .order("created_at", { ascending: false })
-              .limit(isAdmin ? 30 : 15);
+              .limit(12);
 
-            if (!isAdmin) {
-              logsQuery = logsQuery.eq("user_id", userId);
+            if (lastReadAtIso && !Number.isNaN(lastReadAtMs)) {
+              logsQuery = logsQuery.gt("created_at", lastReadAtIso);
             }
 
             const { data: dbLogs } = await logsQuery;
 
             if (dbLogs) {
-              dbLogs.forEach((log: any) => {
-                const profileName =
-                  log.profiles?.name ||
-                  (log.profiles?.email ? log.profiles.email.split("@")[0] : null);
-                const userPrefix = isAdmin && profileName ? `${profileName}: ` : "";
+              dbLogs
+                .filter((log: any) => log.user_id === userId)
+                .forEach((log: any) => {
+                  let icon = "activity";
+                  let title = "Platform Activity";
+                  let message = log.details || "Activity recorded in your workspace.";
 
-                let icon = "activity";
-                let title = "Platform Activity";
-                let message = log.details || "Activity recorded in database.";
+                  switch (log.action_type) {
+                    case "ai_tutor_query":
+                      icon = "ai_tutor";
+                      title = "AI Tutor Session";
+                      message = "Completed an adaptive cognitive tutoring session.";
+                      break;
+                    case "quiz_submission":
+                      icon = "quiz";
+                      title = "Quiz Completed";
+                      message = "Evaluation quiz submitted with confidence rating.";
+                      break;
+                    case "flashcard_review":
+                      icon = "flashcard";
+                      title = "Flashcard Session";
+                      message = "Completed active recall spaced retrieval review.";
+                      break;
+                    case "note_created":
+                      icon = "note";
+                      title = "Note Saved";
+                      message = "Recorded new study notes in your digital notebook.";
+                      break;
+                    case "material_viewed":
+                      icon = "material";
+                      title = "Study Material Viewed";
+                      message = "Accessed your course module and learning materials.";
+                      break;
+                    case "confidence_logged":
+                      icon = "confidence";
+                      title = "Confidence Rating Logged";
+                      message = "Logged self-rated understanding metric.";
+                      break;
+                    case "voice_tutor_call":
+                      icon = "voice";
+                      title = "Voice Tutor Session";
+                      message = "Interactive AI voice conversation completed.";
+                      break;
+                    case "login":
+                      icon = "login";
+                      title = "Successful Login";
+                      message = "Your account session was authenticated.";
+                      break;
+                    case "student_registered":
+                      icon = "user";
+                      title = "Account Created";
+                      message = "Your profile was registered on PureLearn.";
+                      break;
+                    default:
+                      icon = "activity";
+                      title = log.action_type.replace(/_/g, " ");
+                      break;
+                  }
 
-                switch (log.action_type) {
-                  case "ai_tutor_query":
-                    icon = "ai_tutor";
-                    title = isAdmin ? `${userPrefix}AI Tutor Query` : "AI Tutor Session";
-                    message = "Completed an adaptive cognitive tutoring session.";
-                    break;
-                  case "quiz_submission":
-                    icon = "quiz";
-                    title = isAdmin ? `${userPrefix}Quiz Submitted` : "Quiz Completed";
-                    message = "Evaluation quiz submitted with confidence rating.";
-                    break;
-                  case "flashcard_review":
-                    icon = "flashcard";
-                    title = isAdmin ? `${userPrefix}Flashcard Review` : "Flashcard Session";
-                    message = "Completed active recall spaced retrieval review.";
-                    break;
-                  case "note_created":
-                    icon = "note";
-                    title = isAdmin ? `${userPrefix}Note Saved` : "Note Saved";
-                    message = "Recorded new study notes in digital notebook.";
-                    break;
-                  case "material_viewed":
-                    icon = "material";
-                    title = isAdmin ? `${userPrefix}Material Opened` : "Study Material Viewed";
-                    message = "Accessed course module and learning materials.";
-                    break;
-                  case "confidence_logged":
-                    icon = "confidence";
-                    title = isAdmin ? `${userPrefix}Telemetry Logged` : "Confidence Rating Logged";
-                    message = "Logged self-rated understanding metric.";
-                    break;
-                  case "voice_tutor_call":
-                    icon = "voice";
-                    title = isAdmin ? `${userPrefix}Voice Call` : "Voice Tutor Session";
-                    message = "Interactive AI voice conversation completed.";
-                    break;
-                  case "login":
-                    icon = "login";
-                    title = isAdmin ? `${userPrefix}User Login` : "Successful Login";
-                    message = "Account session authenticated.";
-                    break;
-                  case "student_registered":
-                    icon = "user";
-                    title = isAdmin ? `${userPrefix}New Registration` : "Account Created";
-                    message = "Student profile registered on platform.";
-                    break;
-                  default:
-                    icon = "activity";
-                    title = isAdmin
-                      ? `${userPrefix}${log.action_type.replace(/_/g, " ")}`
-                      : log.action_type.replace(/_/g, " ");
-                    break;
-                }
+                  // Relative time formatting
+                  const diffMs = Date.now() - new Date(log.created_at).getTime();
+                  const diffMins = Math.floor(diffMs / (1000 * 60));
+                  const diffHours = Math.floor(diffMins / 60);
+                  const diffDays = Math.floor(diffHours / 24);
 
-                // Relative time formatting
-                const diffMs = Date.now() - new Date(log.created_at).getTime();
-                const diffMins = Math.floor(diffMs / (1000 * 60));
-                const diffHours = Math.floor(diffMins / 60);
-                const diffDays = Math.floor(diffHours / 24);
+                  let timeStr = "Just now";
+                  if (diffDays > 0) timeStr = `${diffDays}d ago`;
+                  else if (diffHours > 0) timeStr = `${diffHours}h ago`;
+                  else if (diffMins > 0) timeStr = `${diffMins}m ago`;
 
-                let timeStr = "Just now";
-                if (diffDays > 0) timeStr = `${diffDays}d ago`;
-                else if (diffHours > 0) timeStr = `${diffHours}h ago`;
-                else if (diffMins > 0) timeStr = `${diffMins}m ago`;
-
-                loadedNotifications.push({
-                  id: `log_${log.id}`,
-                  icon,
-                  title,
-                  message,
-                  time: timeStr,
+                  loadedNotifications.push({
+                    id: `log_${log.id}`,
+                    icon,
+                    title,
+                    message,
+                    time: timeStr,
+                  });
                 });
-              });
             }
           } catch (e) {}
 
-          // 2. Fetch persistent direct notifications from notifications table
+          // 2. Fetch persistent direct notifications strictly for this user
           try {
             const { data: dbNotifications } = await supabase
               .from("notifications")
-              .select("id, title, message, icon, created_at, type")
+              .select("id, user_id, title, message, icon, created_at, type")
               .eq("user_id", userId)
               .eq("is_read", false)
-              .order("created_at", { ascending: false });
+              .order("created_at", { ascending: false })
+              .limit(20);
 
             if (dbNotifications) {
-              dbNotifications.forEach((n: any) => {
-                loadedNotifications.unshift({
-                  id: n.id,
-                  icon: "bell",
-                  title: n.title,
-                  message: n.message,
-                  time: new Date(n.created_at).toLocaleTimeString([], {
-                    hour: "numeric",
-                    minute: "2-digit",
-                  }),
+              dbNotifications
+                .filter((n: any) => n.user_id === userId)
+                .forEach((n: any) => {
+                  loadedNotifications.unshift({
+                    id: n.id,
+                    icon: n.icon || "bell",
+                    title: n.title,
+                    message: n.message,
+                    time: new Date(n.created_at).toLocaleTimeString([], {
+                      hour: "numeric",
+                      minute: "2-digit",
+                    }),
+                  });
                 });
-              });
             }
           } catch (e) {}
 
-          // 3. Fetch note share invitations
-          try {
-            const { data: dbShares } = await supabase
-              .from("note_shares")
-              .select(
-                `
-                id,
-                created_at,
-                notes (
-                  title
+          // 3. Fetch note share invitations strictly addressed to this user's email
+          if (userData.user.email) {
+            try {
+              const { data: dbShares } = await supabase
+                .from("note_shares")
+                .select(
+                  `
+                  id,
+                  shared_with_email,
+                  created_at,
+                  notes (
+                    title
+                  )
+                `,
                 )
-              `,
-              )
-              .eq("shared_with_email", userData.user.email)
-              .eq("status", "pending");
+                .eq("shared_with_email", userData.user.email)
+                .eq("status", "pending");
 
-            if (dbShares) {
-              dbShares.forEach((share: any) => {
-                loadedNotifications.unshift({
-                  id: share.id,
-                  icon: "share",
-                  title: "Note Share Request",
-                  message: `A classmate shared the note "${share.notes?.title || "Untitled"}" with you. Accept it from notes page!`,
-                  time: "New Request",
+              if (dbShares) {
+                dbShares
+                  .filter(
+                    (share: any) =>
+                      String(share.shared_with_email || "").toLowerCase() ===
+                      String(userData.user.email || "").toLowerCase(),
+                  )
+                  .forEach((share: any) => {
+                    loadedNotifications.unshift({
+                      id: share.id,
+                      icon: "share",
+                      title: "Note Share Request",
+                      message: `A classmate shared the note "${share.notes?.title || "Untitled"}" with you. Accept it from notes page!`,
+                      time: "New Request",
+                    });
+                  });
+              }
+            } catch (e) {}
+          }
+
+          // 4. Add personal streak/XP notification if not recently dismissed
+          if (!lastReadAtIso) {
+            try {
+              const { data: stdProf } = await supabase
+                .from("student_profiles")
+                .select("xp")
+                .eq("student_id", userId)
+                .maybeSingle();
+
+              if (stdProf && Number(stdProf.xp) > 0) {
+                loadedNotifications.push({
+                  id: "xp_status",
+                  icon: "activity",
+                  title: `${stdProf.xp} Total XP!`,
+                  message: "You are making strong progress across your adaptive learning tracks.",
+                  time: "Level Info",
                 });
-              });
-            }
-          } catch (e) {}
+              }
+            } catch (e) {}
+          }
 
-          // 4. Add streak notifications if streak exists
-          try {
-            const { data: stdProf } = await supabase
-              .from("student_profiles")
-              .select("xp")
-              .eq("student_id", userId)
-              .maybeSingle();
-
-            if (stdProf && Number(stdProf.xp) > 0) {
-              loadedNotifications.push({
-                id: "xp_status",
-                icon: "activity",
-                title: `${stdProf.xp} Total XP!`,
-                message: "You are making strong progress across your adaptive learning tracks.",
-                time: "Level Info",
-              });
-            }
-          } catch (e) {}
-
-          // 5. Fallback welcome notification if empty
-          if (loadedNotifications.length === 0) {
+          // 5. Fallback welcome notification only if user has never cleared notifications
+          if (loadedNotifications.length === 0 && !lastReadAtIso) {
             loadedNotifications.push({
               id: "welcome_alert",
               icon: "ai_tutor",
@@ -1109,9 +647,26 @@ export function AppShell({
           schema: "public",
           table: "user_logs",
         },
-        () => {
-          // Re-load latest notifications when new activity occurs
-          void loadProfile();
+        (payload) => {
+          // Only reload if the new activity belongs to this signed-in user
+          if (userId && payload.new && payload.new.user_id === userId) {
+            CacheManager.invalidate(`user_shell_data_${userId}`);
+            void loadProfile();
+          }
+        },
+      )
+      .on(
+        "postgres_changes",
+        {
+          event: "INSERT",
+          schema: "public",
+          table: "notifications",
+        },
+        (payload) => {
+          if (userId && payload.new && payload.new.user_id === userId) {
+            CacheManager.invalidate(`user_shell_data_${userId}`);
+            void loadProfile();
+          }
         },
       )
       .subscribe();
@@ -1407,13 +962,7 @@ export function AppShell({
                         setIsSearchOpen(false);
                       }
                     }}
-                    placeholder={
-                      userRole === "admin"
-                        ? "Search users, materials, telemetry logs, settings..."
-                        : userRole === "teacher"
-                          ? "Search classrooms, materials, quizzes..."
-                          : "Search notes, flashcards, documents, quizzes..."
-                    }
+                    placeholder="Search your materials..."
                     className="bg-transparent border-none outline-none text-xs text-foreground placeholder-muted-foreground/70 flex-1 min-w-0"
                   />
                   {isSearching ? (
@@ -1436,98 +985,37 @@ export function AppShell({
                   )}
                 </div>
 
-                {/* Search Results Dropdown */}
-                {isSearchOpen && (
+                {/* Search Results Dropdown — only shown when materials match */}
+                {isSearchOpen && searchQuery.trim() !== "" && searchResults.length > 0 && (
                   <div className="absolute left-0 mt-2 w-[calc(100vw-2rem)] sm:w-[480px] max-w-lg rounded-2xl border border-border/80 bg-popover text-popover-foreground shadow-[0_20px_50px_rgba(0,0,0,0.3)] dark:shadow-[0_25px_60px_rgba(0,0,0,0.9)] ring-1 ring-border/40 p-2 z-50 animate-fade-in origin-top-left">
-                    <div className="flex items-center justify-between px-3 py-2 border-b border-border/40 text-[10px] font-bold uppercase tracking-wider text-muted-foreground">
-                      <span>
-                        {searchQuery
-                          ? `Search Results for "${searchQuery}"`
-                          : `Quick Actions (${userRole === "admin" ? "ADMIN" : userRole === "teacher" ? "TEACHER" : "STUDENT"})`}
-                      </span>
-                      <span className="font-mono lowercase text-[9px] text-muted-foreground/70">
-                        {searchResults.length} {searchResults.length === 1 ? "item" : "items"}
-                      </span>
+                    <div className="px-3 py-2 text-xs font-semibold text-muted-foreground">
+                      Open a material in chat
                     </div>
-
-                    <div className="mt-1 max-h-80 overflow-y-auto space-y-1 p-1">
-                      {searchResults.length === 0 ? (
-                        <div className="py-8 text-center flex flex-col items-center justify-center">
-                          <Search className="h-6 w-6 text-muted-foreground/50 mb-2" />
-                          <div className="text-xs font-bold text-foreground">
-                            No matching items found
-                          </div>
-                          <p className="text-[11px] text-muted-foreground mt-1 px-4">
-                            Try searching for different keywords or explore your main workspace.
-                          </p>
-                        </div>
-                      ) : (
-                        searchResults.map((item, idx) => {
-                          const IconComp = item.icon || Search;
-                          const isSelected = idx === selectedSearchIndex;
-                          return (
-                            <div
-                              key={item.id}
-                              onClick={() => item.onSelect()}
-                              onMouseEnter={() => setSelectedSearchIndex(idx)}
-                              className={`flex items-center justify-between gap-3 p-2.5 rounded-xl cursor-pointer transition-all duration-150 ${
-                                isSelected
-                                  ? "bg-primary/15 border border-primary/20 text-foreground"
-                                  : "hover:bg-muted/60 border border-transparent text-foreground"
-                              }`}
-                            >
-                              <div className="flex items-center gap-3 min-w-0">
-                                <div
-                                  className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border ${
-                                    isSelected
-                                      ? "bg-primary/20 border-primary/40 text-primary"
-                                      : "bg-muted border-border text-muted-foreground"
-                                  }`}
-                                >
-                                  <IconComp className="h-4 w-4" />
-                                </div>
-                                <div className="min-w-0">
-                                  <div className="flex items-center gap-2">
-                                    <span className="text-xs font-bold truncate text-foreground">
-                                      {item.title}
-                                    </span>
-                                    {item.badge && (
-                                      <span className="px-1.5 py-0.5 rounded text-[9px] font-mono uppercase font-extrabold bg-muted text-muted-foreground border border-border shrink-0">
-                                        {item.badge}
-                                      </span>
-                                    )}
-                                  </div>
-                                  {item.subtitle && (
-                                    <p className="text-[10px] text-muted-foreground truncate mt-0.5">
-                                      {item.subtitle}
-                                    </p>
-                                  )}
-                                </div>
-                              </div>
-                              <ArrowRight
-                                className={`h-3.5 w-3.5 shrink-0 transition-transform duration-150 ${
-                                  isSelected
-                                    ? "text-primary translate-x-0.5"
-                                    : "text-muted-foreground/40"
-                                }`}
-                              />
+                    <div className="max-h-80 overflow-y-auto divide-y divide-border/40">
+                      {searchResults.map((item, idx) => {
+                        const isSelected = idx === selectedSearchIndex;
+                        return (
+                          <button
+                            type="button"
+                            key={item.id}
+                            onClick={() => item.onSelect()}
+                            onMouseEnter={() => setSelectedSearchIndex(idx)}
+                            className={`flex w-full items-center justify-between gap-3 px-3 py-2.5 text-left rounded-xl transition-colors ${
+                              isSelected ? "bg-muted" : "hover:bg-muted/60"
+                            }`}
+                          >
+                            <div className="min-w-0">
+                              <div className="text-sm font-medium text-foreground truncate">{item.title}</div>
+                              {item.subtitle && (
+                                <p className="text-xs text-muted-foreground truncate mt-0.5">{item.subtitle}</p>
+                              )}
                             </div>
-                          );
-                        })
-                      )}
-                    </div>
-
-                    <div className="px-3 py-2 border-t border-border/40 flex items-center justify-between text-[10px] text-muted-foreground/70 font-mono">
-                      <span>
-                        Navigate: <kbd className="bg-muted px-1 py-0.5 rounded text-[9px]">↑</kbd>{" "}
-                        <kbd className="bg-muted px-1 py-0.5 rounded text-[9px]">↓</kbd>
-                      </span>
-                      <span>
-                        Select: <kbd className="bg-muted px-1 py-0.5 rounded text-[9px]">Enter</kbd>
-                      </span>
-                      <span>
-                        Close: <kbd className="bg-muted px-1 py-0.5 rounded text-[9px]">Esc</kbd>
-                      </span>
+                            <ArrowRight
+                              className={`h-3.5 w-3.5 shrink-0 ${isSelected ? "text-foreground" : "text-muted-foreground/40"}`}
+                            />
+                          </button>
+                        );
+                      })}
                     </div>
                   </div>
                 )}
@@ -1557,23 +1045,31 @@ export function AppShell({
                       className="fixed inset-0 z-30"
                       onClick={() => setShowNotifications(false)}
                     />
-                    <div className="absolute right-0 mt-2.5 w-[calc(100vw-2rem)] sm:w-80 max-w-sm rounded-2xl border border-border/80 bg-popover text-popover-foreground shadow-[0_20px_50px_rgba(0,0,0,0.3)] dark:shadow-[0_25px_60px_rgba(0,0,0,0.85)] low-light:shadow-[0_25px_60px_rgba(0,0,0,0.9)] ring-1 ring-border/40 p-4 z-40 animate-fade-in origin-top-right">
+                    <div className="absolute right-0 mt-2.5 w-[calc(100vw-2rem)] sm:w-96 lg:w-[28rem] max-w-md rounded-2xl border border-border/80 bg-popover text-popover-foreground shadow-[0_20px_50px_rgba(0,0,0,0.3)] dark:shadow-[0_25px_60px_rgba(0,0,0,0.85)] low-light:shadow-[0_25px_60px_rgba(0,0,0,0.9)] ring-1 ring-border/40 p-5 z-40 animate-fade-in origin-top-right">
                       <div className="flex items-center justify-between pb-3 border-b border-border/40">
-                        <span className="text-[10px] font-bold uppercase tracking-widest text-foreground">
+                        <span className="text-xs font-bold uppercase tracking-wider text-foreground">
                           Notifications
                         </span>
                         <span
-                          className="text-[9px] font-extrabold text-primary hover:underline cursor-pointer"
+                          className="text-xs font-semibold text-primary hover:underline cursor-pointer"
                           onClick={async () => {
                             setNotifications([]);
                             toast.success("All notifications marked as read.");
                             try {
                               const { data: userData } = await supabase.auth.getUser();
                               if (userData?.user) {
+                                const uid = userData.user.id;
+                                if (typeof window !== "undefined") {
+                                  window.localStorage.setItem(
+                                    `purelearn_notifications_read_at_${uid}`,
+                                    new Date().toISOString(),
+                                  );
+                                }
+                                CacheManager.invalidate(`user_shell_data_${uid}`);
                                 await supabase
                                   .from("notifications")
                                   .update({ is_read: true })
-                                  .eq("user_id", userData.user.id);
+                                  .eq("user_id", uid);
                               }
                             } catch {
                               /* ignored */
@@ -1583,74 +1079,35 @@ export function AppShell({
                           Mark read
                         </span>
                       </div>
-                      <div className="mt-3 space-y-2.5 max-h-72 overflow-y-auto">
+                      <div className="mt-2 divide-y divide-border/40 max-h-80 overflow-y-auto">
                         {notifications.length === 0 ? (
-                          <div className="py-8 text-center flex flex-col items-center justify-center">
-                            <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-muted/60 border border-border mb-2 text-muted-foreground">
-                              <Bell className="h-5 w-5" />
-                            </div>
-                            <div className="text-[11px] font-bold text-foreground">
+                          <div className="py-6 text-center">
+                            <div className="text-sm font-semibold text-foreground">
                               All caught up!
                             </div>
-                            <p className="text-[10px] text-muted-foreground mt-1 px-4 leading-normal">
-                              No new study suggestions or note invitations at this time. Go ahead
-                              and start a study session!
+                            <p className="text-xs text-muted-foreground mt-1 px-2 leading-relaxed">
+                              No new study suggestions or note invitations at this time.
                             </p>
                           </div>
                         ) : (
-                          notifications.map((notification) => {
-                            const getNotificationIcon = (type: string) => {
-                              switch (type) {
-                                case "ai_tutor":
-                                  return <Bot className="h-3.5 w-3.5 text-primary" />;
-                                case "quiz":
-                                  return <FileText className="h-3.5 w-3.5 text-blue-500" />;
-                                case "flashcard":
-                                  return <Layers className="h-3.5 w-3.5 text-amber-500" />;
-                                case "note":
-                                  return <FileText className="h-3.5 w-3.5 text-purple-500" />;
-                                case "material":
-                                  return <BookOpen className="h-3.5 w-3.5 text-emerald-500" />;
-                                case "user":
-                                  return <User className="h-3.5 w-3.5 text-indigo-500" />;
-                                case "login":
-                                  return <Key className="h-3.5 w-3.5 text-cyan-500" />;
-                                case "share":
-                                  return <Folder className="h-3.5 w-3.5 text-pink-500" />;
-                                case "bell":
-                                  return <Bell className="h-3.5 w-3.5 text-primary" />;
-                                case "activity":
-                                case "confidence":
-                                case "voice":
-                                default:
-                                  return <Activity className="h-3.5 w-3.5 text-primary" />;
-                              }
-                            };
-
-                            return (
-                              <div
-                                key={notification.id}
-                                className="p-2.5 rounded-xl bg-muted/40 border border-border/60 hover:bg-muted/80 transition cursor-pointer"
-                              >
-                                <div className="flex gap-2.5 items-start">
-                                  <div className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-background border border-border/80 shadow-xs mt-0.5">
-                                    {getNotificationIcon(notification.icon)}
-                                  </div>
-                                  <div className="min-w-0 flex-1">
-                                    <div className="text-[11px] font-bold text-foreground truncate">
-                                      {notification.title}
-                                    </div>
-                                    <p className="text-[10px] text-muted-foreground mt-0.5 leading-normal">
-                                      {notification.message}
-                                    </p>
-                                    <span className="text-[9px] text-primary mt-1 block font-medium">
-                                      {notification.time}
-                                    </span>
-                                  </div>
+                          notifications.map((notification) => (
+                            <div
+                              key={notification.id}
+                              className="py-3 first:pt-1.5 last:pb-1.5 transition hover:opacity-80 cursor-pointer"
+                            >
+                              <div className="flex items-baseline justify-between gap-2">
+                                <div className="text-sm font-semibold text-foreground truncate">
+                                  {notification.title}
                                 </div>
+                                <span className="text-[11px] text-muted-foreground shrink-0 font-medium">
+                                  {notification.time}
+                                </span>
                               </div>
-                            );
-                          })
+                              <p className="text-xs text-muted-foreground mt-1 leading-relaxed">
+                                {notification.message}
+                              </p>
+                            </div>
+                          ))
                         )}
                       </div>
                     </div>

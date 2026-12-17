@@ -144,6 +144,9 @@ const loadSessionMessages = async (studentId: string, activeMaterialId: string |
 
 export const Route = createFileRoute("/app/")({
   head: () => ({ meta: [{ title: "Dashboard — tutor.vigilance.rw" }] }),
+  validateSearch: (search: Record<string, unknown>): { material?: string } => ({
+    material: typeof search.material === "string" && search.material ? search.material : undefined,
+  }),
   component: Dashboard,
 });
 
@@ -207,8 +210,55 @@ const MATERIAL_COMMANDS = [
 ];
 
 function Dashboard() {
+  const { material: requestedMaterialId } = Route.useSearch();
+  const navigateDashboard = Route.useNavigate();
   const [materials, setMaterials] = useState<LearningMaterial[]>([]);
   const [activeDoc, setActiveDoc] = useState<LearningMaterial | null>(null);
+
+  // Open chat for a material selected from the global search bar (?material=<id>)
+  useEffect(() => {
+    if (!requestedMaterialId) return;
+    let cancelled = false;
+
+    const openRequested = async () => {
+      let target = materials.find((m) => m.id === requestedMaterialId) || null;
+      if (!target) {
+        // Wait for the material list to load first before falling back to a direct lookup
+        if (materials.length === 0) return;
+        try {
+          const { data } = await supabase
+            .from("materials")
+            .select("*")
+            .eq("id", requestedMaterialId)
+            .maybeSingle();
+          if (data) {
+            target = mapMaterialRow(data);
+            if (!cancelled) {
+              setMaterials((prev) => (prev.some((m) => m.id === target!.id) ? prev : [target!, ...prev]));
+            }
+          }
+        } catch {
+          /* handled below */
+        }
+      }
+      if (cancelled) return;
+      if (target) {
+        setActiveDoc(target);
+        setShowOnboarding(false);
+        setTimeout(() => document.getElementById("chat-input")?.focus(), 150);
+      } else {
+        toast.error("That material could not be opened.");
+      }
+      // Clear the param so later material switches aren't overridden
+      navigateDashboard({ search: {}, replace: true });
+    };
+
+    void openRequested();
+    return () => {
+      cancelled = true;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [requestedMaterialId, materials]);
   const [activeFilter, setActiveFilter] = useState<(typeof filters)[number]>("All");
   const [searchQuery, setSearchQuery] = useState("");
   const [inputText, setInputText] = useState("");
