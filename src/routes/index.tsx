@@ -7,6 +7,7 @@ import { supabase } from "@/lib/supabase";
 import { useUserCount } from "@/hooks/useUserCount";
 import { HowItWorks } from "@/components/HowItWorks";
 import { HeroVideoMockup } from "@/components/HeroVideoMockup";
+import founderImg from "@/assets/founder.png";
 import {
   Plus,
   Minus,
@@ -244,8 +245,8 @@ function Features() {
 
 function UseCases() {
   return (
-    <section className="bg-elevated/20">
-      <div className="mx-auto max-w-6xl px-6 py-24">
+    <section className="bg-background py-24">
+      <div className="mx-auto max-w-6xl px-6">
         <ScrollReveal animation="fade-up">
           <div className="mx-auto max-w-2xl text-center">
             <h2 className="text-3xl font-semibold tracking-tight text-foreground sm:text-4xl">
@@ -254,74 +255,91 @@ function UseCases() {
           </div>
         </ScrollReveal>
 
-        <div className="mt-16 grid grid-cols-1 gap-8 items-stretch lg:grid-cols-12">
-          {/* Left Column: 1 Card (Manage projects) taking 5/12 width */}
-          <div className="lg:col-span-5 flex flex-col">
-            <ScrollReveal animation="crazy-reveal" duration={800} className="h-full flex flex-col">
-              <div className="flex h-full flex-col justify-between rounded-2xl border border-border bg-elevated p-8 transition-all duration-300 hover:-translate-y-1 hover:border-muted-foreground/30 hover:shadow-lg">
-                <div>
-                  <div className="inline-flex h-12 w-12 items-center justify-center rounded-xl bg-foreground text-background">
-                    <Briefcase className="h-6 w-6" strokeWidth={1.75} />
-                  </div>
-                  <span className="block mt-6 text-xs font-semibold uppercase tracking-wider text-muted-foreground">
-                    Manage projects
-                  </span>
-                  <h3 className="mt-2 text-2xl font-bold tracking-tight text-foreground leading-tight">
-                    Turn briefs and specs into a working knowledge base.
-                  </h3>
-                  <p className="mt-4 text-sm leading-relaxed text-muted-foreground">
-                    Upload requirements, meeting notes, and research docs. Ask questions across
-                    every file — get answers with exact citations to the source paragraph.
-                  </p>
-                </div>
+        {/* 3-Column Editorial Bento Grid matching reference layout */}
+        <div className="mt-14 grid grid-cols-1 gap-5 md:grid-cols-3 md:items-stretch">
+          {/* Column 1: Soft Warm Card (top) + Full-Bleed Image (bottom) */}
+          <ScrollReveal animation="fade-up" duration={700} className="flex flex-col gap-5">
+            <div className="flex flex-col justify-between rounded-3xl bg-elevated p-7 min-h-[230px] border border-border">
+              <p className="text-sm leading-relaxed text-muted-foreground">
+                Upload requirements, meeting notes, and research docs. Ask questions across every
+                file, get answers with exact citations to the source paragraph.
+              </p>
+              <div className="mt-8">
+                <h3 className="text-2xl font-semibold tracking-tight text-foreground leading-snug">
+                  Manage projects
+                </h3>
+                <p className="mt-1 text-xs font-medium text-muted-foreground">
+                  Turn briefs and specs into a working knowledge base.
+                </p>
               </div>
-            </ScrollReveal>
-          </div>
+            </div>
 
-          {/* Right Column: 2 Cards stacked vertically taking 7/12 width */}
-          <div className="lg:col-span-7 flex flex-col gap-8 justify-between">
-            {/* Card 2: Study scientific material */}
-            <ScrollReveal animation="crazy-reveal" duration={800} delay={100}>
-              <div className="flex flex-col md:flex-row gap-6 rounded-2xl border border-border bg-elevated p-8 transition-all duration-300 hover:-translate-y-1 hover:border-muted-foreground/30 hover:shadow-lg">
-                <div className="flex-1">
-                  <div className="inline-flex h-12 w-12 items-center justify-center rounded-xl bg-foreground text-background">
-                    <GraduationCap className="h-6 w-6" strokeWidth={1.75} />
-                  </div>
-                  <span className="block mt-6 text-xs font-semibold uppercase tracking-wider text-muted-foreground">
-                    Study scientific material
-                  </span>
-                  <h3 className="mt-2 text-xl font-bold tracking-tight text-foreground leading-tight">
-                    Master dense papers without re-reading them five times.
-                  </h3>
-                  <p className="mt-3 text-sm leading-relaxed text-muted-foreground">
-                    Load textbooks, journal articles, and lecture recordings. Generate structured
-                    summaries, definitions, and quizzes calibrated to your gaps.
-                  </p>
-                </div>
-              </div>
-            </ScrollReveal>
+            <div className="group relative flex-1 min-h-[270px] overflow-hidden rounded-3xl border border-border">
+              <img
+                src="https://images.unsplash.com/photo-1517842645767-c639042777db?auto=format&fit=crop&w=900&q=80"
+                alt="Organized project briefs, notebooks, and research workspace"
+                loading="lazy"
+                className="h-full w-full object-cover transition-transform duration-700 ease-out group-hover:scale-105"
+              />
+            </div>
+          </ScrollReveal>
 
-            {/* Card 3: Organize life content */}
-            <ScrollReveal animation="crazy-reveal" duration={800} delay={200}>
-              <div className="flex flex-col md:flex-row gap-6 rounded-2xl border border-border bg-elevated p-8 transition-all duration-300 hover:-translate-y-1 hover:border-muted-foreground/30 hover:shadow-lg">
-                <div className="flex-1">
-                  <div className="inline-flex h-12 w-12 items-center justify-center rounded-xl bg-foreground text-background">
-                    <FolderHeart className="h-6 w-6" strokeWidth={1.75} />
-                  </div>
-                  <span className="block mt-6 text-xs font-semibold uppercase tracking-wider text-muted-foreground">
-                    Organize life content
-                  </span>
-                  <h3 className="mt-2 text-xl font-bold tracking-tight text-foreground leading-tight">
-                    Make sense of everything you save but never revisit.
-                  </h3>
-                  <p className="mt-3 text-sm leading-relaxed text-muted-foreground">
-                    Drop in articles, videos, and voice memos. Search by meaning, not keywords, and
-                    turn scattered notes into a personal library you actually use.
-                  </p>
-                </div>
+          {/* Column 2: Tall Full-Height Editorial Photo Card */}
+          <ScrollReveal animation="fade-up" duration={700} delay={100} className="flex">
+            <div className="group relative flex w-full min-h-[520px] flex-col justify-between overflow-hidden rounded-3xl p-7 text-white border border-border">
+              <img
+                src={founderImg}
+                alt="PureLearn founder studying scientific material"
+                loading="lazy"
+                className="absolute inset-0 h-full w-full object-cover object-top transition-transform duration-700 ease-out group-hover:scale-105"
+              />
+              {/* Subtle top & bottom gradient scrims for crisp readability */}
+              <div className="absolute inset-0 bg-gradient-to-b from-slate-950/75 via-slate-950/20 to-slate-950/85" />
+
+              <div className="relative z-10">
+                <h3 className="text-2xl sm:text-3xl font-semibold tracking-tight leading-tight text-white">
+                  Study scientific material
+                </h3>
+                <p className="mt-2 text-sm text-white/80 leading-relaxed max-w-xs">
+                  Master dense papers without re-reading them five times.
+                </p>
               </div>
-            </ScrollReveal>
-          </div>
+
+              <div className="relative z-10">
+                <p className="text-sm leading-relaxed text-white/90">
+                  Load textbooks, journal articles, and lecture recordings. Generate structured
+                  summaries, definitions, and quizzes calibrated to your gaps.
+                </p>
+              </div>
+            </div>
+          </ScrollReveal>
+
+          {/* Column 3: Full-Bleed Image (top) + Soft Cool Card (bottom) */}
+          <ScrollReveal animation="fade-up" duration={700} delay={200} className="flex flex-col gap-5">
+            <div className="group relative flex-1 min-h-[270px] overflow-hidden rounded-3xl border border-border">
+              <img
+                src="https://images.unsplash.com/photo-1456513080510-7bf3a84b82f8?auto=format&fit=crop&w=900&q=80"
+                alt="Personal library of books, articles, and study notes"
+                loading="lazy"
+                className="h-full w-full object-cover transition-transform duration-700 ease-out group-hover:scale-105"
+              />
+            </div>
+
+            <div className="flex flex-col justify-between rounded-3xl bg-elevated p-7 min-h-[230px] border border-border">
+              <div>
+                <h3 className="text-2xl font-semibold tracking-tight text-foreground leading-snug">
+                  Organize life content
+                </h3>
+                <p className="mt-1 text-xs font-medium text-muted-foreground">
+                  Make sense of everything you save but never revisit.
+                </p>
+              </div>
+              <p className="mt-8 text-sm leading-relaxed text-muted-foreground">
+                Drop in articles, videos, and voice memos. Search by meaning, not keywords, and
+                turn scattered notes into a personal library you actually use.
+              </p>
+            </div>
+          </ScrollReveal>
         </div>
       </div>
     </section>
@@ -329,28 +347,32 @@ function UseCases() {
 }
 
 const AppleIcon = () => (
-  <svg viewBox="0 0 24 24" fill="currentColor" className="h-4.5 w-4.5 shrink-0">
+  <svg viewBox="0 0 24 24" fill="currentColor" className="h-7 w-7 shrink-0">
     <path d="M18.71 19.5c-.83 1.24-1.71 2.45-3.05 2.47-1.34.03-1.77-.79-3.29-.79-1.53 0-2 .77-3.27.82-1.31.05-2.3-1.32-3.14-2.53C4.25 17 2.94 12.45 4.7 9.39c.87-1.52 2.43-2.48 4.12-2.51 1.28-.02 2.5.87 3.29.87.78 0 2.26-1.07 3.81-.91.65.03 2.47.26 3.64 1.98-.09.06-2.17 1.28-2.15 3.81.03 3.02 2.65 4.03 2.68 4.04-.03.07-.42 1.44-1.38 2.83M15.97 4.17c.66-.81 1.11-1.93.99-3.06-1 .04-2.21.67-2.93 1.49-.62.69-1.16 1.84-1.01 2.96 1.12.09 2.27-.57 2.95-1.39z" />
   </svg>
 );
 
 const PlayStoreIcon = () => (
-  <svg viewBox="0 0 29 32" fill="none" xmlns="http://www.w3.org/2000/svg" className="h-4.5 w-4.5 shrink-0">
+  <svg viewBox="0 0 29 32" fill="none" xmlns="http://www.w3.org/2000/svg" className="h-6 w-6 shrink-0">
     <path
       d="M.12 2.66a3.46 3.46 0 0 0-.12.92v24.84a3.66 3.66 0 0 0 .12.92L14 15.64Z"
-      fill="#4285F4"
+      fill="currentColor"
+      fillOpacity="0.95"
     />
     <path
       d="m13.64 16 6.94-6.85L5.5.51A3.72 3.72 0 0 0 3.63 0 3.64 3.64 0 0 0 .12 2.65Z"
-      fill="#34A853"
+      fill="currentColor"
+      fillOpacity="0.75"
     />
     <path
       d="M13.54 15.28.12 29.34a3.64 3.64 0 0 0 5.33 2.16l15.1-8.6z"
-      fill="#EA4335"
+      fill="currentColor"
+      fillOpacity="0.75"
     />
     <path
       d="m27.11 12.89-6.53-3.74-7.35 6.45 7.38 7.28 6.48-3.7a3.55 3.55 0 0 0 0-6.29z"
-      fill="#FBBC04"
+      fill="currentColor"
+      fillOpacity="0.55"
     />
   </svg>
 );
@@ -361,7 +383,7 @@ function AppDownloadCTA() {
       <div className="mx-auto max-w-4xl px-6">
         <ScrollReveal animation="crazy-reveal" duration={800}>
           <span className="inline-flex items-center gap-1.5 rounded-full bg-neutral-100 px-3 py-1 text-xs font-semibold text-neutral-600 border border-neutral-200/50">
-            Clarity Anywhere
+            Pure Anywhere
           </span>
           <h2 className="mt-6 text-3xl font-bold tracking-tight sm:text-4xl md:text-5xl text-neutral-900 leading-tight">
             Learn on the go. <br className="hidden sm:inline" /> Download the PureLearn app.
@@ -373,17 +395,31 @@ function AppDownloadCTA() {
           <div className="mt-10 flex flex-wrap items-center justify-center gap-4">
             <a
               href="#"
-              className="inline-flex w-56 items-center justify-center gap-2.5 rounded-full bg-neutral-900 px-6 py-3.5 text-sm font-semibold text-white transition-all hover:bg-neutral-800 hover:scale-[1.03] duration-250 active:scale-[0.98]"
+              className="inline-flex min-w-[210px] items-center justify-center gap-3.5 rounded-full bg-neutral-900 px-6 py-3 text-white transition-all hover:bg-neutral-800 hover:scale-[1.03] duration-250 active:scale-[0.98]"
             >
               <AppleIcon />
-              App Store
+              <span className="flex flex-col items-start text-left leading-none">
+                <span className="text-[10px] font-medium uppercase tracking-wider text-white/75">
+                  GET IT ON
+                </span>
+                <span className="mt-0.5 text-base font-semibold tracking-tight text-white">
+                  App Store
+                </span>
+              </span>
             </a>
             <a
               href="#"
-              className="inline-flex w-56 items-center justify-center gap-2.5 rounded-full bg-neutral-900 px-6 py-3.5 text-sm font-semibold text-white transition-all hover:bg-neutral-800 hover:scale-[1.03] duration-250 active:scale-[0.98]"
+              className="inline-flex min-w-[210px] items-center justify-center gap-3.5 rounded-full bg-neutral-900 px-6 py-3 text-white transition-all hover:bg-neutral-800 hover:scale-[1.03] duration-250 active:scale-[0.98]"
             >
               <PlayStoreIcon />
-              Play Store
+              <span className="flex flex-col items-start text-left leading-none">
+                <span className="text-[10px] font-medium uppercase tracking-wider text-white/75">
+                  GET IT ON
+                </span>
+                <span className="mt-0.5 text-base font-semibold tracking-tight text-white">
+                  Play Store
+                </span>
+              </span>
             </a>
           </div>
         </ScrollReveal>
