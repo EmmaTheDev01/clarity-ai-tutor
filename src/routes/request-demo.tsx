@@ -77,49 +77,54 @@ function RequestDemoPage() {
 
     setIsSubmitting(true);
     try {
-      // 1. Save demo request to Supabase
-      try {
-        await supabase.from("demo_requests").insert({
-          name: name.trim(),
-          email: email.trim(),
-          organization: organization.trim(),
-          role,
-          student_count: isStudent ? "1 (Individual)" : studentCount,
-          preferred_date: `${preferredDate} ${preferredTime} (${localTimeZone})`,
-          use_case: useCase.trim() || null,
-          status: "pending",
-        });
-      } catch (dbErr) {
-        console.warn("Supabase demo_requests insert warning:", dbErr);
+      // 1. Save demo request to Supabase (matches public.demo_requests schema)
+      const { error: dbError } = await supabase.from("demo_requests").insert({
+        name: name.trim(),
+        email: email.trim().toLowerCase(),
+        organization: organization.trim(),
+        role,
+        team_size: isStudent ? "1 (Individual)" : studentCount,
+        preferred_date: `${preferredDate} ${preferredTime} (${localTimeZone})`,
+        use_case: useCase.trim() || null,
+        status: "pending",
+      });
+
+      if (dbError) {
+        console.error("Supabase demo_requests insert error:", dbError);
+        throw new Error(dbError.message || "Could not save demo request to database.");
       }
 
-      // 2. Dispatch email to emmanhabumugisha@gmail.com + create Google Meet/Calendar event (when configured)
-      const res = await fetch("/api/demo", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          name: name.trim(),
-          email: email.trim(),
-          organization: organization.trim(),
-          role,
-          studentCount: isStudent ? "1 (Individual)" : studentCount,
-          startIso,
-          timeZone: localTimeZone,
-          useCase: useCase.trim(),
-        }),
-      });
+      // 2. Dispatch email to emmanhabumugisha@gmail.com + optional Google Meet/Calendar event (non-blocking)
+      let meetUrl: string | null = null;
+      let addToCalendarUrl: string | null = null;
+      try {
+        const res = await fetch("/api/demo", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            name: name.trim(),
+            email: email.trim(),
+            organization: organization.trim(),
+            role,
+            studentCount: isStudent ? "1 (Individual)" : studentCount,
+            startIso,
+            timeZone: localTimeZone,
+            useCase: useCase.trim(),
+          }),
+        });
+        const data = await res.json().catch(() => ({}));
+        meetUrl = data?.meetUrl || null;
+        addToCalendarUrl = data?.addToCalendarUrl || null;
+      } catch (apiErr) {
+        console.warn("Non-fatal /api/demo dispatch warning (request already saved in DB):", apiErr);
+      }
 
-      const data = await res.json().catch(() => ({}));
-      setBookingResult({
-        meetUrl: data?.meetUrl || null,
-        addToCalendarUrl: data?.addToCalendarUrl || null,
-      });
-
+      setBookingResult({ meetUrl, addToCalendarUrl });
       setIsSubmitted(true);
       toast.success(
-        data?.meetUrl
+        meetUrl
           ? "Demo scheduled with Google Meet & Calendar!"
-          : "Demo request sent! We'll confirm your slot shortly.",
+          : "Demo request saved! We'll confirm your slot shortly.",
       );
     } catch (err: any) {
       toast.error(err?.message || "Failed to submit demo request. Please try again.");
