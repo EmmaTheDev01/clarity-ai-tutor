@@ -8,6 +8,8 @@ import { useUserCount } from "@/hooks/useUserCount";
 import { HowItWorks } from "@/components/HowItWorks";
 import { HeroVideoMockup } from "@/components/HeroVideoMockup";
 import founderImg from "@/assets/founder.png";
+import workspaceLeftImg from "@/assets/workspace-left.png";
+import communitySessionImg from "@/assets/community-session.jpg";
 import {
   Plus,
   Minus,
@@ -276,11 +278,12 @@ function UseCases() {
 
             <div className="group relative flex-1 min-h-[270px] overflow-hidden rounded-3xl border border-border">
               <img
-                src="https://images.unsplash.com/photo-1517842645767-c639042777db?auto=format&fit=crop&w=900&q=80"
-                alt="Organized project briefs, notebooks, and research workspace"
+                src={workspaceLeftImg}
+                alt="PureLearn project workspace session"
                 loading="lazy"
                 className="h-full w-full object-cover transition-transform duration-700 ease-out group-hover:scale-105"
               />
+              <div className="pointer-events-none absolute inset-0 bg-white/35 transition-colors duration-500 group-hover:bg-white/20" />
             </div>
           </ScrollReveal>
 
@@ -293,8 +296,8 @@ function UseCases() {
                 loading="lazy"
                 className="absolute inset-0 h-full w-full object-cover object-top transition-transform duration-700 ease-out group-hover:scale-105"
               />
-              {/* Subtle top & bottom gradient scrims for crisp readability */}
-              <div className="absolute inset-0 bg-gradient-to-b from-slate-950/75 via-slate-950/20 to-slate-950/85" />
+              {/* Black gradient overlay for crisp white text contrast */}
+              <div className="pointer-events-none absolute inset-0 bg-gradient-to-b from-black/75 via-black/35 to-black/85" />
 
               <div className="relative z-10">
                 <h3 className="text-2xl sm:text-3xl font-semibold tracking-tight leading-tight text-white">
@@ -318,11 +321,12 @@ function UseCases() {
           <ScrollReveal animation="fade-up" duration={700} delay={200} className="flex flex-col gap-5">
             <div className="group relative flex-1 min-h-[270px] overflow-hidden rounded-3xl border border-border">
               <img
-                src="https://images.unsplash.com/photo-1456513080510-7bf3a84b82f8?auto=format&fit=crop&w=900&q=80"
-                alt="Personal library of books, articles, and study notes"
+                src={communitySessionImg}
+                alt="Learners collaborating with laptops in a live session"
                 loading="lazy"
                 className="h-full w-full object-cover transition-transform duration-700 ease-out group-hover:scale-105"
               />
+              <div className="pointer-events-none absolute inset-0 bg-white/35 transition-colors duration-500 group-hover:bg-white/20" />
             </div>
 
             <div className="flex flex-col justify-between rounded-3xl bg-elevated p-7 min-h-[230px] border border-border">
