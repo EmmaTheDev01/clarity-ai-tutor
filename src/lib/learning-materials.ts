@@ -506,18 +506,24 @@ export async function uploadLearningMaterial({
   let publicUrl: string | null = link?.trim() || null;
 
   if (file) {
-    storagePath = `${authData.user.id}/${Date.now()}-${cleanFileName(file.name)}`;
-    const { error: uploadError } = await supabase.storage
-      .from("study-files")
-      .upload(storagePath, file, {
-        cacheControl: "3600",
-        upsert: false,
-        contentType: file.type || undefined,
-      });
-    if (uploadError) throw uploadError;
-
-    const { data } = supabase.storage.from("study-files").getPublicUrl(storagePath);
-    publicUrl = data.publicUrl;
+    const candidatePath = `${authData.user.id}/${Date.now()}-${cleanFileName(file.name)}`;
+    try {
+      const { error: uploadError } = await supabase.storage
+        .from("study-files")
+        .upload(candidatePath, file, {
+          cacheControl: "3600",
+          upsert: false,
+          contentType: file.type || undefined,
+        });
+      if (!uploadError) {
+        storagePath = candidatePath;
+        const { data } = supabase.storage.from("study-files").getPublicUrl(candidatePath);
+        publicUrl = data.publicUrl;
+      }
+    } catch {
+      // Storage upload is best-effort; continue extracting text and saving material row
+      storagePath = null;
+    }
   }
 
   // AI-assisted study guide/notes extraction
@@ -559,24 +565,10 @@ Use clean, beautiful markdown formatting throughout. Be thorough.`;
       const result = await generateGeminiText(prompt, 3000);
       extractedContent = result.text;
     }
-  } catch (err) {
-  }
-
-  // Auto-generate AI Flashcards for every created/uploaded learning material
-  if (extractedContent && !extractedContent.includes("[FLASHCARDS]")) {
-    try {
-      const flashcardPrompt = `You are an expert AI professor. Generate 4-8 precision key-point Q&A flashcards for mastering this study material ("${normalizedTitle}").
-Format each line strictly as:
-Q: [Question] | A: [Concise Answer]
-
-Material Content:
-${extractedContent.slice(0, 3000)}`;
-
-      const fcResult = await generateGeminiText(flashcardPrompt, 1500);
-      if (fcResult?.text && fcResult.text.includes("Q:")) {
-        extractedContent = `${extractedContent}\n\n[FLASHCARDS]\n${fcResult.text}`;
-      }
-    } catch (fcErr) {
+  } catch {
+    if (!extractedContent && file) {
+      const sizeKb = Math.max(1, Math.round(file.size / 1024));
+      extractedContent = `# ${normalizedTitle}\n\nUploaded file: **${file.name}** (${sizeKb} KB).`;
     }
   }
 
@@ -603,50 +595,67 @@ ${extractedContent.slice(0, 3000)}`;
     CacheManager.invalidate("materials_");
   } catch {}
 
-  // Persist newly created material's AI flashcard deck to localStorage for immediate availability
-  if (typeof window !== "undefined" && window.localStorage && extractedContent && extractedContent.includes("Q:")) {
-    try {
-      const cards: Array<{ q: string; a: string }> = [];
-      const lines = extractedContent.split("\n");
-      lines.forEach((line) => {
-        const match = line.match(/^Q:\s*([^|]+)\|\s*A:\s*(.+)$/i);
-        if (match) {
-          cards.push({
-            q: match[1].trim().replace(/\*\*/g, ""),
-            a: match[2].trim().replace(/\*\*/g, ""),
-          });
-        }
-      });
+  // Enrich with AI flashcards asynchronously in the background so uploads finish immediately
+  if (extractedContent && !extractedContent.includes("[FLASHCARDS]")) {
+    const baseContent = extractedContent;
+    const savedId = data.id;
+    const savedTitle = data.title;
+    const savedType = data.type || "Learning Material";
+    const uId = data.uploaded_by;
+    void (async () => {
+      try {
+        const flashcardPrompt = `You are an expert AI professor. Generate 4-8 precision key-point Q&A flashcards for mastering this study material ("${normalizedTitle}").
+Format each line strictly as:
+Q: [Question] | A: [Concise Answer]
 
-      if (cards.length > 0) {
-        const newDeck = {
-          id: `ai_deck_mat_${data.id}`,
-          title: data.title,
-          subject: data.type || "Learning Material",
-          cards,
-        };
-        const uId = data.uploaded_by;
-        if (uId) {
-          supabase
-            .from("flashcard_decks")
-            .insert({
+Material Content:
+${baseContent.slice(0, 3000)}`;
+
+        const fcResult = await generateGeminiText(flashcardPrompt, 1200);
+        if (fcResult?.text && fcResult.text.includes("Q:")) {
+          const enrichedContent = `${baseContent}\n\n[FLASHCARDS]\n${fcResult.text}`;
+          await supabase
+            .from("materials")
+            .update({ content: enrichedContent, updated_at: new Date().toISOString() })
+            .eq("id", savedId);
+
+          CacheManager.invalidate(`material_${savedId}`);
+
+          const cards: Array<{ q: string; a: string }> = [];
+          fcResult.text.split("\n").forEach((line) => {
+            const match = line.match(/^Q:\s*([^|]+)\|\s*A:\s*(.+)$/i);
+            if (match) {
+              cards.push({
+                q: match[1].trim().replace(/\*\*/g, ""),
+                a: match[2].trim().replace(/\*\*/g, ""),
+              });
+            }
+          });
+
+          if (cards.length > 0 && uId) {
+            const newDeck = {
+              id: `ai_deck_mat_${savedId}`,
+              title: savedTitle,
+              subject: savedType,
+              cards,
+            };
+            await supabase.from("flashcard_decks").insert({
               title: newDeck.title,
               subject: newDeck.subject,
               user_id: uId,
               cards: newDeck.cards,
-            })
-            .then(() => {});
-
-          if (typeof window !== "undefined" && window.localStorage) {
-            const rawAiDecks = localStorage.getItem(`purelearn_ai_custom_decks_${uId}`);
-            const existing = rawAiDecks ? JSON.parse(rawAiDecks) : [];
-            localStorage.setItem(`purelearn_ai_custom_decks_${uId}`, JSON.stringify([newDeck, ...existing]));
+            });
+            if (typeof window !== "undefined" && window.localStorage) {
+              const rawAiDecks = localStorage.getItem(`purelearn_ai_custom_decks_${uId}`);
+              const existing = rawAiDecks ? JSON.parse(rawAiDecks) : [];
+              localStorage.setItem(`purelearn_ai_custom_decks_${uId}`, JSON.stringify([newDeck, ...existing]));
+            }
           }
         }
+      } catch {
+        // Background flashcard enrichment is best-effort
       }
-    } catch {
-      // LocalStorage / DB update best-effort
-    }
+    })();
   }
 
   return mapMaterialRow(data);

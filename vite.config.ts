@@ -429,6 +429,23 @@ export default defineConfig(({ mode }) => {
       ],
       ignoreOutdatedRequests: true,
     },
+    build: {
+      chunkSizeWarningLimit: 900,
+      rollupOptions: {
+        output: {
+          manualChunks(id) {
+            if (!id.includes("node_modules")) return;
+            if (id.includes("recharts") || id.includes("d3-")) return "vendor-charts";
+            if (id.includes("katex")) return "vendor-katex";
+            if (id.includes("@supabase")) return "vendor-supabase";
+            if (id.includes("@radix-ui")) return "vendor-radix";
+            if (id.includes("lucide-react")) return "vendor-icons";
+            if (id.includes("@tanstack")) return "vendor-tanstack";
+            if (id.includes("pdfjs-dist") || id.includes("mammoth") || id.includes("jszip")) return "vendor-docs";
+          },
+        },
+      },
+    },
     server: {
       host: "::",
       port: 8080,

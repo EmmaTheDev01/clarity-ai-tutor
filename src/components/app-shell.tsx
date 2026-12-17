@@ -125,15 +125,6 @@ export function AppShell({
   // Hook Cycle Trigger: Scheduled Daily Push Notifications & Study Alarms
   useDailyReminders();
 
-  useEffect(() => {
-    try {
-      const local = localStorage.getItem("user_profile");
-      if (local) {
-        const parsed = JSON.parse(local);
-        if (parsed.role) setUserRole(parsed.role);
-      }
-    } catch (e) {}
-  }, []);
   const navigate = useNavigate();
   const [showNotifications, setShowNotifications] = useState(false);
   const [showUserDropdown, setShowUserDropdown] = useState(false);
@@ -175,11 +166,11 @@ export function AppShell({
     let isCurrent = true;
     const executeSearch = async () => {
       const q = searchQuery.trim();
-      // Derive active role accurately
+      // Derive active role strictly from authenticated userRole
       const currentRole =
-        userRole === "admin" || pathname.startsWith("/admin")
+        userRole === "admin"
           ? "admin"
-          : userRole === "teacher" || pathname.startsWith("/teacher")
+          : userRole === "teacher"
             ? "teacher"
             : "student";
 
@@ -786,14 +777,20 @@ export function AppShell({
     const loadProfile = async () => {
       try {
         const { data: userData } = await supabase.auth.getUser();
+        if (!userData?.user) {
+          setUserRole("student");
+          setProfile(null);
+          return;
+        }
         if (userData?.user) {
           userId = userData.user.id;
 
           // Check Cache
           const cacheKey = `user_shell_data_${userId}`;
           const cached = CacheManager.get(cacheKey);
-          if (cached) {
+          if (cached && typeof cached.role === "string") {
             setProfile(cached.profile);
+            setUserRole(cached.role);
             setTier(cached.tier);
             setNotifications(cached.notifications);
             return;
@@ -815,6 +812,7 @@ export function AppShell({
 
           let finalName = "";
           let finalAvatar: string | null = null;
+          let finalRole = "student";
 
           if (profErr || !prof) {
             const newName =
@@ -840,12 +838,12 @@ export function AppShell({
             if (createdProf) {
               finalName = createdProf.name || "Student User";
               finalAvatar = createdProf.avatar_url || null;
-              if (createdProf.role) setUserRole(createdProf.role);
+              finalRole = createdProf.role || "student";
             }
           } else {
             finalName = prof.name || "Student User";
             finalAvatar = prof.avatar_url || null;
-            if (prof.role) setUserRole(prof.role);
+            finalRole = prof.role || "student";
 
             // Backfill avatar if missing in DB but exists in auth metadata
             const metaAvatar =
@@ -855,6 +853,7 @@ export function AppShell({
               await supabase.from("profiles").update({ avatar_url: finalAvatar }).eq("id", userId);
             }
           }
+          setUserRole(finalRole);
           setProfile({ name: finalName, avatarUrl: finalAvatar });
 
           // Fetch subscription tier
@@ -1067,6 +1066,7 @@ export function AppShell({
             cacheKey,
             {
               profile: { name: finalName, avatarUrl: finalAvatar },
+              role: finalRole,
               tier: finalTier,
               notifications: loadedNotifications,
             },
@@ -1095,6 +1095,10 @@ export function AppShell({
               name: payload.new.name || "Student User",
               avatarUrl: payload.new.avatar_url || null,
             });
+            if (payload.new.role) {
+              setUserRole(payload.new.role);
+              CacheManager.invalidate(`user_shell_data_${userId}`);
+            }
           }
         },
       )
@@ -1198,7 +1202,7 @@ export function AppShell({
 
         {/* Navigation items list */}
         <nav className={`flex-1 overflow-y-auto overflow-x-hidden hide-scrollbar [scrollbar-width:none] [&::-webkit-scrollbar]:hidden ${isCollapsed ? "px-2 space-y-1.5 py-2" : "px-3 space-y-3 py-2"}`}>
-          {(userRole === "admin" || pathname.startsWith("/admin")) && (
+          {userRole === "admin" && (
             <div>
               {!isCollapsed && (
                 <div className="mb-2 px-3 text-[10px] font-bold uppercase tracking-wider text-muted-foreground truncate">
@@ -1253,7 +1257,7 @@ export function AppShell({
           )}
 
           <div>
-            {(userRole === "admin" || pathname.startsWith("/admin") || (userRole === "teacher" && !pathname.startsWith("/admin"))) && (
+            {(userRole === "admin" || userRole === "teacher") && (
               <div className="border-t border-border/50 my-2 mx-1" />
             )}
             {!isCollapsed && (
@@ -1404,9 +1408,9 @@ export function AppShell({
                       }
                     }}
                     placeholder={
-                      userRole === "admin" || pathname.startsWith("/admin")
+                      userRole === "admin"
                         ? "Search users, materials, telemetry logs, settings..."
-                        : userRole === "teacher" || pathname.startsWith("/teacher")
+                        : userRole === "teacher"
                           ? "Search classrooms, materials, quizzes..."
                           : "Search notes, flashcards, documents, quizzes..."
                     }
@@ -1439,7 +1443,7 @@ export function AppShell({
                       <span>
                         {searchQuery
                           ? `Search Results for "${searchQuery}"`
-                          : `Quick Actions (${userRole === "admin" || pathname.startsWith("/admin") ? "ADMIN" : userRole === "teacher" || pathname.startsWith("/teacher") ? "TEACHER" : "STUDENT"})`}
+                          : `Quick Actions (${userRole === "admin" ? "ADMIN" : userRole === "teacher" ? "TEACHER" : "STUDENT"})`}
                       </span>
                       <span className="font-mono lowercase text-[9px] text-muted-foreground/70">
                         {searchResults.length} {searchResults.length === 1 ? "item" : "items"}

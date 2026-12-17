@@ -25,6 +25,7 @@ function PricingPage() {
   const [userRole, setUserRole] = useState<string>("student");
   const [currentTier, setCurrentTier] = useState<string>("free");
   const [loading, setLoading] = useState(false);
+  const [showFreeProNotice, setShowFreeProNotice] = useState(false);
 
   useEffect(() => {
     const checkUser = async () => {
@@ -58,6 +59,16 @@ function PricingPage() {
   }, []);
 
   const handlePlanSelect = async (plan: string) => {
+    if (plan === "pro" || plan === "premium" || plan === "educator") {
+      setShowFreeProNotice(true);
+      window.scrollTo({ top: 0, behavior: "smooth" });
+      toast.success(
+        "No subscription needed! You can enjoy all Pro features for free right now. Good luck!",
+        { duration: 6000 },
+      );
+      return;
+    }
+
     if (!user) {
       navigate({ to: "/auth/sign-up" as any });
       return;
@@ -76,7 +87,7 @@ function PricingPage() {
         throw new Error(result.error || "Failed to update subscription");
       }
 
-      toast.success(`Successfully activated your ${plan} subscription!`);
+      toast.success(`Successfully switched to the ${plan} tier.`);
       setCurrentTier(plan);
       setTimeout(() => {
         navigate({ to: "/app" as any });
@@ -120,6 +131,33 @@ function PricingPage() {
 
       {/* Main Content */}
       <main className="flex-1 max-w-5xl w-full mx-auto px-6 py-16">
+        {showFreeProNotice && (
+          <div className="mb-10 rounded-2xl border border-emerald-500/30 bg-emerald-500/10 p-6 text-center">
+            <h2 className="text-lg font-bold text-foreground">
+              Enjoy Pro Features for Free — No Subscription Needed!
+            </h2>
+            <p className="mt-2 text-sm text-muted-foreground max-w-xl mx-auto leading-relaxed">
+              You don&apos;t need to subscribe right now. You can enjoy all Pro features on PureLearn completely free for now.{" "}
+              <span className="font-semibold text-foreground">Good luck with your studies!</span>
+            </p>
+            <div className="mt-4 flex flex-wrap items-center justify-center gap-3">
+              <Link
+                to={user ? "/app" : "/auth/sign-up"}
+                className="rounded-full bg-primary px-5 py-2 text-xs font-semibold text-primary-foreground hover:opacity-90 transition"
+              >
+                {user ? "Start Studying in Workspace" : "Create Free Account"}
+              </Link>
+              <button
+                type="button"
+                onClick={() => setShowFreeProNotice(false)}
+                className="rounded-full border border-border bg-background px-4 py-2 text-xs font-medium text-foreground hover:bg-muted transition"
+              >
+                Dismiss
+              </button>
+            </div>
+          </div>
+        )}
+
         <div className="text-center max-w-2xl mx-auto mb-16">
           <h1 className="text-4xl font-black tracking-tight sm:text-5xl bg-gradient-to-r from-foreground via-foreground/90 to-primary bg-clip-text text-transparent">
             Flexible Plans for Modern Learning
@@ -197,22 +235,14 @@ function PricingPage() {
                 Double Streak multipliers
               </li>
             </ul>
-            {user ? (
-              <button
-                disabled={loading || currentTier === "premium" || currentTier === "pro"}
-                onClick={() => handlePlanSelect("premium")}
-                className="w-full py-2.5 rounded-full bg-primary hover:bg-primary/90 text-primary-foreground text-center text-xs font-bold transition flex items-center justify-center gap-1.5 disabled:opacity-50 cursor-pointer"
-              >
-                {loading ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : null}
-                {currentTier === "premium" || currentTier === "pro" ? "Active Subscription" : "Upgrade Now"}
-                <ArrowRight className="h-3.5 w-3.5" />
-              </button>
-            ) : (
-              <Link to="/auth/sign-up" className="w-full py-2.5 rounded-full bg-primary hover:bg-primary/90 text-primary-foreground text-center text-xs font-bold transition flex items-center justify-center gap-1.5">
-                Upgrade Now
-                <ArrowRight className="h-3.5 w-3.5" />
-              </Link>
-            )}
+            <button
+              type="button"
+              onClick={() => handlePlanSelect("pro")}
+              className="w-full py-2.5 rounded-full bg-primary hover:bg-primary/90 text-primary-foreground text-center text-xs font-bold transition flex items-center justify-center gap-1.5 cursor-pointer"
+            >
+              Upgrade Now
+              <ArrowRight className="h-3.5 w-3.5" />
+            </button>
           </Card>
 
           {/* Custom Plan (Interactive Slider) */}
@@ -293,9 +323,13 @@ function PricingPage() {
                 </button>
               )
             ) : (
-              <Link to="/auth/sign-up" className="w-full py-2.5 rounded-full border border-border hover:bg-muted text-center text-xs font-bold transition">
+              <button
+                type="button"
+                onClick={() => handlePlanSelect("educator")}
+                className="w-full py-2.5 rounded-full border border-border hover:bg-muted text-center text-xs font-bold transition cursor-pointer"
+              >
                 Build Classroom
-              </Link>
+              </button>
             )}
           </Card>
         </div>

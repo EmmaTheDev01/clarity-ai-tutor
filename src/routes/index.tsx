@@ -7,8 +7,8 @@ import { supabase } from "@/lib/supabase";
 import { useUserCount } from "@/hooks/useUserCount";
 import { HowItWorks } from "@/components/HowItWorks";
 import { HeroVideoMockup } from "@/components/HeroVideoMockup";
-import founderImg from "@/assets/founder.png";
-import workspaceLeftImg from "@/assets/workspace-left.png";
+import founderImg from "@/assets/founder.jpg";
+import workspaceLeftImg from "@/assets/workspace-left.jpg";
 import communitySessionImg from "@/assets/community-session.jpg";
 import {
   Plus,

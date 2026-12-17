@@ -93,32 +93,78 @@ function DocumentWorkspace() {
   const { id } = Route.useParams();
   const [tab, setTab] = useState<(typeof tabs)[number]>("Summary");
   const [material, setMaterial] = useState<LearningMaterial | null>(null);
+  const [isLoading, setIsLoading] = useState(true);
+  const [notFound, setNotFound] = useState(false);
 
   useEffect(() => {
+    let active = true;
     const loadMaterial = async () => {
+      setIsLoading(true);
+      setNotFound(false);
       // 1. Immediately display cached material if available (for instant & offline reading)
       const cached = CacheManager.get(`material_${id}`) || CacheManager.getOfflineBackup(`material_${id}`);
-      if (cached) {
+      if (cached && active) {
         setMaterial(cached);
+        setIsLoading(false);
       }
       try {
-        const { data } = await supabase.from("materials").select("*").eq("id", id).maybeSingle();
-        if (data) {
+        const { data, error } = await supabase.from("materials").select("*").eq("id", id).maybeSingle();
+        if (!active) return;
+        if (error) {
+          if (!cached) {
+            setNotFound(true);
+            toast.error("Could not load this study material.");
+          }
+        } else if (data) {
           const mapped = mapMaterialRow(data);
           setMaterial(mapped);
+          setNotFound(false);
           CacheManager.set(`material_${id}`, mapped, 300000);
+        } else if (!cached) {
+          setNotFound(true);
         }
-      } catch (err) {
+      } catch {
+        if (active && !cached) {
+          setNotFound(true);
+          toast.error("Network error while opening this material.");
+        }
+      } finally {
+        if (active) setIsLoading(false);
       }
     };
     loadMaterial();
+    return () => {
+      active = false;
+    };
   }, [id]);
+
+  const handleExport = () => {
+    if (!material) return;
+    const body = material.content?.trim() || `# ${material.title}\n\nNo study notes extracted yet.`;
+    const blob = new Blob([body], { type: "text/markdown;charset=utf-8" });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = `${(material.title || "study-material").replace(/[^a-zA-Z0-9_-]+/g, "-").toLowerCase()}.md`;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    URL.revokeObjectURL(url);
+    toast.success(`Exported "${material.title}" as Markdown.`);
+  };
+
+  const outlineHeadings = material?.content ? extractMaterialHeadings(material.content) : [];
 
   return (
     <AppShell
       title="Document"
       actions={
-        <button className="hidden items-center gap-2 rounded-full border border-border bg-background px-3 py-2 text-sm text-foreground hover:bg-muted md:inline-flex">
+        <button
+          type="button"
+          onClick={handleExport}
+          disabled={!material}
+          className="hidden items-center gap-2 rounded-full border border-border bg-background px-3 py-2 text-sm text-foreground hover:bg-muted disabled:opacity-50 md:inline-flex"
+        >
           <Download className="h-3.5 w-3.5" /> Export
         </button>
       }
@@ -130,92 +176,139 @@ function DocumentWorkspace() {
         <ArrowLeft className="h-3 w-3" /> Back to library
       </Link>
 
-      <div className="mb-6 flex flex-wrap items-start justify-between gap-4">
-        <div className="flex min-w-0 items-start gap-4">
-          <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-md border border-border bg-elevated">
-            <FileText className="h-5 w-5" strokeWidth={1.75} />
+      {notFound && !isLoading ? (
+        <Card className="p-8 text-center">
+          <h2 className="text-lg font-semibold text-foreground">Material not found</h2>
+          <p className="mt-2 text-xs text-muted-foreground max-w-md mx-auto">
+            This study material may have been deleted or you may not have permission to view it.
+          </p>
+          <div className="mt-5">
+            <Link
+              to="/app/library"
+              className="inline-flex items-center gap-2 rounded-full bg-primary px-4 py-2 text-xs font-medium text-primary-foreground hover:opacity-90"
+            >
+              <ArrowLeft className="h-3.5 w-3.5" /> Return to library
+            </Link>
           </div>
-          <div className="min-w-0">
-            <h2 className="break-words whitespace-normal text-2xl font-semibold tracking-tight">
-              {material?.title || "Study material"}
-            </h2>
-            <div className="mt-1 text-xs text-muted-foreground">
-              {material
-                ? `${material.type} · ${material.size} · Updated ${material.updated}`
-                : `Loading material · #${id}`}
+        </Card>
+      ) : (
+        <>
+          <div className="mb-6 flex flex-wrap items-start justify-between gap-4">
+            <div className="flex min-w-0 items-start gap-4">
+              <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-md border border-border bg-elevated">
+                <FileText className="h-5 w-5" strokeWidth={1.75} />
+              </div>
+              <div className="min-w-0">
+                <h2 className="break-words whitespace-normal text-2xl font-semibold tracking-tight">
+                  {material?.title || (isLoading ? "Loading study material…" : "Study material")}
+                </h2>
+                <div className="mt-1 text-xs text-muted-foreground">
+                  {material
+                    ? `${material.type} · ${material.size} · Updated ${material.updated}`
+                    : `Opening material…`}
+                </div>
+              </div>
             </div>
+            <button
+              type="button"
+              onClick={handleExport}
+              disabled={!material}
+              className="rounded-full border border-border p-2 hover:bg-muted disabled:opacity-50 md:hidden"
+              aria-label="Export material"
+              title="Export Markdown"
+            >
+              <Download className="h-4 w-4" />
+            </button>
           </div>
-        </div>
-        <button className="rounded-full border border-border p-2 hover:bg-muted" aria-label="More">
-          <MoreHorizontal className="h-4 w-4" />
-        </button>
-      </div>
 
-      {/* Tabs */}
-      <div className="flex flex-wrap items-center gap-1 border-b border-border">
-        {tabs.map((t) => (
-          <button
-            key={t}
-            onClick={() => setTab(t)}
-            className={`relative px-4 py-2.5 text-sm font-medium transition ${
-              tab === t ? "text-foreground" : "text-muted-foreground hover:text-foreground"
-            }`}
-          >
-            {t}
-            {tab === t && <span className="absolute inset-x-2 -bottom-px h-px bg-foreground" />}
-          </button>
-        ))}
-      </div>
+          {/* Tabs */}
+          <div className="flex flex-wrap items-center gap-1 border-b border-border">
+            {tabs.map((t) => (
+              <button
+                key={t}
+                onClick={() => setTab(t)}
+                className={`relative px-4 py-2.5 text-sm font-medium transition ${
+                  tab === t ? "text-foreground" : "text-muted-foreground hover:text-foreground"
+                }`}
+              >
+                {t}
+                {tab === t && <span className="absolute inset-x-2 -bottom-px h-px bg-foreground" />}
+              </button>
+            ))}
+          </div>
 
-      <div className="mt-6 grid grid-cols-1 gap-6 lg:grid-cols-3">
-        <div className="lg:col-span-2">
-          {tab === "Summary" && (
-            <SummaryPanel
-              material={material}
-              onMaterialUpdate={(updated) => setMaterial(updated)}
-            />
-          )}
-          {tab === "Chat" && <ChatPanel material={material} />}
-          {tab === "Quiz" && material && <QuizPanel material={material} />}
-          {tab === "Flashcards" && <FlashcardsPanel />}
-        </div>
-        <aside>
-          <Card>
-            <div className="border-b border-border px-5 py-4">
-              <h3 className="text-sm font-medium">Document outline</h3>
+          <div className="mt-6 grid grid-cols-1 gap-6 lg:grid-cols-3">
+            <div className="lg:col-span-2">
+              {tab === "Summary" && (
+                <SummaryPanel
+                  material={material}
+                  onMaterialUpdate={(updated) => setMaterial(updated)}
+                />
+              )}
+              {tab === "Chat" && <ChatPanel material={material} />}
+              {tab === "Quiz" && material && <QuizPanel material={material} />}
+              {tab === "Flashcards" && (
+                <FlashcardsPanel
+                  material={material}
+                  onMaterialUpdate={(updated) => setMaterial(updated)}
+                />
+              )}
             </div>
-            <ul className="p-2 text-sm">
-              {[
-                "4.1 Vector spaces",
-                "4.2 Linear independence",
-                "4.3 Basis and dimension",
-                "4.4 Eigenvalues",
-                "4.5 Eigenvectors",
-                "4.6 Diagonalization",
-              ].map((s, i) => (
-                <li key={s}>
-                  <button className="flex w-full items-center justify-between rounded-full px-3 py-2 text-left text-muted-foreground hover:bg-elevated hover:text-foreground">
-                    <span className="break-words whitespace-normal flex-1 pr-2">{s}</span>
-                    <span className="text-xs shrink-0">p. {i * 5 + 2}</span>
-                  </button>
-                </li>
-              ))}
-            </ul>
-          </Card>
+            <aside>
+              <Card>
+                <div className="border-b border-border px-5 py-4">
+                  <h3 className="text-sm font-medium">Document outline</h3>
+                </div>
+                {outlineHeadings.length > 0 ? (
+                  <ul className="p-2 text-sm max-h-80 overflow-y-auto">
+                    {outlineHeadings.map((heading, i) => (
+                      <li key={`${heading}-${i}`}>
+                        <button
+                          type="button"
+                          onClick={() => setTab("Summary")}
+                          className="flex w-full items-center justify-between rounded-full px-3 py-2 text-left text-muted-foreground hover:bg-elevated hover:text-foreground"
+                        >
+                          <span className="break-words whitespace-normal flex-1 pr-2 text-xs">{heading}</span>
+                          <span className="text-[11px] shrink-0 text-muted-foreground/70">§{i + 1}</span>
+                        </button>
+                      </li>
+                    ))}
+                  </ul>
+                ) : (
+                  <div className="p-5 text-xs text-muted-foreground">
+                    {isLoading
+                      ? "Scanning document sections…"
+                      : "Section headings will appear here once study notes are extracted."}
+                  </div>
+                )}
+              </Card>
 
-          <Card className="mt-6">
-            <div className="border-b border-border px-5 py-4">
-              <h3 className="text-sm font-medium">Citations</h3>
-            </div>
-            <div className="space-y-3 p-5 text-xs text-muted-foreground">
-              <p>
-                Answers in this workspace are grounded in the source document. Click any highlighted
-                answer to jump to the passage.
-              </p>
-            </div>
-          </Card>
-        </aside>
-      </div>
+              <Card className="mt-6">
+                <div className="border-b border-border px-5 py-4">
+                  <h3 className="text-sm font-medium">Citations</h3>
+                </div>
+                <div className="space-y-3 p-5 text-xs text-muted-foreground">
+                  <p>
+                    Answers in this workspace are grounded in{" "}
+                    <span className="font-medium text-foreground">{material?.title || "the source document"}</span>.
+                    Switch to Chat, Quiz, or Flashcards to study directly from this material.
+                  </p>
+                  {material?.url && (
+                    <a
+                      href={material.url}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="inline-flex items-center gap-1.5 text-xs font-medium text-primary hover:underline"
+                    >
+                      Open original source file / link
+                    </a>
+                  )}
+                </div>
+              </Card>
+            </aside>
+          </div>
+        </>
+      )}
     </AppShell>
   );
 }
@@ -1512,18 +1605,150 @@ function QuizPanel({ material }: { material: any }) {
   );
 }
 
-function FlashcardsPanel() {
-  return (
-    <Card className="flex h-96 flex-col items-center justify-center p-6 text-center">
-      <div className="text-xs uppercase tracking-wider text-muted-foreground">Card 4 of 24</div>
-      <div className="mt-6 max-w-md text-2xl font-semibold tracking-tight">
-        What does det(A − λI) = 0 compute?
-      </div>
-      <div className="mt-8 flex items-center gap-3">
-        <button className="rounded-full border border-border px-4 py-2 text-sm hover:bg-muted">
-          Show answer
+function parseFlashcardsFromContent(content?: string | null): Array<{ q: string; a: string }> {
+  if (!content) return [];
+  const cards: Array<{ q: string; a: string }> = [];
+  content.split("\n").forEach((line) => {
+    const match = line.match(/^Q:\s*([^|]+)\|\s*A:\s*(.+)$/i);
+    if (match) {
+      cards.push({
+        q: match[1].trim().replace(/\*\*/g, ""),
+        a: match[2].trim().replace(/\*\*/g, ""),
+      });
+    }
+  });
+  return cards;
+}
+
+function FlashcardsPanel({
+  material,
+  onMaterialUpdate,
+}: {
+  material: LearningMaterial | null;
+  onMaterialUpdate?: (updated: LearningMaterial) => void;
+}) {
+  const [cards, setCards] = useState<Array<{ q: string; a: string }>>([]);
+  const [cardIdx, setCardIdx] = useState(0);
+  const [showAnswer, setShowAnswer] = useState(false);
+  const [isGenerating, setIsGenerating] = useState(false);
+
+  useEffect(() => {
+    const parsed = parseFlashcardsFromContent(material?.content);
+    setCards(parsed);
+    setCardIdx(0);
+    setShowAnswer(false);
+  }, [material?.id, material?.content]);
+
+  const handleGenerateFlashcards = async () => {
+    if (!material) return;
+    setIsGenerating(true);
+    try {
+      const sourceText = cleanMaterialText(material.content || material.title).slice(0, 6000);
+      const prompt = `You are an expert tutor. Generate 6 concise, high-yield study flashcards from the material "${material.title}".
+Format EACH line strictly as:
+Q: [Question] | A: [Concise Answer]
+
+Material:
+${sourceText}`;
+      const res = await generateGeminiText(prompt, 1200);
+      const generated = parseFlashcardsFromContent(res.text);
+      if (generated.length === 0) {
+        toast.error("Could not extract flashcards. Try again.");
+        return;
+      }
+      setCards(generated);
+      setCardIdx(0);
+      setShowAnswer(false);
+
+      const updatedContent = `${material.content || ""}\n\n[FLASHCARDS]\n${res.text}`.trim();
+      const { error } = await supabase
+        .from("materials")
+        .update({ content: updatedContent, updated_at: new Date().toISOString() })
+        .eq("id", material.id);
+      if (!error) {
+        const updatedMaterial = { ...material, content: updatedContent };
+        CacheManager.set(`material_${material.id}`, updatedMaterial, 300000);
+        onMaterialUpdate?.(updatedMaterial);
+      }
+      toast.success(`Generated ${generated.length} flashcards for "${material.title}".`);
+    } catch (err) {
+      toast.error(getErrorMessage(err, "Failed to generate flashcards."));
+    } finally {
+      setIsGenerating(false);
+    }
+  };
+
+  if (!material) {
+    return (
+      <Card className="flex h-80 flex-col items-center justify-center p-6 text-center">
+        <Loader2 className="h-5 w-5 animate-spin text-muted-foreground" />
+        <p className="mt-3 text-xs text-muted-foreground">Loading flashcards…</p>
+      </Card>
+    );
+  }
+
+  if (cards.length === 0) {
+    return (
+      <Card className="flex min-h-80 flex-col items-center justify-center p-8 text-center">
+        <div className="text-xs uppercase tracking-wider text-muted-foreground">Flashcards</div>
+        <h3 className="mt-3 text-lg font-semibold text-foreground">No flashcards yet for this material</h3>
+        <p className="mt-2 max-w-md text-xs text-muted-foreground">
+          Generate active-recall flashcards directly from <span className="font-medium text-foreground">{material.title}</span>.
+        </p>
+        <button
+          type="button"
+          onClick={handleGenerateFlashcards}
+          disabled={isGenerating}
+          className="mt-6 inline-flex items-center gap-2 rounded-full bg-primary px-5 py-2.5 text-xs font-semibold text-primary-foreground hover:opacity-90 disabled:opacity-60"
+        >
+          {isGenerating ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Wand2 className="h-3.5 w-3.5" />}
+          {isGenerating ? "Generating flashcards…" : "Generate flashcards"}
         </button>
-        <button className="rounded-full bg-primary px-4 py-2 text-sm text-primary-foreground hover:opacity-90">
+      </Card>
+    );
+  }
+
+  const current = cards[cardIdx] || cards[0];
+
+  return (
+    <Card className="flex min-h-96 flex-col items-center justify-center p-8 text-center">
+      <div className="text-xs uppercase tracking-wider text-muted-foreground">
+        Card {cardIdx + 1} of {cards.length}
+      </div>
+      <div className="mt-6 max-w-lg text-xl font-semibold tracking-tight text-foreground">
+        {current.q}
+      </div>
+      {showAnswer && (
+        <div className="mt-5 max-w-lg rounded-xl border border-border bg-elevated px-5 py-4 text-sm text-foreground/90">
+          <MarkdownRenderer content={current.a} />
+        </div>
+      )}
+      <div className="mt-8 flex flex-wrap items-center justify-center gap-3">
+        <button
+          type="button"
+          onClick={() => {
+            setShowAnswer(false);
+            setCardIdx((prev) => (prev - 1 + cards.length) % cards.length);
+          }}
+          className="rounded-full border border-border px-4 py-2 text-xs font-medium text-foreground hover:bg-muted"
+        >
+          Previous
+        </button>
+        <button
+          type="button"
+          onClick={() => setShowAnswer((prev) => !prev)}
+          className="rounded-full border border-border bg-elevated px-4 py-2 text-xs font-medium text-foreground hover:bg-muted"
+        >
+          {showAnswer ? "Hide answer" : "Show answer"}
+        </button>
+        <button
+          type="button"
+          onClick={() => {
+            setShowAnswer(false);
+            setCardIdx((prev) => (prev + 1) % cards.length);
+          }}
+          className="rounded-full bg-primary px-4 py-2 text-xs font-medium text-primary-foreground hover:opacity-90"
+        >
           Next card
         </button>
       </div>

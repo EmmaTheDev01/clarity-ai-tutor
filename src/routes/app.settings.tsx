@@ -777,6 +777,14 @@ function PlanSection() {
   }, []);
 
   const handleSelectPlan = async (planKey: "free" | "pro" | "educator") => {
+    if (planKey === "pro" || planKey === "educator") {
+      toast.success(
+        "No subscription needed! You can enjoy all Pro features for free right now. Good luck!",
+        { duration: 6000 },
+      );
+      return;
+    }
+
     if (!currentUserId) {
       toast.error("Please sign in to update your subscription.");
       return;
@@ -787,8 +795,7 @@ function PlanSection() {
       const result = await saveUserSubscription({
         userId: currentUserId,
         planTier: planKey,
-        status: planKey === "free" ? "active" : "active",
-        customSeats: planKey === "educator" ? customSeats : undefined,
+        status: "active",
       });
 
       if (!result.success) {
@@ -799,7 +806,7 @@ function PlanSection() {
       await loadUserSubscription();
 
       const planName = SUBSCRIPTION_TIERS[planKey]?.name || planKey;
-      toast.success(`Successfully activated your ${planName} subscription!`);
+      toast.success(`Successfully switched to ${planName}.`);
     } catch (err: any) {
       toast.error(err.message || "Failed to switch plan.");
     } finally {
@@ -829,26 +836,10 @@ function PlanSection() {
   };
 
   const handleExtendMonth = async () => {
-    if (!currentUserId) return;
-    setIsUpdating(true);
-    try {
-      const result = await saveUserSubscription({
-        userId: currentUserId,
-        planTier: activeTier === "free" ? "pro" : activeTier,
-        status: "active",
-        extendMonths: 1,
-        customSeats: activeTier === "educator" ? customSeats : undefined,
-      });
-
-      if (!result.success) throw new Error(result.error);
-
-      await loadUserSubscription();
-      toast.success("Subscription extended by 1 month!");
-    } catch (err: any) {
-      toast.error(err.message || "Could not extend subscription.");
-    } finally {
-      setIsUpdating(false);
-    }
+    toast.success(
+      "No subscription needed! You can enjoy all Pro features for free right now. Good luck!",
+      { duration: 6000 },
+    );
   };
 
   if (isLoading) {
@@ -867,6 +858,17 @@ function PlanSection() {
       title="Subscription & Billing Hub"
       description="Manage your learning tier, review billing intervals, and inspect unlocked AI tutor features."
     >
+      {/* ── Free Pro Access Banner ── */}
+      <div className="mb-5 rounded-xl border border-emerald-500/30 bg-emerald-500/10 p-4 text-xs leading-relaxed text-foreground">
+        <p className="font-semibold">
+          Pro features are unlocked for free right now — no subscription needed!
+        </p>
+        <p className="mt-1 text-muted-foreground">
+          You can enjoy all Pro tutoring tools, quizzes, flashcards, and study notes without a subscription for now.{" "}
+          <span className="font-medium text-foreground">Good luck!</span>
+        </p>
+      </div>
+
       {/* ── Active Subscription Summary Card ── */}
       <div className="p-6 md:p-7 rounded-xl border border-border bg-gradient-to-br from-card via-card/90 to-primary/5 shadow-sm">
         <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">

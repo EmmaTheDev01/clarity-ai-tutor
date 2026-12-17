@@ -28,6 +28,8 @@ function LibraryPage() {
   const [loading, setLoading] = useState(true);
   const [quizMaterial, setQuizMaterial] = useState<LearningMaterial | null>(null);
   const [isQuizOpen, setIsQuizOpen] = useState(false);
+  const [sortBy, setSortBy] = useState<"recent" | "title" | "type">("recent");
+  const [loadError, setLoadError] = useState<string | null>(null);
 
   // Auth Guard: redirect to login if unauthenticated
   useEffect(() => {
@@ -82,25 +84,25 @@ function LibraryPage() {
   };
   const loadMaterials = async () => {
     setLoading(true);
+    setLoadError(null);
     const { data } = await supabase.auth.getSession();
     if (!data.session) {
+      setLoading(false);
       return;
     }
 
     const userId = data.session.user.id;
 
-    // Debug: log full session and auth user info
-    try {
-      const { data: userInfo } = await supabase.auth.getUser();
-    } catch (e) {
-    }
-
     try {
       const mapped = await fetchStudentAccessibleMaterials(userId);
       setItems(mapped);
-    } catch (err) {
+    } catch (err: any) {
+      const msg = err?.message || "Could not load your materials right now.";
+      setLoadError(msg);
+      toast.error(msg);
+    } finally {
+      setLoading(false);
     }
-    setLoading(false);
   };
 
   useEffect(() => {
@@ -160,22 +162,14 @@ function LibraryPage() {
       .sort((a, b) => {
         const aPinned = Boolean(a.pinned);
         const bPinned = Boolean(b.pinned);
-        if (aPinned === bPinned) return 0;
-        return aPinned ? -1 : 1;
+        if (aPinned !== bPinned) return aPinned ? -1 : 1;
+        if (sortBy === "title") return (a.title || "").localeCompare(b.title || "");
+        if (sortBy === "type") return (a.type || "").localeCompare(b.type || "");
+        return 0;
       });
-  }, [active, items, query]);
+  }, [active, items, query, sortBy]);
 
-  // If filtering accidentally hides all items but we do have items,
-  // fall back to showing the raw items so users always see their library.
-  const displayItems = visibleItems.length > 0 ? visibleItems : items;
-
-  // Debug: log when items/filters change so we can trace display issues
-  useEffect(() => {
-    try {
-    } catch (e) {
-      // ignore
-    }
-  }, [items, visibleItems.length, displayItems.length, active, query]);
+  const displayItems = visibleItems;
 
   return (
     <AppShell title="Library">
@@ -277,7 +271,7 @@ function LibraryPage() {
 
       <MaterialUploader
         onUploaded={(material) => {
-          setItems((prev) => [material, ...prev]);
+          setItems((prev) => [material, ...prev.filter((m) => m.id !== material.id)]);
           CacheManager.invalidate("materials_");
           toast.success(`"${material.title}" added to library.`);
         }}
@@ -309,8 +303,16 @@ function LibraryPage() {
               className="pl-9 md:w-64"
             />
           </div>
-          <button className="inline-flex items-center gap-2 rounded-full border border-border bg-background px-3 py-2 text-sm text-foreground hover:bg-muted">
-            <Filter className="h-3.5 w-3.5" /> Sort
+          <button
+            type="button"
+            onClick={() =>
+              setSortBy((prev) => (prev === "recent" ? "title" : prev === "title" ? "type" : "recent"))
+            }
+            className="inline-flex items-center gap-2 rounded-full border border-border bg-background px-3 py-2 text-sm text-foreground hover:bg-muted"
+            title="Cycle sort order"
+          >
+            <Filter className="h-3.5 w-3.5" />
+            {sortBy === "recent" ? "Recent" : sortBy === "title" ? "Name A–Z" : "Type"}
           </button>
         </div>
       </div>
@@ -405,9 +407,37 @@ function LibraryPage() {
               </div>
             </li>
           ))}
-          {!loading && displayItems.length === 0 && (
-            <li className="px-5 py-8 text-center text-sm text-muted-foreground">
-              No materials match your search yet.
+          {!loading && loadError && displayItems.length === 0 && (
+            <li className="px-5 py-8 text-center text-sm text-muted-foreground space-y-3">
+              <p className="text-red-500">{loadError}</p>
+              <button
+                type="button"
+                onClick={loadMaterials}
+                className="rounded-full border border-border bg-background px-4 py-1.5 text-xs font-medium text-foreground hover:bg-muted"
+              >
+                Retry loading materials
+              </button>
+            </li>
+          )}
+          {!loading && !loadError && displayItems.length === 0 && (
+            <li className="px-5 py-8 text-center text-sm text-muted-foreground space-y-2">
+              <p>
+                {items.length > 0
+                  ? `No materials match ${active !== "All" ? `"${active}"` : "your search"}.`
+                  : "Your library is empty. Upload a file or paste a link above to get started."}
+              </p>
+              {(active !== "All" || query.trim() !== "") && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setActive("All");
+                    setQuery("");
+                  }}
+                  className="rounded-full border border-border bg-background px-3.5 py-1.5 text-xs font-medium text-foreground hover:bg-muted"
+                >
+                  Clear filters
+                </button>
+              )}
             </li>
           )}
         </ul>

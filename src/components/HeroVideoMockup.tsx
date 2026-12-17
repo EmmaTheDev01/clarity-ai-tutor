@@ -65,11 +65,8 @@ const CHAPTER_TARGET: Record<string, { selector: string; offsetX?: number; offse
   flashcards: { selector: '[data-demo-target="flashcard-card"]', offsetX: 0.5, offsetY: 0.55 },
 };
 
-const TOTAL_DURATION_SEC = CHAPTERS.reduce((acc, c) => acc + c.durationSec, 0);
-
 export function HeroVideoMockup() {
   const [chapterIndex, setChapterIndex] = useState(0);
-  const [currentTimeSec, setCurrentTimeSec] = useState(0);
   const [cardFlipped, setCardFlipped] = useState(false);
   const [selectedQuizIdx, setSelectedQuizIdx] = useState<number | null>(null);
   const [pointerPos, setPointerPos] = useState<{ x: number; y: number; visible: boolean }>({
@@ -81,50 +78,17 @@ export function HeroVideoMockup() {
 
   const activeChapter = CHAPTERS[chapterIndex];
   const containerRef = useRef<HTMLDivElement | null>(null);
-  const timerRef = useRef<number | null>(null);
-  const lastTimeRef = useRef<number>(Date.now());
 
-  // Continuous 60fps video loop
+  // Lightweight chapter timer (replaces 60fps requestAnimationFrame re-render loop)
   useEffect(() => {
-    lastTimeRef.current = Date.now();
-
-    const updateFrame = () => {
-      const now = Date.now();
-      const deltaSec = (now - lastTimeRef.current) / 1000;
-      lastTimeRef.current = now;
-
-      setCurrentTimeSec((prev) => {
-        const next = prev + deltaSec;
-        if (next >= TOTAL_DURATION_SEC) {
-          return 0;
-        }
-        return next;
-      });
-
-      timerRef.current = requestAnimationFrame(updateFrame);
-    };
-
-    timerRef.current = requestAnimationFrame(updateFrame);
-    return () => {
-      if (timerRef.current) cancelAnimationFrame(timerRef.current);
-    };
-  }, []);
-
-  // Determine active chapter from currentTimeSec
-  useEffect(() => {
-    let accumulated = 0;
-    for (let i = 0; i < CHAPTERS.length; i++) {
-      accumulated += CHAPTERS[i].durationSec;
-      if (currentTimeSec < accumulated) {
-        if (chapterIndex !== i) {
-          setChapterIndex(i);
-          setCardFlipped(false);
-          setSelectedQuizIdx(null);
-        }
-        break;
-      }
-    }
-  }, [currentTimeSec, chapterIndex]);
+    const durationMs = Math.max(1200, Math.round(activeChapter.durationSec * 1000));
+    const timer = window.setTimeout(() => {
+      setChapterIndex((prev) => (prev + 1) % CHAPTERS.length);
+      setCardFlipped(false);
+      setSelectedQuizIdx(null);
+    }, durationMs);
+    return () => window.clearTimeout(timer);
+  }, [chapterIndex, activeChapter.durationSec]);
 
   // Measure the exact DOM bounding box of the active focused element so the pointer lands pixel-exact
   useEffect(() => {

@@ -2,6 +2,7 @@ import { useRef, useState } from "react";
 import { Link, Loader2, Upload } from "lucide-react";
 import { Input } from "@/components/ui-kit";
 import { LearningMaterial, uploadLearningMaterial } from "@/lib/learning-materials";
+import { toast } from "sonner";
 
 type MaterialUploaderProps = {
   compact?: boolean;
@@ -17,16 +18,27 @@ export function MaterialUploader({ compact = false, onUploaded }: MaterialUpload
   const [title, setTitle] = useState("");
   const [isUploading, setIsUploading] = useState(false);
   const [message, setMessage] = useState("");
+  const [isError, setIsError] = useState(false);
 
   const addMaterial = async (file?: File | null) => {
     const trimmedLink = link.trim();
     if (!file && !trimmedLink) {
-      fileInputRef.current?.click();
+      setIsError(true);
+      setMessage("Paste a YouTube or web link first, or click Upload to choose a file.");
+      toast.info("Paste a link first, or click Upload to choose a file.");
+      return;
+    }
+
+    if (!file && trimmedLink && !/^https?:\/\//i.test(trimmedLink)) {
+      setIsError(true);
+      setMessage("Please enter a valid link starting with https:// or http://.");
+      toast.error("Please enter a valid link starting with https:// or http://.");
       return;
     }
 
     setIsUploading(true);
-    setMessage("");
+    setIsError(false);
+    setMessage(file ? `Uploading "${file.name}" and extracting study notes…` : "Fetching link and preparing study notes…");
     try {
       const material = await uploadLearningMaterial({
         file,
@@ -35,10 +47,14 @@ export function MaterialUploader({ compact = false, onUploaded }: MaterialUpload
       });
       setLink("");
       setTitle("");
+      setIsError(false);
       setMessage(`${material.title} is ready for AI study.`);
       onUploaded?.(material);
     } catch (err: unknown) {
-      setMessage(getErrorMessage(err, "Could not add this material yet."));
+      const errMsg = getErrorMessage(err, "Could not add this material yet.");
+      setIsError(true);
+      setMessage(errMsg);
+      toast.error(errMsg);
     } finally {
       setIsUploading(false);
       if (fileInputRef.current) fileInputRef.current.value = "";
@@ -122,7 +138,11 @@ export function MaterialUploader({ compact = false, onUploaded }: MaterialUpload
         </button>
       </div>
 
-      {message && <p className="mt-2 text-[10px] font-medium text-muted-foreground">{message}</p>}
+      {message && (
+        <p className={`mt-2 text-[11px] font-medium ${isError ? "text-red-500" : "text-muted-foreground"}`}>
+          {message}
+        </p>
+      )}
     </div>
   );
 }
