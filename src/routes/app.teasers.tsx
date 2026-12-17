@@ -217,7 +217,6 @@ function BrainTeasersPage() {
           }
         }
       } catch (err) {
-        console.warn("Could not fetch student profile XP in teasers:", err);
       }
     };
     fetchStudentProfile();

@@ -29,7 +29,6 @@ function Forgot() {
         toast.success("Reset link sent — check your inbox.");
       }
     } catch (err) {
-      console.warn("Password reset error:", err);
       toast.error("Something went wrong. Please try again.");
     } finally {
       setLoading(false);

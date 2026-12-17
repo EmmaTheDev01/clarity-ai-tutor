@@ -90,7 +90,6 @@ function RequestDemoPage() {
       });
 
       if (dbError) {
-        console.error("Supabase demo_requests insert error:", dbError);
         throw new Error(dbError.message || "Could not save demo request to database.");
       }
 
@@ -116,7 +115,6 @@ function RequestDemoPage() {
         meetUrl = data?.meetUrl || null;
         addToCalendarUrl = data?.addToCalendarUrl || null;
       } catch (apiErr) {
-        console.warn("Non-fatal /api/demo dispatch warning (request already saved in DB):", apiErr);
       }
 
       setBookingResult({ meetUrl, addToCalendarUrl });

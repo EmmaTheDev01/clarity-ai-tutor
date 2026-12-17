@@ -101,7 +101,6 @@ function TeacherRegister() {
         });
       }
     } catch (err) {
-      console.warn("Teacher DB signup integration warning:", err);
     }
 
     // Direct local state fallbacks

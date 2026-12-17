@@ -35,7 +35,6 @@ function StudentRegister() {
       });
       if (error) throw error;
     } catch (err) {
-      console.warn("Google login redirect failed, navigating directly:", err);
       navigate({ to: "/app" as any });
     }
   };
@@ -82,7 +81,6 @@ function StudentRegister() {
             role: "student",
           });
         } catch (emailErr) {
-          console.warn("Could not dispatch welcome email:", emailErr);
         }
 
         // Log registration in audit log database
@@ -93,14 +91,12 @@ function StudentRegister() {
             details: `Registered email: ${email}`,
           });
         } catch (logErr) {
-          console.warn("Log writing warning:", logErr);
         }
 
         alert("Registration successful! Check your email for welcome details, then sign in.");
         navigate({ to: "/auth/sign-in" as any });
       }
     } catch (err) {
-      console.error("Student DB signup error:", err);
       alert("Registration error encountered.");
     } finally {
       setIsRegistering(false);

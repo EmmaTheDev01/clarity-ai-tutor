@@ -379,17 +379,26 @@ function buildPayload(options: GeminiOptions) {
   return payload;
 }
 
+export function getAiProxyEndpoint(): string {
+  const configured = import.meta.env.VITE_AI_API_URL?.trim();
+  return configured || "/api/ai";
+}
+
+function getCustomOverrideKey(): string {
+  const dbKey =
+    cachedDbApiKey ||
+    (typeof localStorage !== "undefined"
+      ? localStorage.getItem("system_gemini_api_key") || localStorage.getItem("custom_gemini_api_key")
+      : null);
+  return (dbKey || "").trim();
+}
+
 export async function generateGeminiText(
   promptOrOptions: string | GeminiOptions,
   maxTokens = 2048,
 ): Promise<{ text: string; model: string }> {
   if (!cachedDbApiKey) {
     await fetchSystemApiKeyFromDb();
-  }
-
-  const apiKey = getGeminiApiKey();
-  if (!apiKey) {
-    throw new Error("Missing VITE_GEMINI_API_KEY in system environment (.env) or database. Restart dev server or add it via Admin Settings.");
   }
 
   const options: GeminiOptions =
@@ -402,6 +411,10 @@ export async function generateGeminiText(
   const failures: string[] = [];
 
   const bodyPayload = buildPayload(options);
+  const proxyUrl = getAiProxyEndpoint();
+  const customKey = getCustomOverrideKey();
+  const headers: Record<string, string> = { "Content-Type": "application/json" };
+  if (customKey) headers["X-Custom-AI-Key"] = customKey;
 
   const isMultimodal = Boolean(options.images || options.mimeType);
   const requestTimeout = isMultimodal ? 45000 : 15000;
@@ -415,11 +428,11 @@ export async function generateGeminiText(
       const startTime = performance.now();
       try {
         const response = await fetchWithBackoff(
-          `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent?key=${apiKey}`,
+          proxyUrl,
           {
             method: "POST",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify(bodyPayload),
+            headers,
+            body: JSON.stringify({ model, stream: false, payload: bodyPayload }),
           },
           1,
           300,
@@ -515,26 +528,25 @@ export async function streamGeminiText(
     await fetchSystemApiKeyFromDb();
   }
 
-  const apiKey = getGeminiApiKey();
-  if (!apiKey) {
-    throw new Error("Missing VITE_GEMINI_API_KEY in system environment (.env) or database. Restart dev server or add it via Admin Settings.");
-  }
-
   const activeModel = getActiveGeminiModel();
   const models = Array.from(new Set([activeModel, ...fallbackModels]));
   const failures: string[] = [];
 
   const bodyPayload = buildPayload(options);
+  const proxyUrl = getAiProxyEndpoint();
+  const customKey = getCustomOverrideKey();
+  const headers: Record<string, string> = { "Content-Type": "application/json" };
+  if (customKey) headers["X-Custom-AI-Key"] = customKey;
 
   for (const model of models) {
     const startTime = performance.now();
     try {
       const response = await fetchWithBackoff(
-        `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:streamGenerateContent?alt=sse&key=${apiKey}`,
+        proxyUrl,
         {
           method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify(bodyPayload),
+          headers,
+          body: JSON.stringify({ model, stream: true, payload: bodyPayload }),
         },
         1,
         300,

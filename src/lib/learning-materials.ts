@@ -289,7 +289,6 @@ Use clean markdown formatting throughout. Be thorough — these notes should lea
       const result = await generateGeminiMultimodal(prompt, base64, "application/pdf", 4096);
       if (result?.text) return result.text;
     } catch (err) {
-      console.warn("Gemini multimodal extraction for PDF failed, using safe fallback:", err);
       try {
         const text = await file.text();
         if (text && text.trim().length > 30) return text;
@@ -457,7 +456,6 @@ export async function appendFileToCurrentMaterial({
       contentType: file.type || undefined,
     });
   } catch (storageErr) {
-    console.warn("Storage upload warning (proceeding with content ingestion):", storageErr);
   }
 
   // 2. Ingest the file content
@@ -477,7 +475,6 @@ export async function appendFileToCurrentMaterial({
     .eq("id", materialId);
 
   if (updateError) {
-    console.warn("Database update error (proceeding with state update):", updateError);
   }
 
   // 5. Invalidate caches
@@ -700,7 +697,6 @@ export async function fetchStudentAccessibleMaterials(userId: string): Promise<L
     CacheManager.set(cacheKey, mapped, 60000);
     return mapped;
   } catch (err) {
-    console.warn("[learning-materials] Error fetching user materials (falling back to offline cache):", err);
     const offlineMats = CacheManager.getOfflineBackup(cacheKey);
     if (offlineMats && Array.isArray(offlineMats) && offlineMats.length > 0) {
       return offlineMats;

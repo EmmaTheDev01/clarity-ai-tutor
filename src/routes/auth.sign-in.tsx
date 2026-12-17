@@ -27,8 +27,20 @@ function SignIn() {
   useEffect(() => {
     const checkSession = async () => {
       const { data } = await supabase.auth.getSession();
-      if (data?.session) {
-        navigate({ to: "/app" as any });
+      if (data?.session?.user) {
+        const { data: profile } = await supabase
+          .from("profiles")
+          .select("role")
+          .eq("id", data.session.user.id)
+          .maybeSingle();
+        const role = String(profile?.role || data.session.user.user_metadata?.role || "student").toLowerCase();
+        if (role === "admin") {
+          navigate({ to: "/admin" as any });
+        } else if (role === "teacher") {
+          navigate({ to: "/teacher" as any });
+        } else {
+          navigate({ to: "/app" as any });
+        }
       }
     };
     checkSession();
@@ -45,7 +57,6 @@ function SignIn() {
       if (error) throw error;
     } catch (err) {
       toast.error("Google sign-in failed. Please try again.");
-      console.warn("Google login redirect failed:", err);
     }
   };
 
@@ -93,7 +104,6 @@ function SignIn() {
             details: `Signed in successfully as ${role}`,
           });
         } catch (logErr) {
-          console.warn("Could not log user action in DB:", logErr);
         }
 
         // Save local profile settings sync
@@ -129,7 +139,6 @@ function SignIn() {
             root.classList.add(themeToApply);
           }
         } catch (themeErr) {
-          console.warn("Could not load theme preference:", themeErr);
           // Fall back to light mode
           localStorage.setItem("purelearn-theme", "light");
           document.documentElement.classList.remove("dark", "low-light");
@@ -153,7 +162,6 @@ function SignIn() {
         navigate({ to: "/app" as any });
       }
     } catch (err) {
-      console.warn("Auth routing error:", err);
       toast.error("An unexpected error occurred. Please try again.");
     } finally {
       setLoading(false);

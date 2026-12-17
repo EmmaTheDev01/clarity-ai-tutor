@@ -477,7 +477,6 @@ function Dashboard() {
           toast.success(`Escalated context loaded for "${context.title}"!`);
         }
       } catch (err) {
-        console.warn("Failed to load escalated note context:", err);
       } finally {
         localStorage.removeItem("escalated_note_context");
       }
@@ -661,7 +660,6 @@ function Dashboard() {
             realCompleted = compCount || 0;
             realMastered = mastCount || 0;
           } catch (err) {
-            console.warn("Could not query real quiz attempts from database:", err);
           }
 
           setQuizzesMastered(realMastered);
@@ -709,7 +707,6 @@ function Dashboard() {
           try { (await import("@/lib/notes")).notifyNotesUpdated(); } catch { };
         }
       } catch (err) {
-        console.warn("Could not load student profile settings from DB:", err);
       }
 
       // Load Materials (Student own + Teacher materials + Classroom materials)
@@ -730,7 +727,6 @@ function Dashboard() {
           }
         }
       } catch (err) {
-        console.warn("Error loading materials from DB, using fallback list:", err);
       }
 
       // Set Cache
@@ -799,7 +795,6 @@ function Dashboard() {
           }));
         }
       } catch (err) {
-        console.warn("Failed to load chat history from database:", err);
       }
     };
     fetchHistory();
@@ -1071,7 +1066,6 @@ ${(targetDoc.content || "").slice(0, 4000)}`;
               cards: newDeck.cards,
             });
           } catch (dbErr) {
-            console.warn("Flashcard deck DB insert fallback:", dbErr);
           }
         }
 
@@ -1111,7 +1105,6 @@ ${(targetDoc.content || "").slice(0, 4000)}`;
           [docId]: [...(prev[docId] || []), aiMsg],
         }));
       } catch (err) {
-        console.error("Flashcards command failed:", err);
         toast.error("Failed to generate flashcards. Please try again.", { id: toastId });
       }
       return;
@@ -1208,7 +1201,6 @@ ${(targetDoc.content || "").slice(0, 4000)}`;
           [docId]: [...(prev[docId] || []), aiMsg],
         }));
       } catch (err) {
-        console.error("All command failed:", err);
         toast.error("Failed compiling complete study pack.", { id: toastId });
       }
     }
@@ -1329,7 +1321,6 @@ ${(targetDoc.content || "").slice(0, 4000)}`;
           setMaterials((prev) => prev.map((m) => (m.id === updatedDoc.id ? updatedDoc : m)));
           toast.success(`Incorporated ${filesToSend.length === 1 ? `"${filesToSend[0].name}"` : `${filesToSend.length} files`} into "${updatedDoc.title}".`, { id: toastId });
         } catch (fileErr) {
-          console.warn("Failed incorporating attached files:", fileErr);
           toast.error("Could not fully incorporate attached file.", { id: toastId });
         }
       } else {
@@ -1356,7 +1347,6 @@ ${(targetDoc.content || "").slice(0, 4000)}`;
           CacheManager.invalidate("materials_");
           toast.success(`Created material "${primaryMat.title}" from attached file.`, { id: toastId });
         } catch (uploadErr) {
-          console.warn("Failed creating material from attached file:", uploadErr);
           toast.error("Could not upload attached file.", { id: toastId });
         }
       }
@@ -1425,7 +1415,6 @@ ${(targetDoc.content || "").slice(0, 4000)}`;
 
         toast.success(`"${resolvedTitle}" added to this chat.`, { id: toastId });
       } catch (err) {
-        console.error("Link import failed:", err);
         toast.error("Could not fetch or analyze the link. Using direct chat instead.", { id: toastId });
       }
     }
@@ -1447,7 +1436,6 @@ ${(targetDoc.content || "").slice(0, 4000)}`;
           setMaterials((prev) => [aiMat, ...prev.filter((m) => m.id !== "general" && m.id !== aiMat.id)]);
           toast.success(`Grounded on new material: "${aiMat.title}"`, { id: toastId });
         } catch (genErr) {
-          console.warn("Auto AI material generation fallback:", genErr);
           const generalDoc = await createGeneralChatMaterial();
           resolvedDoc = generalDoc;
           if (!activeDoc) {
@@ -1577,7 +1565,6 @@ ${(targetDoc.content || "").slice(0, 4000)}`;
         }
       }
     } catch (dbErr) {
-      console.warn("Failed to save student message in background:", dbErr);
     }
 
     // 1. Live Gemini API Socratic coaching adapter
@@ -1786,7 +1773,6 @@ ${baseContent || "None provided."}
         });
         respondingModel = streamRes.model;
       } catch (streamErr) {
-        console.warn("Streaming fallback to generateGeminiText:", streamErr);
         const fallbackRes = await generateGeminiText({
           systemInstruction: `${systemInstruction}`,
           contents: contentsPayload,
@@ -1956,7 +1942,6 @@ ${baseContent || "None provided."}
               }
             }
           } catch (err) {
-            console.warn("Supabase notes save or update fail:", err);
           }
 
           toast.success(`"${cleanTitle}" & Flashcard Deck saved.`, { duration: 2500 });
@@ -1976,7 +1961,6 @@ ${baseContent || "None provided."}
             },
           ]);
         } catch (syncErr) {
-          console.warn("Failed to sync assistant message:", syncErr);
         }
       }
 
@@ -1993,7 +1977,6 @@ ${baseContent || "None provided."}
         [activeDocIdForResponse]: [...updatedHistory, aiMessage],
       }));
     } catch (err) {
-      console.error("Gemini API error:", err);
       const fallbackMessage: Message = {
         from: "ai",
         text: `I'm having trouble connecting right now. Please try again in a moment — if the issue persists, refresh the page.`,
@@ -2014,7 +1997,6 @@ ${baseContent || "None provided."}
             },
           ]);
         } catch (syncErr) {
-          console.warn("Failed to sync fallback message:", syncErr);
         }
       }
 
@@ -3179,7 +3161,6 @@ ${baseContent || "None provided."}
                                       setXp((prev) => prev + 40);
                                     }
                                   } catch (err) {
-                                    console.warn("Save note fail:", err);
                                     toast.error("Failed to save note.");
                                   }
                                 }}
@@ -4013,7 +3994,6 @@ ${baseContent || "None provided."}
               setUnlockedBadges(computedBadges.map((b) => b.title));
             }
           } catch (err) {
-            console.warn("Failed re-syncing study progress after quiz completion:", err);
           }
         }}
       />

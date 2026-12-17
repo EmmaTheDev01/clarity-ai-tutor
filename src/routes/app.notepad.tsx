@@ -90,7 +90,6 @@ function ScratchpadPage() {
         .order("updated_at", { ascending: false });
 
       if (error) {
-        console.debug("[Scratchpad] Fetch error:", error.message);
         return;
       }
 
@@ -103,7 +102,6 @@ function ScratchpadPage() {
         }
       }
     } catch (err) {
-      console.debug("[Scratchpad] Load error:", err);
     }
   };
 
@@ -198,7 +196,6 @@ function ScratchpadPage() {
             }
           }
         } catch (err) {
-          console.error("[Scratchpad] Auto-save failed:", err);
           setSaveStatus("unsaved");
         }
       }, 1200);
@@ -280,7 +277,6 @@ function ScratchpadPage() {
 
       toast.success("Socratic study guide successfully created!");
     } catch (err) {
-      console.error("[Scratchpad] AI synthesis error:", err);
       toast.error(err instanceof Error ? err.message : "Failed to analyze handwritten notes.");
     } finally {
       setIsAnalyzing(false);

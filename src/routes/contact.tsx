@@ -61,7 +61,6 @@ function ContactPage() {
       });
 
       if (!res.ok) {
-        console.warn("Contact email dispatch responded with status:", res.status);
       }
 
       // 2. Log inquiry audit to user_logs for admin records
@@ -70,7 +69,6 @@ function ContactPage() {
         details: `Inquiry from ${name.trim()} (${email.trim()}) [${topic}]: ${message.trim().slice(0, 160)}`,
       });
     } catch (err) {
-      console.warn("Inquiry dispatch note:", err);
     } finally {
       setIsSubmitting(false);
       setIsSubmitted(true);

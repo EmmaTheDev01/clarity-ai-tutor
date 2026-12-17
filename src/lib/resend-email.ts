@@ -62,7 +62,6 @@ export async function fetchResendSettings(): Promise<ResendSettings> {
       }
     }
   } catch (err) {
-    console.warn("Could not fetch resend settings from db:", err);
   }
 
   // Fallback to localStorage if not found in db
@@ -134,7 +133,6 @@ export async function saveResendSettings(
     return { success: true };
   } catch (err: unknown) {
     const error = err as Error;
-    console.error("Database upsert failed for system_settings:", error);
 
     // If RLS blocked database save, we still saved it locally so the UI can send emails without interruption
     if (
@@ -180,7 +178,6 @@ export async function fetchEmailBroadcastHistory(): Promise<EmailBroadcastRecord
       return JSON.parse(histRow.value) as EmailBroadcastRecord[];
     }
   } catch (err) {
-    console.warn("Could not load broadcast history from system_settings:", err);
   }
 
   return [];

@@ -165,6 +165,5 @@ export async function syncStreakWithDatabase(
       });
     }
   } catch (err) {
-    console.warn("Database streak sync error:", err);
   }
 }

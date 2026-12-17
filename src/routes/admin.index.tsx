@@ -1,4 +1,4 @@
-import { createFileRoute, useNavigate } from "@tanstack/react-router";
+import { createFileRoute, redirect, useNavigate } from "@tanstack/react-router";
 import { useState, useEffect, useMemo } from "react";
 import { Card } from "@/components/ui-kit";
 import { AppShell } from "@/components/app-shell";
@@ -94,6 +94,65 @@ type AdminSearch = {
 };
 
 export const Route = createFileRoute("/admin/")({
+  beforeLoad: async () => {
+    const {
+      data: { session },
+    } = await supabase.auth.getSession();
+
+    const user = session?.user ?? (await supabase.auth.getUser()).data.user;
+    if (!user) {
+      throw redirect({ to: "/auth/sign-in" });
+    }
+
+    // Look up profile by id first, with email fallback
+    let { data: profile } = await supabase
+      .from("profiles")
+      .select("role, approval_status")
+      .eq("id", user.id)
+      .maybeSingle();
+
+    if (!profile && user.email) {
+      const byEmail = await supabase
+        .from("profiles")
+        .select("role, approval_status")
+        .eq("email", user.email)
+        .maybeSingle();
+      profile = byEmail.data;
+    }
+
+    if (profile?.approval_status === "banned") {
+      await supabase.auth.signOut();
+      throw redirect({ to: "/auth/sign-in" });
+    }
+
+    // Fallback to cached local profile role only if it matches the authenticated user's email
+    let cachedRole = "";
+    try {
+      const raw = typeof localStorage !== "undefined" ? localStorage.getItem("user_profile") : null;
+      if (raw) {
+        const parsed = JSON.parse(raw);
+        if (
+          parsed?.role &&
+          (!parsed.email || !user.email || String(parsed.email).toLowerCase() === user.email.toLowerCase())
+        ) {
+          cachedRole = String(parsed.role);
+        }
+      }
+    } catch {
+      // Ignore storage parse errors
+    }
+
+    const resolvedRole = String(
+      profile?.role || user.user_metadata?.role || user.app_metadata?.role || cachedRole || "",
+    )
+      .trim()
+      .toLowerCase();
+
+    // Only restrict non-admin users; admins can navigate directly to /admin via address bar
+    if (resolvedRole !== "admin") {
+      throw redirect({ to: "/app" });
+    }
+  },
   validateSearch: (search: Record<string, unknown>): AdminSearch => {
     return {
       tab: (search.tab as AdminMenuTab) || "overview",
@@ -375,20 +434,7 @@ export function AdminPortal() {
       if (lData) setUserLogs(lData);
 
       // 7. Fetch Institutional & User Demo Requests
-      try {
-        const { count: dCount, data: dData } = await supabase
-          .from("demo_requests")
-          .select("*", { count: "exact" })
-          .order("created_at", { ascending: false });
-
-        if (dCount !== null) setDemosCount(dCount);
-        if (dData) {
-          setDemoRequests(dData);
-          setPendingDemosCount(dData.filter((d) => d.status === "pending").length);
-        }
-      } catch (dErr) {
-        console.warn("Could not fetch demo requests:", dErr);
-      }
+      await fetchDemoRequests();
 
       // 8. Fetch Subscriptions & Calculate Real Revenue / MRR
       try {
@@ -424,7 +470,6 @@ export function AdminPortal() {
           setActiveEducatorCount(educatorCount);
         }
       } catch (sErr) {
-        console.warn("Could not fetch subscriptions:", sErr);
       }
 
       // 9. Fetch Global System Gemini API Key & App Settings from Supabase system_settings
@@ -463,8 +508,63 @@ export function AdminPortal() {
     }
   };
 
+  const fetchDemoRequests = async () => {
+    try {
+      const { count: dCount, data: dData, error: dError } = await supabase
+        .from("demo_requests")
+        .select("*", { count: "exact" })
+        .order("created_at", { ascending: false });
+
+      if (dError) {
+        toast.error(`Could not load demo requests: ${dError.message}`);
+        return;
+      }
+
+      if (dCount !== null) setDemosCount(dCount);
+      if (dData) {
+        setDemoRequests(dData);
+        setPendingDemosCount(dData.filter((d) => d.status === "pending").length);
+      }
+    } catch (dErr) {
+    }
+  };
+
   useEffect(() => {
     fetchWholeSystemData();
+
+    const { data: authSub } = supabase.auth.onAuthStateChange((_event, session) => {
+      if (!session?.user) {
+        navigate({ to: "/auth/sign-in" as any });
+      }
+    });
+
+    return () => {
+      authSub?.subscription?.unsubscribe();
+    };
+  }, [navigate]);
+
+  // Refresh demo requests when switching to Demos tab & listen for live inserts
+  useEffect(() => {
+    if (activeTab === "demos") {
+      void fetchDemoRequests();
+    }
+  }, [activeTab]);
+
+  useEffect(() => {
+    const channel = supabase
+      .channel("admin-demo-requests-live")
+      .on(
+        "postgres_changes",
+        { event: "*", schema: "public", table: "demo_requests" },
+        () => {
+          void fetchDemoRequests();
+        },
+      )
+      .subscribe();
+
+    return () => {
+      void supabase.removeChannel(channel);
+    };
   }, []);
 
   // Modal-driven Prompt for Delete User with Instant Optimistic UI + Database Execution

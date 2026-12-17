@@ -444,7 +444,6 @@ STRICT TECHNICAL & PEDAGOGICAL RULES:
 
         setQuestions(validQuestions);
       } catch (err) {
-        console.warn("Error loading or generating material quiz:", err);
         if (!cancelled) {
           setEmptyNotice("Failed to generate a quiz for this material. Please check your connection and try again.");
         }
@@ -533,7 +532,6 @@ STRICT TECHNICAL & PEDAGOGICAL RULES:
             confidence_level: 5,
           });
         } catch (attemptErr) {
-          console.warn("Failed recording authentic quiz attempt:", attemptErr);
         }
 
         // 2. Query real database counts for completed & mastered quizzes
@@ -580,7 +578,6 @@ STRICT TECHNICAL & PEDAGOGICAL RULES:
             })
             .eq("student_id", userId);
         } catch (updateErr) {
-          console.warn("Failed updating student profile with real quiz stats:", updateErr);
         }
 
         // 4. Log in user audit logs
@@ -591,7 +588,6 @@ STRICT TECHNICAL & PEDAGOGICAL RULES:
             details: `Quiz for "${resolvedTitle}" completed with score ${scorePercent}%. Mastered: ${isFullyMastered}. Real level: ${categoryInfo.level}.`,
           });
         } catch (logErr) {
-          console.warn("Failed recording user log:", logErr);
         }
 
         if (onRewardClaimed) {
@@ -610,7 +606,6 @@ STRICT TECHNICAL & PEDAGOGICAL RULES:
         setNewUnderstanding(cat);
       }
     } catch (err) {
-      console.warn("Error finalizing quiz rewards:", err);
     } finally {
       setSavingReward(false);
     }

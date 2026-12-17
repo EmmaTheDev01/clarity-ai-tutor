@@ -268,12 +268,10 @@ export async function saveUserSubscription(params: {
         details: logDetails,
       });
     } catch (logErr) {
-      console.warn("Audit log for subscription could not be written:", logErr);
     }
 
     return { success: true, data: savedRecord };
   } catch (err: any) {
-    console.error("Failed to save subscription:", err);
     return { success: false, error: err.message || "Failed to update subscription" };
   }
 }

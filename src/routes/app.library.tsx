@@ -76,7 +76,6 @@ function LibraryPage() {
       toast.success(`${files.length} file(s) uploaded to library.`);
     } catch (err) {
       toast.error("Failed to upload dropped files.");
-      console.warn("Drop upload error:", err);
     } finally {
       setIsDropUploading(false);
     }
@@ -85,26 +84,21 @@ function LibraryPage() {
     setLoading(true);
     const { data } = await supabase.auth.getSession();
     if (!data.session) {
-      console.warn("[Library] No session found");
       return;
     }
 
     const userId = data.session.user.id;
-    console.log("[Library] Session found, userId:", userId);
 
     // Debug: log full session and auth user info
     try {
       const { data: userInfo } = await supabase.auth.getUser();
-      console.debug("[Library][DEBUG] supabase.auth.getUser():", userInfo);
     } catch (e) {
-      console.debug("[Library][DEBUG] getUser failed:", e);
     }
 
     try {
       const mapped = await fetchStudentAccessibleMaterials(userId);
       setItems(mapped);
     } catch (err) {
-      console.error("[Library] Failed to load student accessible materials:", err);
     }
     setLoading(false);
   };
@@ -178,7 +172,6 @@ function LibraryPage() {
   // Debug: log when items/filters change so we can trace display issues
   useEffect(() => {
     try {
-      console.log("[Library][DEBUG] items count:", items.length, "visible:", visibleItems.length, "display:", displayItems.length, { active, query });
     } catch (e) {
       // ignore
     }

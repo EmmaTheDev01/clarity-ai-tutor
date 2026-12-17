@@ -155,7 +155,6 @@ Transcribe all mathematical symbols and handwritten equations into pristine LaTe
       }
     }
   } catch (err) {
-    console.debug("[ScratchpadAI] Could not update profile XP:", err);
   }
 
   return data;

@@ -220,7 +220,6 @@ function NotesPage() {
       }
 
       if (!currentUid) {
-        console.warn("[Notes] No authenticated user found, skipping fetch.");
         setNotes([]);
         setSelectedNote(null);
         return;
@@ -230,16 +229,13 @@ function NotesPage() {
       // Debug: log session and user info
       try {
         const { data: u } = await supabase.auth.getUser();
-        console.debug("[Notes][DEBUG] supabase.auth.getUser():", u);
       } catch (e) {
-        console.debug("[Notes][DEBUG] getUser failed:", e);
       }
 
       // 1. Check cache first to avoid flicker/stale UI
       const cacheKey = `notes_data_${currentUid}`;
       const cached = CacheManager.get(cacheKey);
       if (cached && cached.notes) {
-        console.debug("[Notes][DEBUG] Using cached notes for user", currentUid);
         setNotes(cached.notes);
         // Keep selected note in sync
         if (!selectedNote && cached.notes.length > 0) setSelectedNote(cached.notes[0]);
@@ -253,15 +249,12 @@ function NotesPage() {
         .eq("student_id", currentUid)
         .order("created_at", { ascending: false });
 
-      console.debug("[Notes][DEBUG] notes select result:", notesRes);
 
       const { data: dbNotes, error: notesError } = notesRes as any;
 
       if (notesError) {
-        console.error("[Notes] Fetch error:", notesError);
       }
 
-      console.log(`[Notes] Fetched ${dbNotes?.length ?? 0} notes for user ${currentUid}`);
 
       // 2. Safely fetch pending share invitations in independent block
       try {
@@ -290,7 +283,6 @@ function NotesPage() {
         }));
         setPendingShares(mappedPending);
       } catch (shareErr) {
-        console.warn("Could not load note shares:", shareErr);
       }
 
       // 3. Map database notes
@@ -347,7 +339,6 @@ function NotesPage() {
         notes: allUserNotes,
       }, 30000);
     } catch (err) {
-      console.warn("Failed to fetch notes from Supabase (falling back to offline cache):", err);
       const fallback = CacheManager.getOfflineBackup(`notes_data_${currentUid}`);
       if (fallback && fallback.notes && fallback.notes.length > 0) {
         setNotes(fallback.notes);
@@ -468,7 +459,6 @@ function NotesPage() {
           }
         }
       } catch (err) {
-        console.warn("Supabase background note content update failure:", err);
       } finally {
         setTimeout(() => setIsSavingNote(false), 500);
       }
@@ -493,7 +483,6 @@ function NotesPage() {
           }
         }
       } catch (err) {
-        console.warn("Supabase background note title update failure:", err);
       }
     })();
   };
@@ -525,7 +514,6 @@ function NotesPage() {
           });
         }
       } catch (err) {
-        console.warn("Supabase background favorite toggle failure:", err);
       }
     })();
   };

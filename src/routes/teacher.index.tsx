@@ -103,7 +103,6 @@ export function TeacherPortal() {
         // Fetch real teacher classrooms from database
         fetchTeacherClassrooms(uId);
       } catch (err) {
-        console.warn("Could not load teacher profile:", err);
         setProfileStatus("approved");
         setIsLoading(false);
       }
@@ -129,7 +128,6 @@ export function TeacherPortal() {
         }
       }
     } catch (err) {
-      console.warn("Error loading classrooms from DB:", err);
     } finally {
       setIsLoading(false);
     }
@@ -185,7 +183,6 @@ export function TeacherPortal() {
         }
       }
     } catch (err) {
-      console.warn("Error fetching classroom details:", err);
     }
   };
 

@@ -241,7 +241,6 @@ function ProfileSection() {
           realCompleted = compCount || 0;
           realMastered = mastCount || 0;
         } catch (dbErr) {
-          console.warn("Error querying real attempts in settings:", dbErr);
         }
 
         const currentStreak = Number(stdProf?.streak || 0);
@@ -267,7 +266,6 @@ function ProfileSection() {
         });
       }
     } catch (err) {
-      console.warn("Could not load user profile metadata from DB:", err);
     } finally {
       setIsLoading(false);
     }
@@ -313,7 +311,6 @@ function ProfileSection() {
       setSaveSuccess(true);
       setTimeout(() => setSaveSuccess(false), 3000);
     } catch (err) {
-      console.warn("Profile update error:", err);
     } finally {
       setIsSaving(false);
     }
@@ -346,7 +343,6 @@ function ProfileSection() {
       setSaveSuccess(true);
       setTimeout(() => setSaveSuccess(false), 3000);
     } catch (err) {
-      console.warn("Avatar upload error:", err);
     } finally {
       setIsSaving(false);
     }
@@ -771,7 +767,6 @@ function PlanSection() {
         setActiveTier("free");
       }
     } catch (err) {
-      console.warn("Could not load subscription details:", err);
     } finally {
       setIsLoading(false);
     }

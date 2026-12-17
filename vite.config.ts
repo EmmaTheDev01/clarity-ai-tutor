@@ -306,6 +306,87 @@ function contactApiPlugin(env: Record<string, string>): Plugin {
           }
         });
       });
+
+      // Server-side AI proxy (/api/ai) so browser Network tab never sees generativelanguage.googleapis.com or API keys
+      server.middlewares.use("/api/ai", (req, res) => {
+        if (req.method === "OPTIONS") {
+          res.statusCode = 204;
+          res.end();
+          return;
+        }
+        if (req.method !== "POST") {
+          res.statusCode = 405;
+          res.setHeader("Content-Type", "application/json");
+          res.end(JSON.stringify({ error: "Method not allowed" }));
+          return;
+        }
+
+        let body = "";
+        req.on("data", (chunk) => {
+          body += chunk;
+        });
+
+        req.on("end", async () => {
+          try {
+            const parsed = JSON.parse(body || "{}");
+            const model = String(parsed?.model || "gemini-3.5-flash").trim();
+            const stream = Boolean(parsed?.stream);
+            const payload = parsed?.payload;
+
+            if (!/^[a-zA-Z0-9._-]{3,64}$/.test(model) || !payload || typeof payload !== "object") {
+              res.statusCode = 400;
+              res.setHeader("Content-Type", "application/json");
+              res.end(JSON.stringify({ error: "Invalid AI request payload." }));
+              return;
+            }
+
+            const customKey = String(req.headers["x-custom-ai-key"] || "").trim();
+            const apiKey =
+              customKey ||
+              (env.GEMINI_API_KEY || env.VITE_GEMINI_API_KEY || process.env.GEMINI_API_KEY || "").trim();
+
+            if (!apiKey) {
+              res.statusCode = 500;
+              res.setHeader("Content-Type", "application/json");
+              res.end(JSON.stringify({ error: "AI service API key is not configured on server." }));
+              return;
+            }
+
+            const upstreamUrl = stream
+              ? `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:streamGenerateContent?alt=sse&key=${encodeURIComponent(apiKey)}`
+              : `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent?key=${encodeURIComponent(apiKey)}`;
+
+            const upstreamRes = await fetch(upstreamUrl, {
+              method: "POST",
+              headers: { "Content-Type": "application/json" },
+              body: JSON.stringify(payload),
+            });
+
+            if (stream && upstreamRes.ok && upstreamRes.body) {
+              res.statusCode = upstreamRes.status;
+              res.setHeader("Content-Type", "text/event-stream; charset=utf-8");
+              res.setHeader("Cache-Control", "no-cache, no-transform");
+              const reader = upstreamRes.body.getReader();
+              while (true) {
+                const { value, done } = await reader.read();
+                if (done) break;
+                if (value) res.write(Buffer.from(value));
+              }
+              res.end();
+              return;
+            }
+
+            const text = await upstreamRes.text();
+            res.statusCode = upstreamRes.status;
+            res.setHeader("Content-Type", "application/json; charset=utf-8");
+            res.end(text);
+          } catch (err: any) {
+            res.statusCode = 502;
+            res.setHeader("Content-Type", "application/json");
+            res.end(JSON.stringify({ error: err?.message || "AI gateway request failed." }));
+          }
+        });
+      });
     },
   };
 }

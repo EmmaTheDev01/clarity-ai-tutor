@@ -164,7 +164,6 @@ export function useSpeechRecognition({
       recognitionRef.current = recognition;
       recognition.start();
     } catch (err: any) {
-      console.warn("Failed to initialize SpeechRecognition:", err);
       toast.error("Could not start microphone for speech recognition.");
       setIsListening(false);
     }

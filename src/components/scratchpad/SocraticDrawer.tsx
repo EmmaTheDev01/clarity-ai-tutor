@@ -67,7 +67,6 @@ export function SocraticDrawer({
       });
       setSavedNoteId(res.noteId);
     } catch (err) {
-      console.error("[SocraticDrawer] Error saving note:", err);
     } finally {
       setIsSaving(false);
     }

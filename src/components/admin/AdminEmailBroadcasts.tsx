@@ -122,7 +122,6 @@ export function AdminEmailBroadcasts({
       const config = await fetchResendSettings();
       setSettings(config);
     } catch (e) {
-      console.warn("Failed to load resend config:", e);
     } finally {
       setIsLoadingSettings(false);
     }
@@ -132,7 +131,6 @@ export function AdminEmailBroadcasts({
       const history = await fetchEmailBroadcastHistory();
       setBroadcastHistory(history);
     } catch (e) {
-      console.warn("Failed to load email history:", e);
     } finally {
       setIsLoadingHistory(false);
     }
@@ -147,7 +145,6 @@ export function AdminEmailBroadcasts({
         setTestEmailAddress((prev) => prev || user.email || "");
       }
     } catch (_authErr) {
-      console.warn("Could not retrieve current user email:", _authErr);
     }
   };
 

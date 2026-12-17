@@ -298,7 +298,6 @@ export function useSocraticAudio() {
 
     utterance.onerror = (e) => {
       if (e.error === "canceled" || e.error === "interrupted") return;
-      console.warn("SpeechSynthesis error:", e);
       setIsPlaying(false);
     };
 
@@ -413,7 +412,6 @@ ${cleanContent || "Foundational academic overview of " + resolvedTitle}`;
         throw new Error("No dialogue turns returned");
       }
     } catch (err) {
-      console.warn("Concept audio generation fallback:", err);
       const fallbackTurns: SocraticTurn[] = [
         {
           speaker: "mentor",

@@ -37,7 +37,6 @@ function Reset() {
         setTimeout(() => navigate({ to: "/auth/sign-in" as any }), 1500);
       }
     } catch (err) {
-      console.warn("Password update error:", err);
       toast.error("Something went wrong. Please try again.");
     } finally {
       setLoading(false);

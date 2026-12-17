@@ -242,7 +242,6 @@ function FlashcardsPage() {
           }
         }
       } catch (err) {
-        console.warn("Failed to load user-isolated flashcards data:", err);
       }
     };
 
@@ -359,7 +358,6 @@ function FlashcardsPage() {
           .eq("id", deckId)
           .eq("user_id", currentUserId);
       } catch (err) {
-        console.warn("Could not delete deck from DB:", err);
       }
 
       const updatedDb = dbDecks.filter((d) => d.id !== deckId);
@@ -482,7 +480,6 @@ Each question must target a fundamental key concept, definition, or equation. Ea
             newDeck.id = insertedDeck.id;
           }
         } catch (dbErr) {
-          console.warn("Could not save AI deck to database:", dbErr);
         }
 
         const nextAiDecks = [newDeck, ...aiDecks];
@@ -502,7 +499,6 @@ Each question must target a fundamental key concept, definition, or equation. Ea
       setSelectedMaterialId("");
       toast.success("AI Flashcard Deck generated successfully!");
     } catch (err) {
-      console.error("AI Flashcard generation error:", err);
       toast.error("Failed to generate AI flashcards. Please check your network connection and try again.");
     } finally {
       setIsGenerating(false);

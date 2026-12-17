@@ -109,7 +109,6 @@ function DocumentWorkspace() {
           CacheManager.set(`material_${id}`, mapped, 300000);
         }
       } catch (err) {
-        console.warn("Could not fetch material online, relying on offline cache:", err);
       }
     };
     loadMaterial();
@@ -273,7 +272,6 @@ Address subtle traps and frequent student misconceptions.`;
         toast.success("Autonomously synthesized study material in a split second!");
       }
     } catch (err) {
-      console.error("Autonomous AI generation failed:", err);
       toast.error("Could not generate autonomous material.");
     } finally {
       setIsGenerating(false);
@@ -330,7 +328,6 @@ Address subtle traps and frequent student misconceptions.`;
         });
       }
     } catch (err) {
-      console.error(err);
       toast.error("Failed to save study note.");
     } finally {
       setIsSaving(false);
@@ -461,7 +458,6 @@ function ChatPanel({ material }: { material: LearningMaterial | null }) {
           );
         }
       } catch (err) {
-        console.warn("Failed to load chat history from database:", err);
       }
     };
     fetchHistory();
@@ -503,7 +499,6 @@ function ChatPanel({ material }: { material: LearningMaterial | null }) {
         material.content = currentContent;
         toast.success(`Incorporated "${filesToSend[0].name}" into "${material.title}".`, { id: toastId });
       } catch (err) {
-        console.warn("Failed incorporating file:", err);
         toast.error("Could not incorporate file into this material.", { id: toastId });
       }
     }
@@ -639,7 +634,6 @@ You write responses that read like **award-winning university lecture notes** â€
         );
         text = streamRes.text;
       } catch (streamErr) {
-        console.warn("Document chat streaming failed, using fallback:", streamErr);
         const fallbackRes = await generateGeminiText({
           systemInstruction: systemPrompt,
           contents: contentsHistory,
@@ -727,7 +721,6 @@ You write responses that read like **award-winning university lecture notes** â€
               }
             }
           } catch (err) {
-            console.warn("Failed to auto-escalate note for material:", err);
           }
         })();
       }
@@ -792,11 +785,9 @@ You write responses that read like **award-winning university lecture notes** â€
             }
           }
         } catch (dbErr) {
-          console.warn("Failed to save message to database:", dbErr);
         }
       })();
     } catch (err) {
-      console.error("Gemini call failed in Document workspace:", err);
       setMessages([
         ...nextMessages,
         {
@@ -1040,7 +1031,6 @@ function Message({
         toast.success("Message saved to notebook!");
       }
     } catch (e) {
-      console.error(e);
       toast.error("Failed to save message to notebook.");
     } finally {
       setIsSaving(false);
@@ -1129,7 +1119,6 @@ function QuizPanel({ material }: { material: any }) {
       }
       setQuiz(null);
     } catch (err) {
-      console.warn("Failed to load quiz:", err);
     } finally {
       setLoading(false);
     }
@@ -1252,7 +1241,6 @@ function QuizPanel({ material }: { material: any }) {
       setScore(0);
       toast.success("Technical AI Quiz generated!");
     } catch (err) {
-      console.warn("Quiz generation failed:", err);
       toast.error("Failed to generate quiz automatically. Please try again.");
     } finally {
       setGenerating(false);
@@ -1297,7 +1285,6 @@ function QuizPanel({ material }: { material: any }) {
           toast.success("Quiz completed and performance logged!");
         }
       } catch (err) {
-        console.warn("Failed to log quiz attempt:", err);
       }
       setActiveQuestionIdx((prev) => prev + 1);
     }

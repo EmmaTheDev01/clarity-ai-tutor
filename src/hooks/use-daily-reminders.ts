@@ -64,7 +64,6 @@ export function useDailyReminders() {
       }
       return perm;
     } catch (err) {
-      console.warn("Notification request error:", err);
       return "denied";
     }
   }, []);
