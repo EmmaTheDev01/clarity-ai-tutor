@@ -35,6 +35,7 @@ import {
 } from "lucide-react";
 import { Card } from "@/components/ui-kit";
 import { toast } from "sonner";
+import { exportToExcel } from "@/lib/excel-export";
 import { supabase } from "@/lib/supabase";
 import {
   fetchResendSettings,
@@ -341,8 +342,8 @@ export function AdminEmailBroadcasts({
     );
   });
 
-  // Export History to CSV
-  const exportHistoryCsv = () => {
+  // Export History to Excel (.xlsx)
+  const exportHistoryCsv = async () => {
     if (broadcastHistory.length === 0) {
       toast.info("No email broadcast records available to export.");
       return;
@@ -358,23 +359,17 @@ export function AdminEmailBroadcasts({
       b.error_message || "",
     ]);
 
-    const csvContent = [
-      headers.join(","),
-      ...rows.map((row) =>
-        row.map((field) => `"${String(field || "").replace(/"/g, '""')}"`).join(","),
-      ),
-    ].join("\n");
-
-    const blob = new Blob([csvContent], { type: "text/csv;charset=utf-8;" });
-    const url = URL.createObjectURL(blob);
-    const link = document.createElement("a");
-    link.href = url;
-    link.download = `purelearn_email_broadcasts_${new Date().toISOString().slice(0, 10)}.csv`;
-    document.body.appendChild(link);
-    link.click();
-    document.body.removeChild(link);
-    URL.revokeObjectURL(url);
-    toast.success("Exported email broadcasts log to CSV!");
+    try {
+      const fileName = await exportToExcel(
+        `purelearn_email_broadcasts_${new Date().toISOString().slice(0, 10)}.xlsx`,
+        headers,
+        rows,
+        "Email Broadcasts",
+      );
+      toast.success(`Exported ${fileName}!`);
+    } catch {
+      toast.error("Could not generate Excel export.");
+    }
   };
 
   // Computed Full Preview HTML (Strict Black and White Buttons & Typography)
@@ -548,7 +543,7 @@ export function AdminEmailBroadcasts({
               className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full border border-border bg-background hover:bg-muted text-xs font-bold transition-colors cursor-pointer shadow-2xs"
             >
               <Download className="h-3.5 w-3.5" />
-              Export CSV
+              Export Excel
             </button>
           )}
 

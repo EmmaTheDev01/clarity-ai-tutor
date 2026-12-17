@@ -30,6 +30,7 @@ import { useCognitiveMode } from "@/hooks/use-cognitive-mode";
 import { useSpeechRecognition } from "@/hooks/use-speech-recognition";
 import { detectVoiceCommand } from "@/lib/voice-commands";
 import { CacheManager } from "@/lib/cache";
+import { exportMultiSheetExcel } from "@/lib/excel-export";
 
 const getErrorMessage = (err: unknown, fallback: string) =>
   err instanceof Error ? err.message : fallback;
@@ -138,19 +139,56 @@ function DocumentWorkspace() {
     };
   }, [id]);
 
-  const handleExport = () => {
+  const handleExport = async () => {
     if (!material) return;
-    const body = material.content?.trim() || `# ${material.title}\n\nNo study notes extracted yet.`;
-    const blob = new Blob([body], { type: "text/markdown;charset=utf-8" });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement("a");
-    a.href = url;
-    a.download = `${(material.title || "study-material").replace(/[^a-zA-Z0-9_-]+/g, "-").toLowerCase()}.md`;
-    document.body.appendChild(a);
-    a.click();
-    a.remove();
-    URL.revokeObjectURL(url);
-    toast.success(`Exported "${material.title}" as Markdown.`);
+    try {
+      const cleanBody = cleanMaterialText(material.content || "");
+      const sections = cleanBody
+        .split(/\n{2,}/)
+        .map((s) => s.trim())
+        .filter(Boolean);
+
+      const notesRows =
+        sections.length > 0
+          ? sections.map((block, idx) => [idx + 1, block])
+          : [[1, "No study notes extracted yet."]];
+
+      const sheets = [
+        {
+          name: "Overview",
+          headers: ["Field", "Value"],
+          rows: [
+            ["Title", material.title],
+            ["Type", material.type],
+            ["Size", material.size],
+            ["Updated", material.updated],
+            ["Source URL", material.url || "N/A"],
+          ],
+        },
+        {
+          name: "Study Notes",
+          headers: ["Section #", "Content"],
+          rows: notesRows,
+        },
+      ];
+
+      const cards = parseFlashcardsFromContent(material.content);
+      if (cards.length > 0) {
+        sheets.push({
+          name: "Flashcards",
+          headers: ["#", "Question", "Answer"],
+          rows: cards.map((c, idx) => [idx + 1, c.q, c.a]),
+        });
+      }
+
+      const safeBase = (material.title || "study-material")
+        .replace(/[^a-zA-Z0-9_-]+/g, "-")
+        .toLowerCase();
+      const fileName = await exportMultiSheetExcel(`${safeBase}.xlsx`, sheets);
+      toast.success(`Exported ${fileName}!`);
+    } catch {
+      toast.error("Could not generate Excel export.");
+    }
   };
 
   const outlineHeadings = material?.content ? extractMaterialHeadings(material.content) : [];
@@ -165,7 +203,7 @@ function DocumentWorkspace() {
           disabled={!material}
           className="hidden items-center gap-2 rounded-full border border-border bg-background px-3 py-2 text-sm text-foreground hover:bg-muted disabled:opacity-50 md:inline-flex"
         >
-          <Download className="h-3.5 w-3.5" /> Export
+          <Download className="h-3.5 w-3.5" /> Export Excel
         </button>
       }
     >
@@ -214,8 +252,8 @@ function DocumentWorkspace() {
               onClick={handleExport}
               disabled={!material}
               className="rounded-full border border-border p-2 hover:bg-muted disabled:opacity-50 md:hidden"
-              aria-label="Export material"
-              title="Export Markdown"
+              aria-label="Export material to Excel"
+              title="Export Excel (.xlsx)"
             >
               <Download className="h-4 w-4" />
             </button>

@@ -4,6 +4,7 @@ import { Card } from "@/components/ui-kit";
 import { AppShell } from "@/components/app-shell";
 import { supabase } from "@/lib/supabase";
 import { toast } from "sonner";
+import { exportToExcel } from "@/lib/excel-export";
 import { useTheme } from "@/hooks/use-theme";
 import {
   AreaChart,
@@ -162,28 +163,18 @@ export const Route = createFileRoute("/admin/")({
   component: AdminPortal,
 });
 
-// Utility function to export database tables to CSV format
-const exportToCsv = (filename: string, headers: string[], rows: (string | number)[][]) => {
+// Utility function to export database tables to Excel (.xlsx) format
+const exportTableToExcel = async (
+  filename: string,
+  headers: string[],
+  rows: (string | number)[][],
+  sheetName = "Data",
+) => {
   try {
-    const csvContent = [
-      headers.join(","),
-      ...rows.map((row) =>
-        row.map((field) => `"${String(field || "").replace(/"/g, '""')}"`).join(","),
-      ),
-    ].join("\n");
-
-    const blob = new Blob([csvContent], { type: "text/csv;charset=utf-8;" });
-    const url = URL.createObjectURL(blob);
-    const link = document.createElement("a");
-    link.setAttribute("href", url);
-    link.setAttribute("download", filename);
-    document.body.appendChild(link);
-    link.click();
-    document.body.removeChild(link);
-    URL.revokeObjectURL(url);
-    toast.success(`Exported ${filename} successfully!`);
-  } catch (err: any) {
-    toast.error("Could not generate CSV export.");
+    const exportedName = await exportToExcel(filename, headers, rows, sheetName);
+    toast.success(`Exported ${exportedName} successfully!`);
+  } catch {
+    toast.error("Could not generate Excel export.");
   }
 };
 
@@ -1241,11 +1232,12 @@ function AdminPortal() {
       )`
       : `#e5e7eb`;
 
-  // Export CSV functions for current active tab
+  // Export Excel (.xlsx) functions for current active tab
   const handleExportCurrentTab = () => {
+    const today = new Date().toISOString().slice(0, 10);
     if (activeTab === "users" || activeTab === "overview") {
-      exportToCsv(
-        `purelearn_users_${new Date().toISOString().slice(0, 10)}.csv`,
+      void exportTableToExcel(
+        `purelearn_users_${today}.xlsx`,
         ["User ID", "Name", "Email", "Role", "Approval Status", "Created Date"],
         filteredUsers.map((u) => [
           u.id,
@@ -1255,10 +1247,11 @@ function AdminPortal() {
           u.approval_status || "approved",
           u.created_at,
         ]),
+        "Users",
       );
     } else if (activeTab === "materials") {
-      exportToCsv(
-        `purelearn_materials_${new Date().toISOString().slice(0, 10)}.csv`,
+      void exportTableToExcel(
+        `purelearn_materials_${today}.xlsx`,
         ["Material ID", "Title", "Type", "Source Kind", "Uploaded Date"],
         filteredMaterials.map((m) => [
           m.id,
@@ -1267,10 +1260,11 @@ function AdminPortal() {
           m.source_kind || "file",
           m.created_at,
         ]),
+        "Materials",
       );
     } else if (activeTab === "flashcards") {
-      exportToCsv(
-        `purelearn_flashcard_decks_${new Date().toISOString().slice(0, 10)}.csv`,
+      void exportTableToExcel(
+        `purelearn_flashcard_decks_${today}.xlsx`,
         ["Deck ID", "Title", "Subject", "Cards Count", "Author", "Created Date"],
         filteredFlashcards.map((fc) => [
           fc.id,
@@ -1280,10 +1274,11 @@ function AdminPortal() {
           fc.authorName,
           fc.created_at,
         ]),
+        "Flashcards",
       );
     } else if (activeTab === "demos") {
-      exportToCsv(
-        `purelearn_demo_requests_${new Date().toISOString().slice(0, 10)}.csv`,
+      void exportTableToExcel(
+        `purelearn_demo_requests_${today}.xlsx`,
         [
           "Request ID",
           "Name",
@@ -1308,10 +1303,11 @@ function AdminPortal() {
           d.admin_notes || "",
           d.created_at,
         ]),
+        "Demo Requests",
       );
     } else if (activeTab === "logs") {
-      exportToCsv(
-        `purelearn_audit_logs_${new Date().toISOString().slice(0, 10)}.csv`,
+      void exportTableToExcel(
+        `purelearn_audit_logs_${today}.xlsx`,
         ["Log ID", "Timestamp", "Action Type", "User ID", "Details"],
         filteredLogs.map((l) => [
           l.id,
@@ -1320,10 +1316,11 @@ function AdminPortal() {
           l.user_id || "System",
           l.details || "",
         ]),
+        "Audit Logs",
       );
     } else if (activeTab === "subscriptions") {
-      exportToCsv(
-        `purelearn_subscriptions_revenue_${new Date().toISOString().slice(0, 10)}.csv`,
+      void exportTableToExcel(
+        `purelearn_subscriptions_revenue_${today}.xlsx`,
         [
           "Subscription ID",
           "User Name",
@@ -1342,10 +1339,11 @@ function AdminPortal() {
           s.current_period_end || "Ongoing",
           s.updated_at,
         ]),
+        "Subscriptions",
       );
     } else if (activeTab === "analytics") {
-      exportToCsv(
-        `purelearn_analytics_summary_${new Date().toISOString().slice(0, 10)}.csv`,
+      void exportTableToExcel(
+        `purelearn_analytics_summary_${today}.xlsx`,
         ["Metric Name", "Value", "Description"],
         [
           ["Total System Users", totalUsers, "All registered user accounts"],
@@ -1367,10 +1365,11 @@ function AdminPortal() {
           ["Quizzes Created", quizzesCount, "Published evaluation quizzes"],
           ["Quiz Attempts", quizAttemptsCount, "Student quiz submissions"],
         ],
+        "Analytics Summary",
       );
     } else {
       toast.info(
-        "Select Demos, Users, Subscriptions, Materials, Flashcards, Analytics, or Logs to export CSV data.",
+        "Select Demos, Users, Subscriptions, Materials, Flashcards, Analytics, or Logs to export Excel data.",
       );
     }
   };
@@ -1413,10 +1412,10 @@ function AdminPortal() {
             <button
               onClick={handleExportCurrentTab}
               className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full border border-border bg-foreground text-background hover:opacity-90 text-xs font-bold transition-opacity shadow-sm"
-              title="Export CSV data"
+              title="Export Excel (.xlsx) data"
             >
               <Download className="h-3.5 w-3.5" />
-              Export CSV
+              Export Excel
             </button>
           </div>
         </div>
@@ -2871,10 +2870,10 @@ function AdminPortal() {
                 <button
                   onClick={handleExportCurrentTab}
                   className="px-3.5 py-1.5 rounded-full border border-border bg-foreground text-background hover:opacity-90 text-xs font-semibold flex items-center gap-1.5 transition-opacity shadow-sm"
-                  title="Export telemetry and summary report as CSV"
+                  title="Export telemetry and summary report as Excel (.xlsx)"
                 >
                   <Download className="h-3.5 w-3.5" />
-                  Export CSV
+                  Export Excel
                 </button>
               </div>
             </div>

@@ -1045,13 +1045,13 @@ export function AppShell({
                       className="fixed inset-0 z-30"
                       onClick={() => setShowNotifications(false)}
                     />
-                    <div className="absolute right-0 mt-2.5 w-[calc(100vw-2rem)] sm:w-96 lg:w-[28rem] max-w-md rounded-2xl border border-border/80 bg-popover text-popover-foreground shadow-[0_20px_50px_rgba(0,0,0,0.3)] dark:shadow-[0_25px_60px_rgba(0,0,0,0.85)] low-light:shadow-[0_25px_60px_rgba(0,0,0,0.9)] ring-1 ring-border/40 p-5 z-40 animate-fade-in origin-top-right">
+                    <div className="absolute right-0 mt-2.5 w-[calc(100vw-2rem)] sm:w-88 lg:w-96 max-w-sm rounded-2xl border border-border/80 bg-popover text-popover-foreground shadow-[0_20px_50px_rgba(0,0,0,0.3)] dark:shadow-[0_25px_60px_rgba(0,0,0,0.85)] low-light:shadow-[0_25px_60px_rgba(0,0,0,0.9)] ring-1 ring-border/40 p-5 z-40 animate-fade-in origin-top-right">
                       <div className="flex items-center justify-between pb-3 border-b border-border/40">
-                        <span className="text-xs font-bold uppercase tracking-wider text-foreground">
+                        <span className="text-sm font-semibold text-foreground">
                           Notifications
                         </span>
                         <span
-                          className="text-xs font-semibold text-primary hover:underline cursor-pointer"
+                          className="text-sm font-medium text-primary hover:underline cursor-pointer"
                           onClick={async () => {
                             setNotifications([]);
                             toast.success("All notifications marked as read.");
@@ -1082,10 +1082,10 @@ export function AppShell({
                       <div className="mt-2 divide-y divide-border/40 max-h-80 overflow-y-auto">
                         {notifications.length === 0 ? (
                           <div className="py-6 text-center">
-                            <div className="text-sm font-semibold text-foreground">
+                            <div className="text-sm font-medium text-foreground">
                               All caught up!
                             </div>
-                            <p className="text-xs text-muted-foreground mt-1 px-2 leading-relaxed">
+                            <p className="text-sm text-muted-foreground mt-1 px-2 leading-relaxed">
                               No new study suggestions or note invitations at this time.
                             </p>
                           </div>
@@ -1096,14 +1096,14 @@ export function AppShell({
                               className="py-3 first:pt-1.5 last:pb-1.5 transition hover:opacity-80 cursor-pointer"
                             >
                               <div className="flex items-baseline justify-between gap-2">
-                                <div className="text-sm font-semibold text-foreground truncate">
+                                <div className="text-sm font-medium text-foreground truncate">
                                   {notification.title}
                                 </div>
-                                <span className="text-[11px] text-muted-foreground shrink-0 font-medium">
+                                <span className="text-xs text-muted-foreground shrink-0">
                                   {notification.time}
                                 </span>
                               </div>
-                              <p className="text-xs text-muted-foreground mt-1 leading-relaxed">
+                              <p className="text-sm text-muted-foreground mt-1 leading-relaxed">
                                 {notification.message}
                               </p>
                             </div>
@@ -1136,63 +1136,66 @@ export function AppShell({
                       className="fixed inset-0 z-30"
                       onClick={() => setShowCognitiveDropdown(false)}
                     />
-                    <div className="absolute right-0 mt-2.5 w-[calc(100vw-2rem)] sm:w-64 max-w-xs rounded-2xl border border-border/80 bg-popover text-popover-foreground shadow-[0_20px_50px_rgba(0,0,0,0.3)] dark:shadow-[0_25px_60px_rgba(0,0,0,0.85)] low-light:shadow-[0_25px_60px_rgba(0,0,0,0.9)] ring-1 ring-border/40 p-2 z-40 animate-fade-in origin-top-right">
-                      <div className="px-3 py-2 border-b border-border/40 mb-1">
-                        <span className="text-[10px] font-bold uppercase tracking-widest text-foreground">
+                    <div className="absolute right-0 mt-2.5 w-[calc(100vw-2rem)] sm:w-72 lg:w-80 max-w-xs rounded-2xl border border-border/80 bg-popover text-popover-foreground shadow-[0_20px_50px_rgba(0,0,0,0.3)] dark:shadow-[0_25px_60px_rgba(0,0,0,0.85)] low-light:shadow-[0_25px_60px_rgba(0,0,0,0.9)] ring-1 ring-border/40 p-5 z-40 animate-fade-in origin-top-right">
+                      <div className="pb-3 border-b border-border/40">
+                        <span className="text-sm font-semibold text-foreground">
                           Cognitive Profiles
                         </span>
-                        <p className="text-[9px] text-muted-foreground mt-1">
+                        <p className="text-xs text-muted-foreground mt-1 leading-relaxed">
                           Adjust text rendering to match your processing style.
                         </p>
                       </div>
 
-                      <div className="space-y-1">
+                      <div className="mt-2 divide-y divide-border/40">
                         <button
+                          type="button"
                           onClick={() => {
                             setMode("default");
                             setShowCognitiveDropdown(false);
                           }}
-                          className={`w-full flex items-center justify-between px-3 py-2 text-left rounded-xl text-xs transition ${mode === "default" ? "bg-primary/10 text-primary font-bold" : "text-foreground hover:bg-muted font-medium"}`}
+                          className={`w-full flex items-center justify-between py-3 first:pt-1.5 last:pb-1.5 text-left text-sm transition hover:opacity-80 ${mode === "default" ? "text-primary font-semibold" : "text-foreground font-medium"}`}
                         >
                           <div>
                             Standard
-                            <span className="block text-[9px] text-muted-foreground font-normal mt-0.5">
+                            <span className="block text-xs text-muted-foreground font-normal mt-0.5">
                               Default text rendering
                             </span>
                           </div>
-                          {mode === "default" && <Check className="h-3.5 w-3.5" />}
+                          {mode === "default" && <Check className="h-4 w-4 shrink-0" />}
                         </button>
 
                         <button
+                          type="button"
                           onClick={() => {
                             setMode("adhd");
                             setShowCognitiveDropdown(false);
                           }}
-                          className={`w-full flex items-center justify-between px-3 py-2 text-left rounded-xl text-xs transition ${mode === "adhd" ? "bg-primary/10 text-primary font-bold" : "text-foreground hover:bg-muted font-medium"}`}
+                          className={`w-full flex items-center justify-between py-3 first:pt-1.5 last:pb-1.5 text-left text-sm transition hover:opacity-80 ${mode === "adhd" ? "text-primary font-semibold" : "text-foreground font-medium"}`}
                         >
                           <div>
                             Bionic Reading
-                            <span className="block text-[9px] text-muted-foreground font-normal mt-0.5">
+                            <span className="block text-xs text-muted-foreground font-normal mt-0.5">
                               Optimized for ADHD (Saccadic focus)
                             </span>
                           </div>
-                          {mode === "adhd" && <Check className="h-3.5 w-3.5" />}
+                          {mode === "adhd" && <Check className="h-4 w-4 shrink-0" />}
                         </button>
 
                         <button
+                          type="button"
                           onClick={() => {
                             setMode("dyslexia");
                             setShowCognitiveDropdown(false);
                           }}
-                          className={`w-full flex items-center justify-between px-3 py-2 text-left rounded-xl text-xs transition ${mode === "dyslexia" ? "bg-primary/10 text-primary font-bold" : "text-foreground hover:bg-muted font-medium"}`}
+                          className={`w-full flex items-center justify-between py-3 first:pt-1.5 last:pb-1.5 text-left text-sm transition hover:opacity-80 ${mode === "dyslexia" ? "text-primary font-semibold" : "text-foreground font-medium"}`}
                         >
                           <div>
                             Dyslexia Support
-                            <span className="block text-[9px] text-muted-foreground font-normal mt-0.5">
+                            <span className="block text-xs text-muted-foreground font-normal mt-0.5">
                               Wider spacing and tailored fonts
                             </span>
                           </div>
-                          {mode === "dyslexia" && <Check className="h-3.5 w-3.5" />}
+                          {mode === "dyslexia" && <Check className="h-4 w-4 shrink-0" />}
                         </button>
                       </div>
                     </div>

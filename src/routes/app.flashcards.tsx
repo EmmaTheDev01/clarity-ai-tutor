@@ -30,6 +30,7 @@ import { CacheManager } from "@/lib/cache";
 import { generateGeminiStructured } from "@/lib/gemini";
 import { LearningMaterial, mapMaterialRow } from "@/lib/learning-materials";
 import { toast } from "sonner";
+import { exportToExcel } from "@/lib/excel-export";
 
 export const Route = createFileRoute("/app/flashcards")({
   head: () => ({ meta: [{ title: "Flashcards — tutor.vigilance.rw" }] }),
@@ -505,99 +506,29 @@ Each question must target a fundamental key concept, definition, or equation. Ea
     }
   };
 
-  // Canvas Card Exporter (Flashcard-to-Image Engine)
-  const exportCardToImage = () => {
+  // Export active flashcard deck to Excel (.xlsx)
+  const exportDeckToExcel = async () => {
     if (activeDeckCards.length === 0 || !selectedDeck) return;
-    const canvas = document.createElement("canvas");
-    canvas.width = 800;
-    canvas.height = 500;
-    const ctx = canvas.getContext("2d");
-    if (!ctx) return;
-
-    // Draw white background
-    ctx.fillStyle = "#ffffff";
-    ctx.fillRect(0, 0, 800, 500);
-
-    // Draw light card borders
-    ctx.strokeStyle = "#cbd5e1";
-    ctx.lineWidth = 6;
-    ctx.strokeRect(15, 15, 770, 470);
-
-    // Header metadata
-    ctx.fillStyle = "#0f172a";
-    ctx.font = "bold 20px sans-serif";
-    ctx.fillText("Purelearn.ai", 45, 65);
-
-    ctx.fillStyle = "#64748b";
-    ctx.font = "12px sans-serif";
-    ctx.fillText(
-      "Purelearn.ai  •  " + selectedDeck.subject.toUpperCase() + " STUDY GUIDE",
-      45,
-      90,
-    );
-
-    ctx.fillStyle = "#0f172a";
-    ctx.font = "bold 11px sans-serif";
-    ctx.fillText("STUDY FLASHCARD", 640, 65);
-
-    // Divider line
-    ctx.strokeStyle = "#e2e8f0";
-    ctx.lineWidth = 1.5;
-    ctx.beginPath();
-    ctx.moveTo(45, 115);
-    ctx.lineTo(755, 115);
-    ctx.stroke();
-
-    const wrapText = (textStr: string, startX: number, startY: number, maxW: number, lineH: number) => {
-      const words = textStr.split(" ");
-      let currentLine = "";
-      let currentY = startY;
-      for (let n = 0; n < words.length; n++) {
-        const testLine = currentLine + words[n] + " ";
-        const metrics = ctx.measureText(testLine);
-        if (metrics.width > maxW && n > 0) {
-          ctx.fillText(currentLine, startX, currentY);
-          currentLine = words[n] + " ";
-          currentY += lineH;
-        } else {
-          currentLine = testLine;
-        }
-      }
-      ctx.fillText(currentLine, startX, currentY);
-      return currentY + lineH;
-    };
-
-    ctx.fillStyle = "#64748b";
-    ctx.font = "bold 12px sans-serif";
-    ctx.fillText("QUESTION:", 45, 155);
-
-    ctx.fillStyle = "#0f172a";
-    ctx.font = "semibold 18px sans-serif";
-    const nextY = wrapText(currentCard.q, 45, 185, 710, 26);
-
-    ctx.fillStyle = "#10b981";
-    ctx.font = "bold 12px sans-serif";
-    ctx.fillText("ANSWER:", 45, nextY + 15);
-
-    ctx.fillStyle = "#334155";
-    ctx.font = "normal 18px sans-serif";
-    wrapText(currentCard.a, 45, nextY + 45, 710, 26);
-
-    ctx.fillStyle = "#64748b";
-    ctx.font = "11px sans-serif";
-    ctx.fillText(
-      "Classroom Verified Material  •  Card " +
-      (currentCardIdx + 1) +
-      " of " +
-      activeDeckCards.length,
-      45,
-      445,
-    );
-
-    const link = document.createElement("a");
-    link.download = `flashcard-${selectedDeck.id}-${currentCardIdx + 1}.png`;
-    link.href = canvas.toDataURL("image/png");
-    link.click();
+    try {
+      const safeName = (selectedDeck.title || selectedDeck.id || "flashcards")
+        .replace(/[^a-zA-Z0-9_-]+/g, "-")
+        .toLowerCase();
+      const fileName = await exportToExcel(
+        `${safeName}_flashcards.xlsx`,
+        ["#", "Question", "Answer", "Deck", "Subject"],
+        activeDeckCards.map((card, idx) => [
+          idx + 1,
+          card.q,
+          card.a,
+          selectedDeck.title,
+          selectedDeck.subject || "General",
+        ]),
+        "Flashcards",
+      );
+      toast.success(`Exported ${fileName} (${activeDeckCards.length} cards)!`);
+    } catch {
+      toast.error("Could not export flashcards to Excel.");
+    }
   };
 
   return (
@@ -881,12 +812,12 @@ Each question must target a fundamental key concept, definition, or equation. Ea
                   <Button
                     variant="outline"
                     size="sm"
-                    onClick={exportCardToImage}
+                    onClick={exportDeckToExcel}
                     disabled={activeDeckCards.length === 0}
                     className="rounded-full inline-flex items-center gap-1.5 px-4 font-bold border border-border bg-background hover:bg-muted text-foreground text-xs"
-                    title="Export Card to Image"
+                    title="Export Deck to Excel (.xlsx)"
                   >
-                    <Download className="h-3.5 w-3.5 text-primary" /> Export Image
+                    <Download className="h-3.5 w-3.5 text-primary" /> Export Excel
                   </Button>
                   <Button
                     variant="outline"

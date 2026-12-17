@@ -3,6 +3,7 @@ import { AppShell } from "@/components/app-shell";
 import { useState, useEffect, useRef, useCallback } from "react";
 import { supabase } from "@/lib/supabase";
 import { toast } from "sonner";
+import { exportMultiSheetExcel } from "@/lib/excel-export";
 import {
   Plus,
   FolderOpen,
@@ -283,19 +284,42 @@ function ScratchpadPage() {
     }
   };
 
-  // Export as PNG
-  const handleDownloadPNG = () => {
-    const canvas = canvasRef.current;
-    if (!canvas) return;
-    const dataUrl = exportStrokesToImage(strokes, canvas.width, canvas.height, {
-      scale: 2.0,
-      mimeType: "image/png",
-    });
-    const link = document.createElement("a");
-    link.download = `${title.toLowerCase().replace(/\s+/g, "_")}_notes.png`;
-    link.href = dataUrl;
-    link.click();
-    toast.success("Exported high-resolution drawing image!");
+  // Export scratchpad & study guide as Excel (.xlsx)
+  const handleDownloadExcel = async () => {
+    try {
+      const sheets = [
+        {
+          name: "Scratchpad",
+          headers: ["Field", "Value"],
+          rows: [
+            ["Title", title],
+            ["Paper Style", paperStyle],
+            ["Theme", paperTheme],
+            ["Total Strokes", strokes.length],
+            ["Exported At", new Date().toLocaleString()],
+          ],
+        },
+      ];
+
+      if (studyGuide) {
+        sheets.push({
+          name: "AI Study Guide",
+          headers: ["Section", "Details"],
+          rows: [
+            ["Transcription", studyGuide.transcription || ""],
+            ["Summary", studyGuide.summary || ""],
+            ["Key Concepts", (studyGuide.keyConcepts || []).join("; ")],
+            ["Socratic Hints", (studyGuide.socraticHints || []).join("\n")],
+          ],
+        });
+      }
+
+      const safeName = title.toLowerCase().replace(/[^a-z0-9_-]+/g, "_") || "scratchpad";
+      const fileName = await exportMultiSheetExcel(`${safeName}_notes.xlsx`, sheets);
+      toast.success(`Exported ${fileName}!`);
+    } catch {
+      toast.error("Could not export scratchpad to Excel.");
+    }
   };
 
   // Delete scratchpad
@@ -507,8 +531,8 @@ function ScratchpadPage() {
 
               <button
                 type="button"
-                onClick={handleDownloadPNG}
-                title="Download Canvas PNG"
+                onClick={handleDownloadExcel}
+                title="Export Excel (.xlsx)"
                 className="p-2 rounded-full bg-card/90 text-foreground border border-border shadow-md hover:bg-muted transition-colors backdrop-blur-md"
               >
                 <Download className="w-4 h-4" />
