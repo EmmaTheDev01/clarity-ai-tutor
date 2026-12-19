@@ -516,7 +516,7 @@ Each question must target a fundamental key concept, definition, or equation. Ea
       const fileName = await exportToExcel(
         `${safeName}_flashcards.xlsx`,
         ["#", "Question", "Answer", "Deck", "Subject"],
-        activeDeckCards.map((card, idx) => [
+        activeDeckCards.map((card: { q: string; a: string }, idx: number) => [
           idx + 1,
           card.q,
           card.a,

@@ -306,10 +306,27 @@ function ScratchpadPage() {
           name: "AI Study Guide",
           headers: ["Section", "Details"],
           rows: [
-            ["Transcription", studyGuide.transcription || ""],
+            ["Title", studyGuide.title || title],
+            ["Subject", studyGuide.detectedSubject || "General"],
             ["Summary", studyGuide.summary || ""],
-            ["Key Concepts", (studyGuide.keyConcepts || []).join("; ")],
-            ["Socratic Hints", (studyGuide.socraticHints || []).join("\n")],
+            [
+              "Key Concepts",
+              (studyGuide.keyConcepts || [])
+                .map((c) => `${c.concept}: ${c.explanation}`)
+                .join("\n"),
+            ],
+            [
+              "Formulas",
+              (studyGuide.identifiedFormulas || [])
+                .map((f) => `${f.latex} — ${f.description}`)
+                .join("\n"),
+            ],
+            [
+              "Socratic Questions",
+              (studyGuide.socraticQuestions || [])
+                .map((q) => `${q.question} (Hint: ${q.hint})`)
+                .join("\n"),
+            ],
           ],
         });
       }

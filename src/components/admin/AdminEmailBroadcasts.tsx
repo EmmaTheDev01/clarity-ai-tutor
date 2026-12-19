@@ -396,40 +396,40 @@ export function AdminEmailBroadcasts({
       {/* ── TOP METRICS ROW ── */}
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
         {/* Metric 1: Reachable Email Audience */}
-        <div className="relative overflow-hidden rounded-2xl border border-border/80 bg-gradient-to-b from-card via-card/95 to-card/90 p-4.5 shadow-2xs transition-all duration-300 hover:shadow-sm hover:border-primary/30">
+        <div className="relative overflow-hidden rounded-xl border border-border bg-card p-5 transition-colors hover:border-foreground/30">
           <div className="flex items-center justify-between">
-            <span className="text-xs font-bold text-muted-foreground uppercase tracking-wider">
+            <span className="text-xs font-medium text-muted-foreground uppercase tracking-wider">
               Email Audience
             </span>
-            <div className="h-8 w-8 rounded-full bg-indigo-500/10 text-indigo-500 flex items-center justify-center">
+            <div className="h-8 w-8 rounded-full bg-elevated border border-border text-foreground flex items-center justify-center">
               <Users className="h-4 w-4" />
             </div>
           </div>
           <div className="mt-3">
-            <span className="text-2xl font-black text-foreground tracking-tight">
+            <span className="text-2xl font-bold text-foreground tracking-tight">
               {usersList.filter((u) => u.email).length}
             </span>
             <span className="text-xs text-muted-foreground ml-2">verified contacts</span>
           </div>
           <div className="mt-2 text-xs text-muted-foreground flex items-center gap-2">
-            <span className="text-indigo-500 font-semibold">{studentCount} Students</span>
+            <span className="text-foreground font-medium">{studentCount} Students</span>
             <span>&bull;</span>
-            <span className="text-violet-500 font-semibold">{teacherCount} Teachers</span>
+            <span className="text-foreground font-medium">{teacherCount} Teachers</span>
           </div>
         </div>
 
         {/* Metric 2: Total Broadcasts Dispatched */}
-        <div className="relative overflow-hidden rounded-2xl border border-border/80 bg-gradient-to-b from-card via-card/95 to-card/90 p-4.5 shadow-2xs transition-all duration-300 hover:shadow-sm hover:border-primary/30">
+        <div className="relative overflow-hidden rounded-xl border border-border bg-card p-5 transition-colors hover:border-foreground/30">
           <div className="flex items-center justify-between">
-            <span className="text-xs font-bold text-muted-foreground uppercase tracking-wider">
+            <span className="text-xs font-medium text-muted-foreground uppercase tracking-wider">
               Broadcasts Sent
             </span>
-            <div className="h-8 w-8 rounded-full bg-emerald-500/10 text-emerald-500 flex items-center justify-center">
+            <div className="h-8 w-8 rounded-full bg-elevated border border-border text-foreground flex items-center justify-center">
               <Send className="h-4 w-4" />
             </div>
           </div>
           <div className="mt-3">
-            <span className="text-2xl font-black text-foreground tracking-tight">{broadcastHistory.length}</span>
+            <span className="text-2xl font-bold text-foreground tracking-tight">{broadcastHistory.length}</span>
             <span className="text-xs text-muted-foreground ml-2">campaigns logged</span>
           </div>
           <p className="mt-2 text-xs text-muted-foreground">
@@ -439,32 +439,26 @@ export function AdminEmailBroadcasts({
         </div>
 
         {/* Metric 3: Resend Engine Status */}
-        <div className="relative overflow-hidden rounded-2xl border border-border/80 bg-gradient-to-b from-card via-card/95 to-card/90 p-4.5 shadow-2xs transition-all duration-300 hover:shadow-sm hover:border-primary/30">
+        <div className="relative overflow-hidden rounded-xl border border-border bg-card p-5 transition-colors hover:border-foreground/30">
           <div className="flex items-center justify-between">
-            <span className="text-xs font-bold text-muted-foreground uppercase tracking-wider">
+            <span className="text-xs font-medium text-muted-foreground uppercase tracking-wider">
               Resend Delivery
             </span>
-            <div
-              className={`h-8 w-8 rounded-full flex items-center justify-center ${
-                isResendConfigured
-                  ? "bg-emerald-500/10 text-emerald-500"
-                  : "bg-amber-500/10 text-amber-500"
-              }`}
-            >
+            <div className="h-8 w-8 rounded-full bg-elevated border border-border text-foreground flex items-center justify-center">
               {isResendConfigured ? (
                 <ShieldCheck className="h-4 w-4" />
               ) : (
-                <AlertTriangle className="h-4 w-4" />
+                <AlertTriangle className="h-4 w-4 text-muted-foreground" />
               )}
             </div>
           </div>
           <div className="mt-3 flex items-center gap-2">
             <div
-              className={`h-2.5 w-2.5 rounded-full ${
-                isResendConfigured ? "bg-emerald-500 animate-pulse" : "bg-amber-500"
+              className={`h-2 w-2 rounded-full ${
+                isResendConfigured ? "bg-foreground" : "bg-muted-foreground"
               }`}
             />
-            <span className="text-sm font-bold text-foreground">
+            <span className="text-sm font-semibold text-foreground">
               {isResendConfigured ? "Connected & Ready" : "API Key Required"}
             </span>
           </div>
@@ -474,17 +468,17 @@ export function AdminEmailBroadcasts({
         </div>
 
         {/* Metric 4: Edge Function Architecture */}
-        <div className="relative overflow-hidden rounded-2xl border border-border/80 bg-gradient-to-b from-card via-card/95 to-card/90 p-4.5 shadow-2xs transition-all duration-300 hover:shadow-sm hover:border-primary/30">
+        <div className="relative overflow-hidden rounded-xl border border-border bg-card p-5 transition-colors hover:border-foreground/30">
           <div className="flex items-center justify-between">
-            <span className="text-xs font-bold text-muted-foreground uppercase tracking-wider">
+            <span className="text-xs font-medium text-muted-foreground uppercase tracking-wider">
               Infrastructure
             </span>
-            <div className="h-8 w-8 rounded-full bg-cyan-500/10 text-cyan-500 flex items-center justify-center">
+            <div className="h-8 w-8 rounded-full bg-elevated border border-border text-foreground flex items-center justify-center">
               <Layers className="h-4 w-4" />
             </div>
           </div>
           <div className="mt-3">
-            <span className="text-sm font-bold text-foreground">Supabase Edge Engine</span>
+            <span className="text-sm font-semibold text-foreground">Supabase Edge Engine</span>
           </div>
           <p className="mt-2 text-xs text-muted-foreground">
             Non-blocking batch queue &bull; Resend REST v1
@@ -571,11 +565,11 @@ export function AdminEmailBroadcasts({
           <div className="lg:col-span-7 space-y-6">
             {/* Missing Resend Key Warning Banner */}
             {!isResendConfigured && (
-              <div className="p-4 rounded-2xl bg-amber-500/10 border border-amber-500/30 flex items-center justify-between gap-3 text-xs shadow-2xs animate-in fade-in">
+              <div className="p-4 rounded-xl bg-elevated border border-border flex items-center justify-between gap-3 text-xs animate-in fade-in">
                 <div className="flex items-start gap-2.5">
-                  <AlertTriangle className="h-4 w-4 text-amber-500 shrink-0 mt-0.5" />
+                  <AlertTriangle className="h-4 w-4 text-foreground shrink-0 mt-0.5" />
                   <div>
-                    <div className="font-bold text-foreground">Resend API Key Not Configured</div>
+                    <div className="font-semibold text-foreground">Resend API Key Not Configured</div>
                     <p className="text-muted-foreground mt-0.5">
                       To send emails to your users, you need to add your Resend API Key.
                     </p>
@@ -584,7 +578,7 @@ export function AdminEmailBroadcasts({
                 <button
                   type="button"
                   onClick={() => setActiveSubTab("config")}
-                  className="px-4 py-2 rounded-full bg-amber-500 text-black font-bold text-xs hover:opacity-90 shrink-0 transition-opacity cursor-pointer shadow-2xs"
+                  className="px-4 py-2 rounded-full bg-primary text-primary-foreground font-semibold text-xs hover:opacity-90 shrink-0 transition-opacity cursor-pointer"
                 >
                   Configure Key &rarr;
                 </button>
@@ -593,10 +587,10 @@ export function AdminEmailBroadcasts({
 
             {/* Dev Mode Sandbox Notice */}
             {settings.fromEmail.includes("onboarding@resend.dev") && (
-              <div className="p-4 rounded-2xl bg-amber-500/10 border border-amber-500/25 flex items-start gap-3 text-xs shadow-2xs">
-                <AlertTriangle className="h-4 w-4 text-amber-500 shrink-0 mt-0.5" />
+              <div className="p-4 rounded-xl bg-elevated border border-border flex items-start gap-3 text-xs">
+                <AlertTriangle className="h-4 w-4 text-muted-foreground shrink-0 mt-0.5" />
                 <div className="space-y-1">
-                  <div className="font-bold text-amber-500 flex items-center gap-2">
+                  <div className="font-semibold text-foreground flex items-center gap-2">
                     Resend Development Mode Active (onboarding@resend.dev)
                   </div>
                   <p className="text-muted-foreground leading-relaxed">
@@ -613,7 +607,7 @@ export function AdminEmailBroadcasts({
             )}
 
             {/* Step 1: Select Target Audience */}
-            <Card className="p-5 border-border/80 bg-gradient-to-b from-card via-card/95 to-card/90 rounded-2xl shadow-2xs space-y-4">
+            <Card className="p-5 border-border bg-card rounded-xl space-y-4">
               <div className="flex items-center justify-between">
                 <div>
                   <h3 className="text-sm font-bold text-foreground uppercase tracking-wider flex items-center gap-2">
@@ -644,7 +638,7 @@ export function AdminEmailBroadcasts({
                   }`}
                 >
                   <div className="flex items-center justify-between mb-1.5">
-                    <Users className="h-4 w-4 text-indigo-400" />
+                    <Users className="h-4 w-4 text-foreground" />
                     {audience === "all" && <Check className="h-3.5 w-3.5 text-primary" />}
                   </div>
                   <div className="text-xs font-bold text-foreground">All Registered</div>
@@ -664,7 +658,7 @@ export function AdminEmailBroadcasts({
                   }`}
                 >
                   <div className="flex items-center justify-between mb-1.5">
-                    <GraduationCap className="h-4 w-4 text-emerald-400" />
+                    <GraduationCap className="h-4 w-4 text-foreground" />
                     {audience === "students" && <Check className="h-3.5 w-3.5 text-primary" />}
                   </div>
                   <div className="text-xs font-bold text-foreground">Students Only</div>
@@ -684,7 +678,7 @@ export function AdminEmailBroadcasts({
                   }`}
                 >
                   <div className="flex items-center justify-between mb-1.5">
-                    <Presentation className="h-4 w-4 text-violet-400" />
+                    <Presentation className="h-4 w-4 text-foreground" />
                     {audience === "teachers" && <Check className="h-3.5 w-3.5 text-primary" />}
                   </div>
                   <div className="text-xs font-bold text-foreground">Teachers Only</div>
@@ -704,7 +698,7 @@ export function AdminEmailBroadcasts({
                   }`}
                 >
                   <div className="flex items-center justify-between mb-1.5">
-                    <Filter className="h-4 w-4 text-amber-400" />
+                    <Filter className="h-4 w-4 text-foreground" />
                     {audience === "specific" && <Check className="h-3.5 w-3.5 text-primary" />}
                   </div>
                   <div className="text-xs font-bold text-foreground">Specific Pick</div>
@@ -724,7 +718,7 @@ export function AdminEmailBroadcasts({
                   }`}
                 >
                   <div className="flex items-center justify-between mb-1.5">
-                    <Send className="h-4 w-4 text-sky-400" />
+                    <Send className="h-4 w-4 text-foreground" />
                     {audience === "test" && <Check className="h-3.5 w-3.5 text-primary" />}
                   </div>
                   <div className="text-xs font-bold text-foreground">Test / Custom Email</div>
@@ -844,7 +838,7 @@ export function AdminEmailBroadcasts({
             </Card>
 
             {/* Step 2: Choose Template Preset */}
-            <Card className="p-5 border-border/80 bg-gradient-to-b from-card via-card/95 to-card/90 rounded-2xl shadow-2xs space-y-3.5">
+            <Card className="p-5 border-border bg-card rounded-xl space-y-3.5">
               <div className="flex items-center justify-between">
                 <div>
                   <h3 className="text-sm font-bold text-foreground uppercase tracking-wider flex items-center gap-2">
@@ -893,7 +887,7 @@ export function AdminEmailBroadcasts({
             </Card>
 
             {/* Step 3: Email Subject & Content Inputs */}
-            <Card className="p-5 border-border/80 bg-gradient-to-b from-card via-card/95 to-card/90 rounded-2xl shadow-2xs space-y-4">
+            <Card className="p-5 border-border bg-card rounded-xl space-y-4">
               <h3 className="text-sm font-bold text-foreground uppercase tracking-wider flex items-center gap-2">
                 <span className="flex h-5 w-5 rounded-full bg-primary/15 text-primary text-xs font-black items-center justify-center">
                   3
@@ -1046,7 +1040,7 @@ export function AdminEmailBroadcasts({
 
           {/* RIGHT COLUMN: Live Responsive Email Preview Mockup (5 cols) */}
           <div className="lg:col-span-5 space-y-4 sticky top-6">
-            <Card className="p-5 border-border/80 bg-gradient-to-b from-card via-card/95 to-card/90 rounded-2xl shadow-2xs space-y-3.5">
+            <Card className="p-5 border-border bg-card rounded-xl space-y-3.5">
               <div className="flex items-center justify-between border-b border-border/60 pb-3">
                 <div className="flex items-center gap-2">
                   <Eye className="h-4 w-4 text-primary" />
@@ -1125,7 +1119,7 @@ export function AdminEmailBroadcasts({
 
               {/* Responsive Email Sandbox Rendering */}
               <div
-                className={`rounded-2xl border border-border/80 overflow-hidden bg-[#f8fafc] shadow-sm transition-all duration-300 mx-auto ${
+                className={`rounded-xl border border-border overflow-hidden bg-background transition-all duration-300 mx-auto ${
                   previewDevice === "mobile" ? "max-w-[375px]" : "w-full"
                 }`}
               >
@@ -1153,7 +1147,7 @@ export function AdminEmailBroadcasts({
       {/* ── 2. BROADCAST HISTORY TAB ─────────────────────────────── */}
       {/* ──────────────────────────────────────────────────────────── */}
       {activeSubTab === "history" && (
-        <Card className="p-5 border-border/80 bg-gradient-to-b from-card via-card/95 to-card/90 rounded-2xl shadow-2xs space-y-4">
+        <Card className="p-5 border-border bg-card rounded-xl space-y-4">
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
             <div>
               <h3 className="text-sm font-bold text-foreground uppercase tracking-wider">
@@ -1230,9 +1224,9 @@ export function AdminEmailBroadcasts({
                         <span
                           className={`inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[10px] font-bold uppercase ${
                             item.status === "sent"
-                              ? "bg-emerald-500/10 text-emerald-400 border border-emerald-500/20"
+                              ? "bg-primary/10 text-primary border border-primary/20"
                               : item.status === "partial"
-                                ? "bg-amber-500/10 text-amber-400 border border-amber-500/20"
+                                ? "bg-muted text-foreground border border-border"
                                 : "bg-destructive/10 text-destructive border border-destructive/20"
                           }`}
                         >
@@ -1278,7 +1272,7 @@ export function AdminEmailBroadcasts({
       {activeSubTab === "config" && (
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
           <div className="lg:col-span-7 space-y-6">
-            <Card className="p-6 border-border/80 bg-gradient-to-b from-card via-card/95 to-card/90 rounded-2xl shadow-2xs space-y-5">
+            <Card className="p-6 border-border bg-card rounded-xl space-y-5">
               <div>
                 <h3 className="text-base font-bold text-foreground flex items-center gap-2">
                   <Key className="h-4 w-4 text-primary" />
@@ -1390,24 +1384,24 @@ export function AdminEmailBroadcasts({
 
           {/* RIGHT COLUMN: Resend Sandbox & Edge Function Deployment Instructions (5 cols) */}
           <div className="lg:col-span-5 space-y-4">
-            <Card className="p-5 border-border/80 bg-gradient-to-b from-card via-card/95 to-card/90 rounded-2xl shadow-2xs space-y-4">
-              <div className="flex items-center gap-2 text-primary font-bold text-sm">
-                <Info className="h-4 w-4" />
+            <Card className="p-5 border-border bg-card rounded-xl space-y-4">
+              <div className="flex items-center gap-2 text-foreground font-semibold text-sm">
+                <Info className="h-4 w-4 text-primary" />
                 Resend Sending Guide
               </div>
 
               <div className="space-y-3 text-xs text-muted-foreground leading-relaxed">
-                <div className="p-3.5 rounded-2xl bg-amber-500/10 border border-amber-500/20 text-amber-300">
-                  <div className="font-bold flex items-center gap-1.5 mb-1">
+                <div className="p-3.5 rounded-xl bg-elevated border border-border text-muted-foreground">
+                  <div className="font-semibold text-foreground flex items-center gap-1.5 mb-1">
                     <AlertTriangle className="h-3.5 w-3.5 shrink-0" />
                     Sandbox Notice (onboarding@resend.dev)
                   </div>
                   Resend free accounts start in sandbox mode, which allows sending emails{" "}
-                  <strong>only to the email address registered with your Resend account</strong>.
+                  <strong className="text-foreground">only to the email address registered with your Resend account</strong>.
                 </div>
 
-                <div className="p-3.5 rounded-2xl bg-indigo-500/10 border border-indigo-500/20 text-indigo-300">
-                  <div className="font-bold flex items-center gap-1.5 mb-1">
+                <div className="p-3.5 rounded-xl bg-elevated border border-border text-muted-foreground">
+                  <div className="font-semibold text-foreground flex items-center gap-1.5 mb-1">
                     <Mail className="h-3.5 w-3.5 shrink-0" />
                     Sending to All Users
                   </div>
@@ -1416,7 +1410,7 @@ export function AdminEmailBroadcasts({
                     href="https://resend.com/domains"
                     target="_blank"
                     rel="noreferrer"
-                    className="underline font-bold"
+                    className="underline font-semibold text-foreground"
                   >
                     Resend Domains Dashboard
                   </a>{" "}
@@ -1539,7 +1533,7 @@ export function AdminEmailBroadcasts({
               </button>
             </div>
 
-            <div className="flex-1 overflow-y-auto rounded-2xl border border-border/60 bg-[#f8fafc] p-2 min-h-[350px]">
+            <div className="flex-1 overflow-y-auto rounded-xl border border-border bg-background p-2 min-h-[350px]">
               <iframe
                 title="Broadcast Content Preview"
                 srcDoc={selectedBroadcastModal.body_html}

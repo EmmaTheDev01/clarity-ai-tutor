@@ -90,9 +90,8 @@ export async function exportToExcel(
   await writeXlsxFile(sheetData, {
     columns,
     sheet: sanitizeSheetName(sheetName),
-    fileName: finalName,
     stickyRowsCount: 1,
-  });
+  }).toFile(finalName);
 
   return finalName;
 }
@@ -111,14 +110,13 @@ export async function exportMultiSheetExcel(
   const payloads = validSheets.map((s) => buildSheetPayload(s.headers, s.rows));
 
   await writeXlsxFile(
-    payloads.map((p) => p.sheetData),
-    {
-      columns: payloads.map((p) => p.columns),
-      sheets: validSheets.map((s) => sanitizeSheetName(s.name)),
-      fileName: finalName,
+    validSheets.map((s, idx) => ({
+      data: payloads[idx].sheetData,
+      columns: payloads[idx].columns,
+      sheet: sanitizeSheetName(s.name),
       stickyRowsCount: 1,
-    },
-  );
+    })),
+  ).toFile(finalName);
 
   return finalName;
 }
