@@ -1045,13 +1045,13 @@ export function AppShell({
                       className="fixed inset-0 z-30"
                       onClick={() => setShowNotifications(false)}
                     />
-                    <div className="absolute right-0 mt-2.5 w-[calc(100vw-2rem)] sm:w-88 lg:w-96 max-w-sm rounded-2xl border border-border/80 bg-popover text-popover-foreground shadow-[0_20px_50px_rgba(0,0,0,0.3)] dark:shadow-[0_25px_60px_rgba(0,0,0,0.85)] low-light:shadow-[0_25px_60px_rgba(0,0,0,0.9)] ring-1 ring-border/40 p-5 z-40 animate-fade-in origin-top-right">
-                      <div className="flex items-center justify-between pb-3 border-b border-border/40">
-                        <span className="text-sm font-semibold text-foreground">
+                    <div className="absolute right-0 mt-2.5 w-[calc(100vw-2rem)] sm:w-88 lg:w-96 max-w-sm rounded-2xl border border-border/80 bg-popover text-popover-foreground shadow-[0_20px_50px_rgba(0,0,0,0.3)] dark:shadow-[0_25px_60px_rgba(0,0,0,0.85)] low-light:shadow-[0_25px_60px_rgba(0,0,0,0.9)] ring-1 ring-border/40 overflow-hidden z-40 animate-fade-in origin-top-right">
+                      <div className="flex items-center justify-between px-4 pt-3.5 pb-2.5 border-b border-border/40">
+                        <span className="text-[13px] font-bold text-foreground">
                           Notifications
                         </span>
                         <span
-                          className="text-sm font-medium text-primary hover:underline cursor-pointer"
+                          className="text-[13px] font-medium text-primary hover:underline cursor-pointer"
                           onClick={async () => {
                             setNotifications([]);
                             toast.success("All notifications marked as read.");
@@ -1079,13 +1079,13 @@ export function AppShell({
                           Mark read
                         </span>
                       </div>
-                      <div className="mt-2 divide-y divide-border/40 max-h-80 overflow-y-auto">
+                      <div className="divide-y divide-border/40 max-h-80 overflow-y-auto overflow-x-hidden [scrollbar-width:thin] [&::-webkit-scrollbar]:w-1 [&::-webkit-scrollbar-track]:bg-transparent [&::-webkit-scrollbar-thumb]:rounded-full [&::-webkit-scrollbar-thumb]:bg-border/80">
                         {notifications.length === 0 ? (
-                          <div className="py-6 text-center">
-                            <div className="text-sm font-medium text-foreground">
+                          <div className="px-4 py-6 text-center">
+                            <div className="text-[13px] font-bold text-foreground">
                               All caught up!
                             </div>
-                            <p className="text-sm text-muted-foreground mt-1 px-2 leading-relaxed">
+                            <p className="text-[13px] text-muted-foreground mt-1 px-2 leading-relaxed">
                               No new study suggestions or note invitations at this time.
                             </p>
                           </div>
@@ -1093,17 +1093,23 @@ export function AppShell({
                           notifications.map((notification) => (
                             <div
                               key={notification.id}
-                              className="py-3 first:pt-1.5 last:pb-1.5 transition hover:opacity-80 cursor-pointer"
+                              className="w-full px-4 py-2.5 transition hover:opacity-80 cursor-pointer min-w-0 overflow-hidden"
                             >
-                              <div className="flex items-baseline justify-between gap-2">
-                                <div className="text-sm font-medium text-foreground truncate">
+                              <div className="flex w-full items-baseline justify-between gap-2 min-w-0">
+                                <div
+                                  className="flex-1 text-[13px] font-bold text-foreground truncate min-w-0"
+                                  title={notification.title}
+                                >
                                   {notification.title}
                                 </div>
                                 <span className="text-xs text-muted-foreground shrink-0">
                                   {notification.time}
                                 </span>
                               </div>
-                              <p className="text-sm text-muted-foreground mt-1 leading-relaxed">
+                              <p
+                                className="w-full text-[13px] text-muted-foreground mt-0.5 truncate"
+                                title={notification.message}
+                              >
                                 {notification.message}
                               </p>
                             </div>
@@ -1260,6 +1266,7 @@ export function AppShell({
                       <div className="space-y-0.5">
                         <Link
                           to="/app/settings"
+                          search={{ tab: "profile" }}
                           onClick={() => setShowUserDropdown(false)}
                           className="flex items-center gap-2.5 px-3 py-2 text-sm text-foreground hover:bg-muted rounded-lg transition-colors"
                         >
@@ -1268,6 +1275,7 @@ export function AppShell({
                         </Link>
                         <Link
                           to="/app/settings"
+                          search={{ tab: "preferences" }}
                           onClick={() => setShowUserDropdown(false)}
                           className="flex items-center gap-2.5 px-3 py-2 text-sm text-foreground hover:bg-muted rounded-lg transition-colors"
                         >
@@ -1276,6 +1284,7 @@ export function AppShell({
                         </Link>
                         <Link
                           to="/app/settings"
+                          search={{ tab: "billing" }}
                           onClick={() => setShowUserDropdown(false)}
                           className="flex items-center gap-2.5 px-3 py-2 text-sm text-foreground hover:bg-muted rounded-lg transition-colors"
                         >

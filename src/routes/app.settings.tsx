@@ -45,14 +45,36 @@ import {
 
 export const Route = createFileRoute("/app/settings")({
   head: () => ({ meta: [{ title: "Settings — tutor.vigilance.rw" }] }),
+  validateSearch: (search: Record<string, unknown>): { tab?: string } => ({
+    tab: typeof search.tab === "string" && search.tab ? search.tab : undefined,
+  }),
   component: SettingsPage,
 });
 
 const sections = ["Profile", "Appearance", "Preferences", "Notifications", "Integrations", "Plan", "Security", "Danger zone"] as const;
 
+const resolveSectionFromTab = (tab?: string): (typeof sections)[number] => {
+  const key = (tab || "").toLowerCase().trim();
+  if (key === "billing" || key === "plan" || key === "subscription") return "Plan";
+  if (key === "preferences") return "Preferences";
+  if (key === "appearance") return "Appearance";
+  if (key === "notifications") return "Notifications";
+  if (key === "integrations") return "Integrations";
+  if (key === "security") return "Security";
+  if (key === "danger" || key === "danger-zone") return "Danger zone";
+  return "Profile";
+};
+
 function SettingsPage() {
   const navigate = useNavigate();
-  const [section, setSection] = useState<(typeof sections)[number]>("Profile");
+  const { tab } = Route.useSearch();
+  const [section, setSection] = useState<(typeof sections)[number]>(() => resolveSectionFromTab(tab));
+
+  useEffect(() => {
+    if (tab) {
+      setSection(resolveSectionFromTab(tab));
+    }
+  }, [tab]);
 
   // Auth Guard: redirect to login if unauthenticated
   useEffect(() => {
