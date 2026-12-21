@@ -16,7 +16,6 @@ import { Route as ChangelogRouteImport } from './routes/changelog'
 import { Route as CommunityRouteImport } from './routes/community'
 import { Route as ContactRouteImport } from './routes/contact'
 import { Route as DemoRouteImport } from './routes/demo'
-import { Route as FeaturesRouteImport } from './routes/features'
 import { Route as GdprRouteImport } from './routes/gdpr'
 import { Route as PricingRouteImport } from './routes/pricing'
 import { Route as PrivacyRouteImport } from './routes/privacy'
@@ -35,6 +34,8 @@ import { Route as AuthForgotPasswordRouteImport } from './routes/auth.forgot-pas
 import { Route as AuthResetPasswordRouteImport } from './routes/auth.reset-password'
 import { Route as AuthSignInRouteImport } from './routes/auth.sign-in'
 import { Route as AuthSignUpRouteImport } from './routes/auth.sign-up'
+import { Route as FeaturesIndexRouteImport } from './routes/features.index'
+import { Route as FeaturesSlugRouteImport } from './routes/features.$slug'
 import { Route as RegisterStudentRouteImport } from './routes/register.student'
 import { Route as RegisterTeacherRouteImport } from './routes/register.teacher'
 import { Route as TeacherIndexRouteImport } from './routes/teacher.index'
@@ -73,11 +74,6 @@ const ContactRoute = ContactRouteImport.update({
 const DemoRoute = DemoRouteImport.update({
   id: '/demo',
   path: '/demo',
-  getParentRoute: () => rootRouteImport,
-} as any)
-const FeaturesRoute = FeaturesRouteImport.update({
-  id: '/features',
-  path: '/features',
   getParentRoute: () => rootRouteImport,
 } as any)
 const GdprRoute = GdprRouteImport.update({
@@ -170,6 +166,16 @@ const AuthSignUpRoute = AuthSignUpRouteImport.update({
   path: '/auth/sign-up',
   getParentRoute: () => rootRouteImport,
 } as any)
+const FeaturesIndexRoute = FeaturesIndexRouteImport.update({
+  id: '/features/',
+  path: '/features/',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const FeaturesSlugRoute = FeaturesSlugRouteImport.update({
+  id: '/features/$slug',
+  path: '/features/$slug',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const RegisterStudentRoute = RegisterStudentRouteImport.update({
   id: '/register/student',
   path: '/register/student',
@@ -199,7 +205,6 @@ export interface FileRoutesByFullPath {
   '/community': typeof CommunityRoute
   '/contact': typeof ContactRoute
   '/demo': typeof DemoRoute
-  '/features': typeof FeaturesRoute
   '/gdpr': typeof GdprRoute
   '/pricing': typeof PricingRoute
   '/privacy': typeof PrivacyRoute
@@ -216,10 +221,12 @@ export interface FileRoutesByFullPath {
   '/auth/reset-password': typeof AuthResetPasswordRoute
   '/auth/sign-in': typeof AuthSignInRoute
   '/auth/sign-up': typeof AuthSignUpRoute
+  '/features/$slug': typeof FeaturesSlugRoute
   '/register/student': typeof RegisterStudentRoute
   '/register/teacher': typeof RegisterTeacherRoute
   '/admin/': typeof AdminIndexRoute
   '/app/': typeof AppIndexRoute
+  '/features/': typeof FeaturesIndexRoute
   '/teacher/': typeof TeacherIndexRoute
   '/app/documents/$id': typeof AppDocumentsIdRoute
 }
@@ -231,7 +238,6 @@ export interface FileRoutesByTo {
   '/community': typeof CommunityRoute
   '/contact': typeof ContactRoute
   '/demo': typeof DemoRoute
-  '/features': typeof FeaturesRoute
   '/gdpr': typeof GdprRoute
   '/pricing': typeof PricingRoute
   '/privacy': typeof PrivacyRoute
@@ -248,10 +254,12 @@ export interface FileRoutesByTo {
   '/auth/reset-password': typeof AuthResetPasswordRoute
   '/auth/sign-in': typeof AuthSignInRoute
   '/auth/sign-up': typeof AuthSignUpRoute
+  '/features/$slug': typeof FeaturesSlugRoute
   '/register/student': typeof RegisterStudentRoute
   '/register/teacher': typeof RegisterTeacherRoute
   '/admin': typeof AdminIndexRoute
   '/app': typeof AppIndexRoute
+  '/features': typeof FeaturesIndexRoute
   '/teacher': typeof TeacherIndexRoute
   '/app/documents/$id': typeof AppDocumentsIdRoute
 }
@@ -264,7 +272,6 @@ export interface FileRoutesById {
   '/community': typeof CommunityRoute
   '/contact': typeof ContactRoute
   '/demo': typeof DemoRoute
-  '/features': typeof FeaturesRoute
   '/gdpr': typeof GdprRoute
   '/pricing': typeof PricingRoute
   '/privacy': typeof PrivacyRoute
@@ -281,10 +288,12 @@ export interface FileRoutesById {
   '/auth/reset-password': typeof AuthResetPasswordRoute
   '/auth/sign-in': typeof AuthSignInRoute
   '/auth/sign-up': typeof AuthSignUpRoute
+  '/features/$slug': typeof FeaturesSlugRoute
   '/register/student': typeof RegisterStudentRoute
   '/register/teacher': typeof RegisterTeacherRoute
   '/admin/': typeof AdminIndexRoute
   '/app/': typeof AppIndexRoute
+  '/features/': typeof FeaturesIndexRoute
   '/teacher/': typeof TeacherIndexRoute
   '/app/documents/$id': typeof AppDocumentsIdRoute
 }
@@ -298,7 +307,6 @@ export interface FileRouteTypes {
     | '/community'
     | '/contact'
     | '/demo'
-    | '/features'
     | '/gdpr'
     | '/pricing'
     | '/privacy'
@@ -315,10 +323,12 @@ export interface FileRouteTypes {
     | '/auth/reset-password'
     | '/auth/sign-in'
     | '/auth/sign-up'
+    | '/features/$slug'
     | '/register/student'
     | '/register/teacher'
     | '/admin/'
     | '/app/'
+    | '/features/'
     | '/teacher/'
     | '/app/documents/$id'
   fileRoutesByTo: FileRoutesByTo
@@ -330,7 +340,6 @@ export interface FileRouteTypes {
     | '/community'
     | '/contact'
     | '/demo'
-    | '/features'
     | '/gdpr'
     | '/pricing'
     | '/privacy'
@@ -347,10 +356,12 @@ export interface FileRouteTypes {
     | '/auth/reset-password'
     | '/auth/sign-in'
     | '/auth/sign-up'
+    | '/features/$slug'
     | '/register/student'
     | '/register/teacher'
     | '/admin'
     | '/app'
+    | '/features'
     | '/teacher'
     | '/app/documents/$id'
   id:
@@ -362,7 +373,6 @@ export interface FileRouteTypes {
     | '/community'
     | '/contact'
     | '/demo'
-    | '/features'
     | '/gdpr'
     | '/pricing'
     | '/privacy'
@@ -379,10 +389,12 @@ export interface FileRouteTypes {
     | '/auth/reset-password'
     | '/auth/sign-in'
     | '/auth/sign-up'
+    | '/features/$slug'
     | '/register/student'
     | '/register/teacher'
     | '/admin/'
     | '/app/'
+    | '/features/'
     | '/teacher/'
     | '/app/documents/$id'
   fileRoutesById: FileRoutesById
@@ -395,7 +407,6 @@ export interface RootRouteChildren {
   CommunityRoute: typeof CommunityRoute
   ContactRoute: typeof ContactRoute
   DemoRoute: typeof DemoRoute
-  FeaturesRoute: typeof FeaturesRoute
   GdprRoute: typeof GdprRoute
   PricingRoute: typeof PricingRoute
   PrivacyRoute: typeof PrivacyRoute
@@ -412,10 +423,12 @@ export interface RootRouteChildren {
   AuthResetPasswordRoute: typeof AuthResetPasswordRoute
   AuthSignInRoute: typeof AuthSignInRoute
   AuthSignUpRoute: typeof AuthSignUpRoute
+  FeaturesSlugRoute: typeof FeaturesSlugRoute
   RegisterStudentRoute: typeof RegisterStudentRoute
   RegisterTeacherRoute: typeof RegisterTeacherRoute
   AdminIndexRoute: typeof AdminIndexRoute
   AppIndexRoute: typeof AppIndexRoute
+  FeaturesIndexRoute: typeof FeaturesIndexRoute
   TeacherIndexRoute: typeof TeacherIndexRoute
   AppDocumentsIdRoute: typeof AppDocumentsIdRoute
 }
@@ -469,13 +482,6 @@ declare module '@tanstack/react-router' {
       path: '/demo'
       fullPath: '/demo'
       preLoaderRoute: typeof DemoRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/features': {
-      id: '/features'
-      path: '/features'
-      fullPath: '/features'
-      preLoaderRoute: typeof FeaturesRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/gdpr': {
@@ -604,6 +610,20 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AuthSignUpRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/features/': {
+      id: '/features/'
+      path: '/features'
+      fullPath: '/features/'
+      preLoaderRoute: typeof FeaturesIndexRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/features/$slug': {
+      id: '/features/$slug'
+      path: '/features/$slug'
+      fullPath: '/features/$slug'
+      preLoaderRoute: typeof FeaturesSlugRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/register/student': {
       id: '/register/student'
       path: '/register/student'
@@ -643,7 +663,6 @@ const rootRouteChildren: RootRouteChildren = {
   CommunityRoute: CommunityRoute,
   ContactRoute: ContactRoute,
   DemoRoute: DemoRoute,
-  FeaturesRoute: FeaturesRoute,
   GdprRoute: GdprRoute,
   PricingRoute: PricingRoute,
   PrivacyRoute: PrivacyRoute,
@@ -660,10 +679,12 @@ const rootRouteChildren: RootRouteChildren = {
   AuthResetPasswordRoute: AuthResetPasswordRoute,
   AuthSignInRoute: AuthSignInRoute,
   AuthSignUpRoute: AuthSignUpRoute,
+  FeaturesSlugRoute: FeaturesSlugRoute,
   RegisterStudentRoute: RegisterStudentRoute,
   RegisterTeacherRoute: RegisterTeacherRoute,
   AdminIndexRoute: AdminIndexRoute,
   AppIndexRoute: AppIndexRoute,
+  FeaturesIndexRoute: FeaturesIndexRoute,
   TeacherIndexRoute: TeacherIndexRoute,
   AppDocumentsIdRoute: AppDocumentsIdRoute,
 }

@@ -1,4 +1,5 @@
 import { Link } from "@tanstack/react-router";
+import { FestiveLogo } from "@/components/FestiveLogo";
 import { ArrowLeft, Home } from "lucide-react";
 
 export function NotFoundPage() {
@@ -7,7 +8,7 @@ export function NotFoundPage() {
       {/* Minimal Header with Logo */}
       <header className="w-full max-w-5xl mx-auto flex items-center justify-between">
         <Link to="/" className="inline-block transition-opacity hover:opacity-80">
-          <img src="/logo.png" alt="purelearn.ai" className="h-8 sm:h-9 w-auto" />
+          <FestiveLogo alt="purelearn.ai" className="h-8 sm:h-9 w-auto" />
         </Link>
       </header>
 

@@ -203,9 +203,9 @@ export function CoverflowCarousel({
                     {item.renderIllustration()}
                   </div>
 
-                  {/* Circular Emblem / Seal on bottom right (matching screenshot style) */}
-                  <div className="absolute bottom-2.5 right-2.5 z-20 h-10 w-10 md:h-11 md:w-11 rounded-full bg-white dark:bg-card border-2 border-primary/20 shadow-md flex items-center justify-center p-1">
-                    <div className="h-full w-full rounded-full border border-dashed border-primary/40 flex items-center justify-center text-primary text-xs font-black">
+                  {/* Circular Emblem / Seal on bottom right */}
+                  <div className="absolute bottom-2.5 right-2.5 z-20 h-10 w-10 md:h-11 md:w-11 rounded-full bg-card border border-border shadow-sm flex items-center justify-center p-1">
+                    <div className="h-full w-full rounded-full border border-dashed border-border flex items-center justify-center text-foreground text-xs font-black">
                       {item.sealIcon || "✦"}
                     </div>
                   </div>
@@ -231,10 +231,14 @@ export function CoverflowCarousel({
 
                   {/* Card Action Link */}
                   {item.linkTo && (
-                    <div className="pt-3 border-t border-border/40 mt-3 flex items-center justify-between text-xs font-bold text-primary hover:underline">
+                    <Link
+                      to={item.linkTo as any}
+                      onClick={(e) => e.stopPropagation()}
+                      className="group/link pt-3 border-t border-border/60 mt-3 flex items-center justify-between text-xs font-semibold text-foreground hover:opacity-80 transition-opacity"
+                    >
                       <span>{item.linkText || "Learn more"}</span>
-                      <ArrowRight className="h-3.5 w-3.5 transition-transform group-hover:translate-x-1" />
-                    </div>
+                      <ArrowRight className="h-3.5 w-3.5 transition-transform group-hover/link:translate-x-1" />
+                    </Link>
                   )}
                 </div>
               </div>

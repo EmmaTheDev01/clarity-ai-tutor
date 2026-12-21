@@ -46,6 +46,7 @@ import { toast } from "sonner";
 import { useCognitiveMode } from "@/hooks/use-cognitive-mode";
 import { useDailyReminders } from "@/hooks/use-daily-reminders";
 import { InteractiveAppTour, startAppTour } from "@/components/InteractiveAppTour";
+import { FestiveLogo } from "@/components/FestiveLogo";
 import { fetchStudentAccessibleMaterials, type LearningMaterial } from "@/lib/learning-materials";
 
 const nav = [
@@ -715,14 +716,13 @@ export function AppShell({
             title="Purelearn.ai"
           >
             {isCollapsed ? (
-              <img
-                src="/favicon.png"
+              <FestiveLogo
+                variant="icon"
                 alt="Purelearn.ai Logo"
                 className="h-8 w-8 object-contain shrink-0 transition-transform duration-200 hover:scale-105"
               />
             ) : (
-              <img
-                src="/logo.png"
+              <FestiveLogo
                 alt="Purelearn.ai Logo"
                 className="h-8 sm:h-9 w-auto max-w-[170px] object-contain shrink-0 transition-opacity duration-200"
               />
@@ -903,7 +903,7 @@ export function AppShell({
 
       {/* Main */}
       <div className="transition-all duration-300 lg:pl-16">
-        <header className="sticky top-0 z-20 border-b border-border bg-background/80 backdrop-blur">
+        <header className="sticky top-0 z-20 bg-background/85 backdrop-blur-md">
           <div className="flex h-16 items-center justify-between gap-4 px-6">
             <div className="flex min-w-0 items-center gap-3">
               <button

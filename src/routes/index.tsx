@@ -7,6 +7,7 @@ import { supabase } from "@/lib/supabase";
 import { useUserCount } from "@/hooks/useUserCount";
 import { HowItWorks } from "@/components/HowItWorks";
 import { HeroVideoMockup } from "@/components/HeroVideoMockup";
+import { FestiveLogo } from "@/components/FestiveLogo";
 import founderImg from "@/assets/founder.jpg";
 import workspaceLeftImg from "@/assets/workspace-left.jpg";
 import communitySessionImg from "@/assets/community-session.jpg";
@@ -95,15 +96,21 @@ function Nav() {
   }, []);
 
   return (
-    <header className={`sticky top-0 z-50 bg-background/80 backdrop-blur transition-all duration-200 ${isScrolled ? "border-b border-border shadow-sm" : "border-b border-transparent"}`}>
+    <header
+      className={`sticky top-0 z-50 border-b-0 transition-all duration-300 ${
+        isScrolled
+          ? "bg-background/85 backdrop-blur-md"
+          : "bg-background"
+      }`}
+    >
       {/* Noticeable top scroll progress indicator */}
       <div
-        className="absolute top-0 left-0 h-[2.5px] bg-black transition-all duration-75 ease-out z-50 pointer-events-none"
+        className="absolute top-0 left-0 h-[2px] bg-foreground/80 transition-all duration-75 ease-out z-50 pointer-events-none"
         style={{ width: `${scrollPercent}%` }}
       />
       <div className="mx-auto flex h-16 max-w-7xl items-center justify-between gap-4 px-6">
         <Link to="/" className="flex items-center" onClick={() => window.scrollTo({ top: 0, behavior: "smooth" })}>
-          <img src="/logo.png" alt="Purelearn.ai Logo" className="h-11 w-auto sm:h-12" />
+          <FestiveLogo alt="Purelearn.ai Logo" className="h-11 w-auto sm:h-12" />
         </Link>
         <div className="flex items-center gap-2">
           <Link
@@ -618,12 +625,12 @@ function FinalCTA({ userCountLabel }: { userCountLabel: string }) {
 
 function Footer() {
   return (
-    <footer className="border-t border-border bg-gradient-to-b from-white via-neutral-50 to-neutral-100/50 relative overflow-hidden">
+    <footer className="bg-gradient-to-b from-background via-background to-elevated/40 relative overflow-hidden">
       <div className="mx-auto max-w-7xl px-6 py-16 relative z-10">
         <div className="grid grid-cols-2 gap-8 md:grid-cols-5 items-start">
           <div className="col-span-2 space-y-4">
             <div className="flex items-center">
-              <img src="/logo.png" alt="Purelearn.ai Logo" className="h-12 w-auto" />
+              <FestiveLogo alt="Purelearn.ai Logo" className="h-12 w-auto" />
             </div>
             <p className="max-w-xs text-sm leading-relaxed text-muted-foreground">
               An adaptive Socratic learning engine designed for cognitive diversity, visual preference mapping, and conceptual STEM mastery.
@@ -634,7 +641,7 @@ function Footer() {
           <FooterCol title="Legal" links={["Terms & conditions", "Privacy policy", "GDPR"]} />
         </div>
 
-        <div className="mt-16 flex flex-col items-center justify-between gap-4 border-t border-border/80 pt-8 sm:flex-row">
+        <div className="mt-16 flex flex-col items-center justify-between gap-4 pt-8 sm:flex-row">
           <div className="flex flex-col gap-1 text-center sm:text-left">
             <p className="text-sm text-muted-foreground">
               © {new Date().getFullYear()} {APP}. All rights reserved.

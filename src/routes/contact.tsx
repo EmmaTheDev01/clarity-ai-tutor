@@ -1,4 +1,5 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
+import { FestiveLogo } from "@/components/FestiveLogo";
 import { useState } from "react";
 import { ArrowRight, ArrowUpRight, Check, Copy, Loader2, Mail, Phone } from "lucide-react";
 import { toast } from "sonner";
@@ -94,8 +95,7 @@ function ContactPage() {
             {/* Top Navigation */}
             <header className="mb-14 sm:mb-20 flex items-center justify-between">
               <Link to="/" className="inline-flex items-center group">
-                <img
-                  src="/logo.png"
+                <FestiveLogo
                   alt="Purelearn.ai"
                   className="h-9 sm:h-10 w-auto invert transition-opacity hover:opacity-90"
                 />

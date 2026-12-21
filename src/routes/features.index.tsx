@@ -1,4 +1,5 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
+import { FestiveLogo } from "@/components/FestiveLogo";
 import {
   ArrowRight,
   Headphones,
@@ -10,7 +11,7 @@ import {
 } from "lucide-react";
 import { ScrollReveal } from "@/components/ScrollReveal";
 
-export const Route = createFileRoute("/features")({
+export const Route = createFileRoute("/features/")({
   head: () => ({
     meta: [
       { title: "Features — Purelearn.ai" },
@@ -36,37 +37,43 @@ export const Route = createFileRoute("/features")({
 const CORE_FEATURES = [
   {
     icon: BookOpen,
-    title: "Socratic AI Tutor",
+    slug: "katex-stem",
+    title: "KaTeX STEM & Socratic Tutor",
     description:
       "Upload PDFs, notes, or links and work through concepts step-by-step with native KaTeX formulas and code explanations.",
   },
   {
     icon: HelpCircle,
-    title: "Dynamic Technical Quizzes",
+    slug: "spaced-flashcards",
+    title: "Spaced Repetition & Quizzes",
     description:
-      "Fresh, non-essay problem sets drawn across your entire material with code traces, calculations, and step-by-step walkthroughs.",
+      "Auto-generated active-recall flashcards and dynamic technical problem sets drawn across your entire material.",
   },
   {
     icon: Headphones,
-    title: "Socratic Audio Notes",
+    slug: "socratic-audio",
+    title: "Socratic Spoken Audio",
     description:
-      "Turn any document or study session into a natural, conversational spoken breakdown you can listen to anywhere.",
+      "Turn any document or study session into a natural, two-speaker conversational breakdown you can listen to anywhere.",
   },
   {
     icon: PenTool,
-    title: "Tablet Scratchpad",
+    slug: "tablet-scratchpad",
+    title: "Tablet Math Scratchpad",
     description:
       "Sketch equations and diagrams with touch or stylus and receive guided hints on your handwritten steps without spoiling answers.",
   },
   {
     icon: SlidersHorizontal,
-    title: "Cognitive Reading Modes",
+    slug: "cognitive-modes",
+    title: "Cognitive Diversity Modes",
     description:
       "Adapt typography, spacing, and contrast instantly with Standard, ADHD Focus, Dyslexia-Friendly, and Low-Light themes.",
   },
   {
     icon: Mic,
-    title: "Voice & @ Commands",
+    slug: "inchat-commands",
+    title: "In-Chat '@' Commands & Voice",
     description:
       "Dictate prompts hands-free or type @quiz, @flashcards, and @audio directly in chat for zero-friction study workflows.",
   },
@@ -94,10 +101,10 @@ function FeaturesPage() {
   return (
     <div className="min-h-screen bg-background text-foreground flex flex-col antialiased">
       {/* Minimal Header */}
-      <header className="sticky top-0 z-40 border-b border-border/70 bg-background/80 backdrop-blur">
+      <header className="sticky top-0 z-40 bg-background/85 backdrop-blur-md">
         <div className="mx-auto flex h-16 max-w-6xl items-center justify-between px-6">
           <Link to="/" className="flex items-center">
-            <img src="/logo.png" alt="Purelearn.ai" className="h-9 w-auto sm:h-10" />
+            <FestiveLogo alt="Purelearn.ai" className="h-9 w-auto sm:h-10" />
           </Link>
 
           <nav className="hidden md:flex items-center gap-7 text-sm text-muted-foreground">
@@ -170,17 +177,25 @@ function FeaturesPage() {
             <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-x-10 gap-y-12">
               {CORE_FEATURES.map((feature, idx) => (
                 <ScrollReveal key={feature.title} animation="fade-up" delay={idx * 50}>
-                  <div className="space-y-3">
+                  <Link
+                    to="/features/$slug"
+                    params={{ slug: feature.slug }}
+                    className="group block space-y-3"
+                  >
                     <div className="inline-flex h-9 w-9 items-center justify-center rounded-xl border border-border bg-elevated text-foreground">
                       <feature.icon className="h-4 w-4" />
                     </div>
-                    <h2 className="text-base font-semibold tracking-tight text-foreground">
+                    <h2 className="text-base font-semibold tracking-tight text-foreground group-hover:underline">
                       {feature.title}
                     </h2>
                     <p className="text-sm text-muted-foreground leading-relaxed">
                       {feature.description}
                     </p>
-                  </div>
+                    <span className="inline-flex items-center gap-1 text-xs font-medium text-foreground">
+                      Learn more
+                      <ArrowRight className="h-3.5 w-3.5 transition-transform group-hover:translate-x-0.5" />
+                    </span>
+                  </Link>
                 </ScrollReveal>
               ))}
             </div>

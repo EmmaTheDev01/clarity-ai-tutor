@@ -1,4 +1,5 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
+import { FestiveLogo } from "@/components/FestiveLogo";
 import { useState } from "react";
 import { ArrowRight, Calendar, Check, Loader2, Video } from "lucide-react";
 import {
@@ -134,10 +135,10 @@ function RequestDemoPage() {
   return (
     <div className="min-h-screen bg-background text-foreground flex flex-col antialiased">
       {/* Minimal Header */}
-      <header className="sticky top-0 z-40 border-b border-border/70 bg-background/80 backdrop-blur">
+      <header className="sticky top-0 z-40 bg-background/85 backdrop-blur-md">
         <div className="mx-auto flex h-16 max-w-6xl items-center justify-between px-6">
           <Link to="/" className="flex items-center">
-            <img src="/logo.png" alt="Purelearn.ai" className="h-9 w-auto sm:h-10" />
+            <FestiveLogo alt="Purelearn.ai" className="h-9 w-auto sm:h-10" />
           </Link>
           <div className="flex items-center gap-2.5">
             <Link

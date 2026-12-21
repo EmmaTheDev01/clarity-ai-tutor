@@ -1,4 +1,5 @@
 import { Link } from "@tanstack/react-router";
+import { FestiveLogo } from "@/components/FestiveLogo";
 import type { ReactNode } from "react";
 
 export function AuthShell({
@@ -16,9 +17,9 @@ export function AuthShell({
     <div className="grid min-h-screen grid-cols-1 lg:grid-cols-2">
       {/* Left: form */}
       <div className="flex flex-col">
-        <header className="flex items-center justify-between border-b border-border px-8 py-5">
+        <header className="flex items-center justify-between px-8 py-5">
           <Link to="/" className="flex items-center">
-            <img src="/logo.png" alt="Purelearn.ai Logo" className="h-11 w-auto sm:h-12" />
+            <FestiveLogo alt="Purelearn.ai Logo" className="h-11 w-auto sm:h-12" />
           </Link>
           <Link
             to="/"
