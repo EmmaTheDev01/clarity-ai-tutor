@@ -46,8 +46,8 @@ export const SUBSCRIPTION_TIERS: Record<string, SubscriptionTierConfig> = {
     name: "Pro Learner",
     tagline: "Unrestricted AI tutoring for ambitious students and power learners.",
     badge: "Recommended",
-    priceDisplay: "$15",
-    basePrice: 15,
+    priceDisplay: "$5",
+    basePrice: 5,
     period: "/ month",
     features: [
       { name: "Unlimited AI Socratic Prompts", included: true, highlight: true },

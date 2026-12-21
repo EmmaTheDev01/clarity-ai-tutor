@@ -215,7 +215,7 @@ function PricingPage() {
             <h3 className="text-lg font-bold text-foreground">Pro Learner</h3>
             <p className="mt-2 text-xs text-muted-foreground">Unrestricted tutoring for ambitious students.</p>
             <div className="my-6">
-              <span className="text-4xl font-extrabold text-foreground">$15</span>
+              <span className="text-4xl font-extrabold text-foreground">$5</span>
               <span className="text-muted-foreground text-xs font-medium ml-1">/ month</span>
             </div>
             <ul className="space-y-3.5 text-xs text-muted-foreground flex-1 mb-8">

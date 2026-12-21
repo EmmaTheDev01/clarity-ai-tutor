@@ -896,7 +896,7 @@ function PlanSection() {
                 <span className="text-sm font-bold text-primary font-mono">
                   {activeTier === "educator"
                     ? `$${calculateEducatorCustomPrice(customSeats)}/mo`
-                    : "$15/mo"}
+                    : "$5/mo"}
                 </span>
               )}
             </h4>
@@ -1028,7 +1028,7 @@ function PlanSection() {
               </p>
 
               <div className="my-5">
-                <span className="text-3xl font-black text-foreground">$15</span>
+                <span className="text-3xl font-black text-foreground">$5</span>
                 <span className="text-xs text-muted-foreground ml-1">/ month</span>
               </div>
 
@@ -1051,7 +1051,7 @@ function PlanSection() {
                 className="w-full text-xs font-bold py-2 rounded-full bg-primary text-primary-foreground hover:bg-primary/90 shadow-md transition-all flex items-center justify-center gap-1.5"
               >
                 {isUpdating ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : null}
-                {activeTier === "pro" ? "Active Subscription" : "Upgrade to Pro ($15/mo)"}
+                {activeTier === "pro" ? "Active Subscription" : "Upgrade to Pro ($5/mo)"}
                 {activeTier !== "pro" && <ArrowRight className="h-3.5 w-3.5" />}
               </Button>
             </div>

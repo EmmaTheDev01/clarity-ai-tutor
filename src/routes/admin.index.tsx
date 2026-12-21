@@ -447,7 +447,7 @@ function AdminPortal() {
 
             if (isActive) {
               if (plan === "pro" || plan === "premium") {
-                totalRevenue += 15;
+                totalRevenue += 5;
                 proCount += 1;
               } else if (plan === "educator" || plan === "custom") {
                 totalRevenue += 21; // Base estimate for 100 seats
@@ -1348,7 +1348,7 @@ function AdminPortal() {
         [
           ["Total System Users", totalUsers, "All registered user accounts"],
           ["Monthly Recurring Revenue ($)", mrrTotal, "Estimated MRR from active subscriptions"],
-          ["Pro Subscribers", activeProCount, "Active $15/mo student subscriptions"],
+          ["Pro Subscribers", activeProCount, "Active $5/mo student subscriptions"],
           [
             "Educator Subscribers",
             activeEducatorCount,
@@ -1732,7 +1732,7 @@ function AdminPortal() {
                               >
                                 {isPro && <CheckCircle2 className="h-3 w-3 text-primary" />}
                                 {isPro
-                                  ? "Pro Learner ($15)"
+                                  ? "Pro Learner ($5)"
                                   : isEducator
                                     ? "Educator Hub"
                                     : "Free Tier"}
@@ -2157,7 +2157,7 @@ function AdminPortal() {
                             >
                               {isPro && <CheckCircle2 className="h-3 w-3 text-primary" />}
                               {isPro
-                                ? "Pro Learner ($15)"
+                                ? "Pro Learner ($5)"
                                 : isEducator
                                   ? "Educator Hub"
                                   : "Free Tier"}
@@ -2315,7 +2315,7 @@ function AdminPortal() {
                 <div className="flex items-start justify-between">
                   <div>
                     <p className="text-[11px] font-mono uppercase tracking-wider text-muted-foreground">
-                      Pro Learners ($15/mo)
+                      Pro Learners ($5/mo)
                     </p>
                     <h3 className="mt-2 text-3xl font-black tracking-tight text-primary">
                       {activeProCount}
@@ -2327,7 +2327,7 @@ function AdminPortal() {
                 </div>
                 <div className="mt-4 pt-3 border-t border-border/60 text-xs text-muted-foreground flex justify-between">
                   <span>Unlimited Prompts</span>
-                  <span className="font-mono font-bold">${activeProCount * 15}/mo</span>
+                  <span className="font-mono font-bold">${activeProCount * 5}/mo</span>
                 </div>
               </Card>
 
@@ -2458,7 +2458,7 @@ function AdminPortal() {
                                 }`}
                               >
                                 {planKey === "pro" || planKey === "premium"
-                                  ? "Pro Learner ($15)"
+                                  ? "Pro Learner ($5)"
                                   : planKey === "educator" || planKey === "custom"
                                     ? "Educator Hub"
                                     : "Free Tier ($0)"}
@@ -2500,7 +2500,7 @@ function AdminPortal() {
                                     }
                                     disabled={isSubActionWorking}
                                     className="px-2 py-1 rounded border border-primary/30 bg-primary/10 hover:bg-primary/20 text-primary text-[10px] font-bold transition-colors disabled:opacity-50"
-                                    title="Upgrade user to Pro ($15/mo)"
+                                    title="Upgrade user to Pro ($5/mo)"
                                   >
                                     Grant Pro
                                   </button>

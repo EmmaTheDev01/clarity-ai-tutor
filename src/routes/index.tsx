@@ -471,8 +471,8 @@ const testimonials = [
   },
   {
     quote: "The generated quizzes are shockingly good. They target exactly what I don't know yet.",
-    name: "Daniel Weiss",
-    title: "Medical Resident",
+    name: "Claude Irankunda",
+    title: "Health Tech Founder",
   },
 ];
 
@@ -510,35 +510,35 @@ function Testimonials() {
 const faqs = [
   {
     q: "What formats are supported?",
-    a: "You can seamlessly upload PDF files, plain text documents, YouTube links, slide decks, and audio recordings. More formats are added regularly.",
+    a: "You can upload PDFs, Word documents, slide decks, images, audio, video, Markdown/text files, YouTube links, and web articles. You can also export your study notes, flashcard decks, and scratchpad guides as Excel (.xlsx) workbooks.",
   },
   {
     q: "How does Audio Notes work?",
-    a: "PureLearn synthesizes your notes and chat responses into spoken conceptual breakdowns between two knowledgeable educators. It clearly explains all underlying mechanisms and definitions without interrogation or quiz pressure.",
+    a: "PureLearn synthesizes your notes and chat responses into spoken conceptual breakdowns between two knowledgeable co-explainers. It clearly explains underlying mechanisms and definitions so you can revise hands-free anywhere.",
   },
   {
     q: "What is the Tablet Scratchpad?",
-    a: "The Scratchpad provides a low-latency digital canvas for iPad, tablets, and desktops. Write math equations, sketch diagrams, and click 'Analyze with AI' to automatically transform your visual notes into structured Socratic study guides.",
+    a: "The Scratchpad provides a low-latency vector canvas for iPad, tablets, and desktops with Apple Pencil and stylus support. Write math equations, sketch diagrams, and run AI Vision analysis to turn handwritten steps into structured Socratic study guides and LaTeX formulas.",
   },
   {
-    q: "How do in-chat '@' commands work?",
-    a: "When chatting with your tutor, simply type '@' to bring up the command menu. You can quickly trigger @quiz, @flashcards, @audio, or @all, and press Tab to complete the command instantly without breaking your concentration.",
+    q: "How do in-chat '@' commands and voice prompts work?",
+    a: "Type '@' in any chat to trigger @quiz (dynamic technical problem sets drawn from your entire material), @flashcards, @audio, or @all with Tab autocomplete—or use the microphone button to prompt your tutor by voice.",
   },
   {
     q: "Is there a free tier available?",
-    a: "Yes. The core setup is free to use with daily allocation limits for document parsing and chat queries. Upgrade any time for higher limits.",
+    a: "Yes — and right now you can enjoy all Pro features completely free without a subscription. Standard Pro Learner pricing is $5/month once subscriptions are enabled, with custom classroom plans for educators.",
   },
   {
     q: "How accurate are the answers?",
-    a: "Every answer links back to the exact source paragraph it was drawn from, so you can verify accuracy in one click before trusting it.",
+    a: "Every answer, quiz question, and flashcard is grounded directly in your uploaded study materials with clear step-by-step walkthroughs and native KaTeX math rendering so you can verify everything immediately.",
   },
   {
     q: "Is my data private?",
-    a: "Your uploaded materials are only used to power your workspace. We never train shared models on your content.",
+    a: "Your uploaded materials, notes, and chat histories are isolated to your workspace. We never train shared AI models on your private documents.",
   },
   {
     q: "Can I use it on my phone?",
-    a: "Yes — the web app is fully responsive and works on any modern browser, desktop or mobile.",
+    a: "Yes — PureLearn is available as a mobile app on iOS and Android, and everything stays synced with the web and desktop workspace so you can read notes, review flashcards, and chat on the go.",
   },
 ];
 
@@ -630,7 +630,7 @@ function Footer() {
         <div className="grid grid-cols-2 gap-8 md:grid-cols-5 items-start">
           <div className="col-span-2 space-y-4">
             <div className="flex items-center">
-              <FestiveLogo alt="Purelearn.ai Logo" className="h-12 w-auto" />
+              <FestiveLogo mobileWordmark alt="Purelearn.ai Logo" className="h-12 w-auto" />
             </div>
             <p className="max-w-xs text-sm leading-relaxed text-muted-foreground">
               An adaptive Socratic learning engine designed for cognitive diversity, visual preference mapping, and conceptual STEM mastery.
