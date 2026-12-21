@@ -630,7 +630,7 @@ function Footer() {
         <div className="grid grid-cols-2 gap-8 md:grid-cols-5 items-start">
           <div className="col-span-2 space-y-4">
             <div className="flex items-center">
-              <FestiveLogo mobileWordmark alt="Purelearn.ai Logo" className="h-12 w-auto" />
+              <FestiveLogo mobileWordmark alt="Purelearn.ai Logo" className="h-10 w-auto sm:h-12" />
             </div>
             <p className="max-w-xs text-sm leading-relaxed text-muted-foreground">
               An adaptive Socratic learning engine designed for cognitive diversity, visual preference mapping, and conceptual STEM mastery.
