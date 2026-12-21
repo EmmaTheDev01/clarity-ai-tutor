@@ -23,6 +23,7 @@ import {
 } from "lucide-react";
 import { useState, useEffect, useRef } from "react";
 import { supabase } from "@/lib/supabase";
+import { fetchStudentAccessibleMaterials } from "@/lib/learning-materials";
 import { CacheManager } from "@/lib/cache";
 import { toast } from "sonner";
 import { MarkdownRenderer } from "@/components/markdown";
@@ -697,15 +698,78 @@ function NotesPage() {
     }
   };
 
-  const handleEscalateToTutor = (note: Note) => {
-    localStorage.setItem("escalated_note_context", JSON.stringify({
-      title: note.title,
-      subject: note.subject,
-      content: note.content,
-      images: note.images || [],
-    }));
-    toast.success("Note context prepared. Loading Socratic AI Tutor...");
-    navigate({ to: "/app" as any });
+  const handleEscalateToTutor = async (note: Note) => {
+    let matchedMaterialId: string | undefined;
+
+    // 1. Check direct note -> material link saved when the note was created from a chat
+    try {
+      const rawMap = localStorage.getItem("purelearn_note_material_map");
+      if (rawMap) {
+        const map = JSON.parse(rawMap) as Record<string, string>;
+        const cleanTitle = (note.title || "").replace(/^Summary:\s*/i, "").trim().toLowerCase();
+        const cleanSubject = (note.subject || "").trim().toLowerCase();
+        matchedMaterialId =
+          map[note.id] ||
+          (cleanTitle ? map[`title:${cleanTitle}`] : undefined) ||
+          (cleanSubject ? map[`subject:${cleanSubject}`] : undefined);
+      }
+    } catch {
+      // ignore storage errors
+    }
+
+    // 2. Fallback: match against the user's materials by title or subject (handles older notes)
+    if (!matchedMaterialId) {
+      try {
+        const { data: sessionData } = await supabase.auth.getSession();
+        const uid = sessionData.session?.user?.id;
+        if (uid) {
+          const mats = await fetchStudentAccessibleMaterials(uid);
+          const cleanTitle = (note.title || "").replace(/^Summary:\s*/i, "").trim().toLowerCase();
+          const cleanSubject = (note.subject || "").trim().toLowerCase();
+
+          const exactMatch = mats.find((m) => {
+            const mt = (m.title || "").trim().toLowerCase();
+            return (cleanTitle && mt === cleanTitle) || (cleanSubject && mt === cleanSubject);
+          });
+          const partialMatch =
+            exactMatch ||
+            mats.find((m) => {
+              const mt = (m.title || "").trim().toLowerCase();
+              if (!mt) return false;
+              return (
+                (cleanTitle && (mt.includes(cleanTitle) || cleanTitle.includes(mt))) ||
+                (cleanSubject && cleanSubject !== "general" && (mt.includes(cleanSubject) || cleanSubject.includes(mt)))
+              );
+            });
+
+          if (partialMatch) {
+            matchedMaterialId = partialMatch.id;
+          }
+        }
+      } catch {
+        // best-effort fallback
+      }
+    }
+
+    localStorage.setItem(
+      "escalated_note_context",
+      JSON.stringify({
+        title: note.title,
+        subject: note.subject,
+        content: note.content,
+        images: note.images || [],
+        materialId: matchedMaterialId,
+      }),
+    );
+    toast.success(
+      matchedMaterialId
+        ? "Opening the original chat for this note..."
+        : "Note context prepared. Loading Socratic AI Tutor...",
+    );
+    navigate({
+      to: "/app",
+      search: matchedMaterialId ? { material: matchedMaterialId } : {},
+    });
   };
 
   // Close context menu on window click

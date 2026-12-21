@@ -33,6 +33,7 @@ import { geminiModel, generateGeminiText, streamGeminiText, generateGeminiStruct
 import { DragDropOverlay } from "@/components/drag-drop-overlay";
 import { toast } from "sonner";
 import { MarkdownRenderer } from "@/components/markdown";
+import { SafeChatInputPreview } from "@/components/SafeChatInputPreview";
 import { useCognitiveMode } from "@/hooks/use-cognitive-mode";
 import { ListSkeleton } from "@/components/ui/data-skeleton";
 import { detectVoiceCommand, VOICE_COMMAND_EXAMPLES } from "@/lib/voice-commands";
@@ -3195,14 +3196,28 @@ ${baseContent || "None provided."}
                                           images: noteImages.length > 0 ? noteImages : undefined,
                                         };
 
-                                        await supabase.from("notes").insert({
+                                        const { data: insertedNote } = await supabase.from("notes").insert({
                                           student_id: userData.user.id,
                                           title: noteTitle,
                                           subject: noteSubject,
                                           content: msg.text,
                                           is_ai_generated: true,
                                           images: newNote.images,
-                                        });
+                                        }).select("id").maybeSingle();
+
+                                        if (activeDoc?.id && activeDoc.id !== "general") {
+                                          try {
+                                            const rawMap = localStorage.getItem("purelearn_note_material_map");
+                                            const map: Record<string, string> = rawMap ? JSON.parse(rawMap) : {};
+                                            if (insertedNote?.id) map[insertedNote.id] = activeDoc.id;
+                                            map[newNote.id] = activeDoc.id;
+                                            if (noteTitle) map[`title:${noteTitle.trim().toLowerCase()}`] = activeDoc.id;
+                                            if (noteSubject) map[`subject:${noteSubject.trim().toLowerCase()}`] = activeDoc.id;
+                                            localStorage.setItem("purelearn_note_material_map", JSON.stringify(map));
+                                          } catch {
+                                            // best-effort mapping
+                                          }
+                                        }
 
                                         const stored = getStoredItem("digital_notebook", "[]");
                                         const currentNotes = stored ? JSON.parse(stored) : [];
@@ -3473,6 +3488,8 @@ ${baseContent || "None provided."}
                       </div>
                     </div>
                   )}
+
+                  <SafeChatInputPreview text={inputText} />
 
                   <Textarea
                     id="chat-input"

@@ -533,7 +533,7 @@ Each question must target a fundamental key concept, definition, or equation. Ea
 
   return (
     <AppShell title="Flashcard Decks">
-      <div className="flex flex-col gap-6 lg:flex-row">
+      <div className="flex flex-col gap-6 lg:flex-row lg:gap-8">
         {/* Left column: Decks List */}
         <div className="w-full lg:w-80 shrink-0 space-y-4">
           <div className="flex items-center justify-between">
@@ -554,7 +554,7 @@ Each question must target a fundamental key concept, definition, or equation. Ea
             </Button>
           </div>
 
-          <div className="space-y-2 max-h-[calc(100vh-220px)] overflow-y-auto pr-1">
+          <div className="space-y-2 max-h-[55vh] lg:max-h-[calc(100vh-260px)] overflow-y-auto overflow-x-hidden pl-1 pr-4 [scrollbar-gutter:stable] [scrollbar-width:thin] [&::-webkit-scrollbar]:w-[3px] [&::-webkit-scrollbar-track]:bg-transparent [&::-webkit-scrollbar-thumb]:rounded-full [&::-webkit-scrollbar-thumb]:bg-border">
             {visibleDecks.map((deck) => {
               const activeCount = deck.cards.filter((c: { q: string; a: string }) => !deletedCardKeys.has(`${deck.id}_${c.q}`)).length;
               const isSelected = selectedDeck && selectedDeck.id === deck.id;

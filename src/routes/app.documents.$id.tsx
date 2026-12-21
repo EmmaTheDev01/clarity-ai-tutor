@@ -25,6 +25,7 @@ import { LearningMaterial, mapMaterialRow, uploadLearningMaterial, appendFileToC
 import { generateGeminiText, streamGeminiText, generateGeminiStructured, GeminiContent } from "@/lib/gemini";
 import { toast } from "sonner";
 import { MarkdownRenderer } from "@/components/markdown";
+import { SafeChatInputPreview } from "@/components/SafeChatInputPreview";
 import { cleanMaterialText, sampleContent, extractMaterialHeadings } from "@/components/MaterialQuizModal";
 import { useCognitiveMode } from "@/hooks/use-cognitive-mode";
 import { useSpeechRecognition } from "@/hooks/use-speech-recognition";
@@ -1064,6 +1065,8 @@ You write responses that read like **award-winning university lecture notes** â€
             </div>
           </div>
         )}
+
+        <SafeChatInputPreview text={input} />
 
         <div className="flex items-end gap-2">
           <input
