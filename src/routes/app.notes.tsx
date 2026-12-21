@@ -789,7 +789,7 @@ function NotesPage() {
           setNoteMenuPos(pos);
           setNoteMenu({ x: e.clientX, y: e.clientY, note });
         }}
-        className={`cursor-pointer p-3.5 sm:p-4 transition text-left border relative group ${isSelected ? "border-primary ring-2 ring-primary/40 bg-primary/10 shadow-sm" : "border-border hover:bg-muted/40"
+        className={`cursor-pointer p-3.5 sm:p-4 transition text-left border relative group ${isSelected ? "border-foreground bg-elevated" : "border-border hover:bg-muted/40"
           }`}
       >
         <div className="flex items-start justify-between gap-2">
@@ -1314,7 +1314,7 @@ function NotesPage() {
               {/* Note Content — WYSIWYG Rich Editor with toolbar */}
               <div className="mt-6 flex-1 text-sm leading-relaxed text-foreground flex flex-col overflow-y-auto overflow-x-hidden pr-1 hide-scrollbar [scrollbar-width:none] [&::-webkit-scrollbar]:hidden notes-container notes-editor-container">
                 {activeNote.readOnly ? (
-                    <div className="text-foreground min-h-[300px] flex-1 rounded-2xl border border-border/80 bg-elevated/30 p-6 md:p-8 shadow-sm break-words overflow-x-hidden min-w-0">
+                    <div className="text-foreground min-h-[300px] flex-1 rounded-2xl border border-border/80 bg-elevated/30 p-6 md:p-8 break-words overflow-x-hidden min-w-0">
                       <MarkdownRenderer content={activeNote.content} cognitiveProfile={cognitiveProfile} />
                     </div>
                 ) : (

@@ -574,8 +574,8 @@ Each question must target a fundamental key concept, definition, or equation. Ea
                   onClick={() => selectDeck(deck)}
                   className={`group/deck relative cursor-pointer rounded-2xl p-3.5 transition-all duration-200 border text-left ${
                     isSelected
-                      ? "border-primary/50 bg-primary/[0.07] shadow-xs ring-1 ring-primary/25"
-                      : "border-border/70 bg-card hover:bg-muted/40 hover:border-border hover:shadow-2xs"
+                      ? "border-foreground bg-elevated"
+                      : "border-border/70 bg-card hover:bg-muted/40 hover:border-border"
                   }`}
                 >
                   <div className="flex items-center justify-between gap-2">
@@ -621,7 +621,7 @@ Each question must target a fundamental key concept, definition, or equation. Ea
         {/* Right column: Flashcard Workspace */}
         <div className="flex-1 min-w-0 flex flex-col items-center">
           {sessionCompleted ? (
-            <Card className="w-full max-w-2xl p-8 md:p-10 text-center border border-primary/30 bg-elevated/80 shadow-2xl rounded-2xl flex flex-col items-center justify-center animate-fade-in">
+            <Card className="w-full max-w-2xl p-8 md:p-10 text-center border border-border bg-card rounded-2xl flex flex-col items-center justify-center animate-fade-in">
               <div className="relative mb-4">
                 <SvgBadge type="Flashcard Ace" size={64} />
               </div>
@@ -728,7 +728,7 @@ Each question must target a fundamental key concept, definition, or equation. Ea
           ) : (
             <div className="w-full max-w-2xl space-y-6">
               {/* Stats Header */}
-              <div className="flex items-center justify-between text-xs font-extrabold text-muted-foreground bg-elevated/40 border border-border/50 px-4 py-3 rounded-xl shadow-inner w-full">
+              <div className="flex items-center justify-between text-xs font-semibold text-muted-foreground bg-elevated/40 border border-border/60 px-4 py-3 rounded-xl w-full">
                 <div className="flex items-center gap-2 truncate max-w-[240px]">
                   <BookOpen className="h-4 w-4 text-primary shrink-0" />
                   <span className="truncate font-semibold text-foreground" title={selectedDeck?.title}>
@@ -749,9 +749,9 @@ Each question must target a fundamental key concept, definition, or equation. Ea
               </div>
 
               {/* Progress Bar */}
-              <div className="h-1.5 w-full bg-muted border border-border/40 rounded-full overflow-hidden shadow-inner">
+              <div className="h-1.5 w-full bg-muted rounded-full overflow-hidden">
                 <div
-                  className="h-full bg-primary transition-all duration-300 rounded-full shadow-sm shadow-primary/30"
+                  className="h-full bg-primary transition-all duration-300 rounded-full"
                   style={{ width: `${progressPercent}%` }}
                 />
               </div>
@@ -763,7 +763,7 @@ Each question must target a fundamental key concept, definition, or equation. Ea
                     setShowAnswer(!showAnswer);
                   }
                 }}
-                className="group relative min-h-[340px] w-full cursor-pointer rounded-2xl border border-border bg-background shadow-xl hover:shadow-2xl transition-all duration-300 flex flex-col justify-between p-8 text-center select-none overflow-hidden before:absolute before:inset-x-0 before:top-0 before:h-1 before:bg-primary"
+                className="group relative min-h-[340px] w-full cursor-pointer rounded-2xl border border-border bg-card hover:border-foreground/30 transition-colors flex flex-col justify-between p-8 text-center select-none overflow-hidden before:absolute before:inset-x-0 before:top-0 before:h-1 before:bg-primary"
               >
                 <div className="text-[10px] font-black uppercase tracking-widest text-muted-foreground flex items-center justify-center gap-1.5">
                   <Layers className="h-4 w-4 text-primary" />

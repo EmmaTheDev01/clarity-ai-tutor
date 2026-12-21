@@ -91,17 +91,17 @@ function SettingsPage() {
     <AppShell title="Settings">
       <div className="flex w-full flex-col lg:flex-row gap-8 lg:gap-12 items-start py-4">
         {/* Navigation Sidebar */}
-        <nav className="flex flex-row overflow-x-auto pb-4 lg:pb-0 lg:flex-col gap-2 w-full lg:w-64 shrink-0 hide-scrollbar">
+        <nav className="flex flex-row overflow-x-auto pb-3 lg:pb-0 lg:flex-col gap-1 w-full lg:w-56 shrink-0 hide-scrollbar">
           {sections.map((s) => {
             const isActive = section === s;
             return (
               <button
                 key={s}
                 onClick={() => setSection(s)}
-                className={`flex items-center gap-3 shrink-0 lg:shrink w-auto lg:w-full rounded-lg px-4 py-2.5 text-left text-sm font-medium transition-all duration-200 ${
-                  isActive 
-                    ? "bg-primary/10 text-primary font-bold shadow-sm" 
-                    : "text-muted-foreground hover:bg-muted/60 hover:text-foreground"
+                className={`flex items-center gap-2.5 shrink-0 lg:shrink w-auto lg:w-full rounded-full px-4 py-2 text-left text-sm transition-colors ${
+                  isActive
+                    ? "bg-elevated text-foreground font-semibold"
+                    : "text-muted-foreground hover:bg-muted/60 hover:text-foreground font-medium"
                 }`}
               >
                 {s === "Profile" && <User className="h-4 w-4 shrink-0" />}
@@ -144,15 +144,14 @@ function Section({
   children: React.ReactNode;
 }) {
   return (
-    <div className="w-full max-w-4xl xl:max-w-5xl py-2 animate-fade-in lg:pr-12 xl:pr-24">
-      <div className="mb-6">
-        <h3 className="text-2xl font-extrabold tracking-tight text-foreground">
+    <div className="w-full max-w-4xl py-1 animate-fade-in">
+      <div className="pb-5 border-b border-border/60">
+        <h3 className="text-xl font-semibold tracking-tight text-foreground">
           {title}
         </h3>
-        <p className="mt-2 text-sm text-muted-foreground leading-relaxed">{description}</p>
+        <p className="mt-1 text-xs text-muted-foreground leading-relaxed">{description}</p>
       </div>
-      <div className="h-px bg-border/60 my-8" />
-      <div className="space-y-8">{children}</div>
+      <div className="pt-6 space-y-6">{children}</div>
     </div>
   );
 }
@@ -380,23 +379,23 @@ function ProfileSection() {
 
   return (
     <Section
-      title="Profile Information"
-      description="Review and customize your educational level and cognitive profiling modes."
+      title="Profile"
+      description="Manage your name, education level, and cognitive reading preference."
     >
-      <div className="flex items-center gap-5 p-4 rounded-md bg-elevated/40 border border-border">
-        <div className="relative group cursor-pointer overflow-hidden rounded-full h-16 w-16 border-2 border-primary/20 ">
+      <div className="flex items-center gap-4 p-4 rounded-xl bg-card border border-border">
+        <div className="relative group cursor-pointer overflow-hidden rounded-full h-14 w-14 border border-border shrink-0">
           {profile.avatarUrl ? (
             <img
               src={profile.avatarUrl}
               alt=""
-              className="h-full w-full object-cover group-hover:opacity-80 transition duration-300"
+              className="h-full w-full object-cover group-hover:opacity-80 transition"
             />
           ) : (
-            <div className="flex h-full w-full items-center justify-center bg-gradient-to-tr from-primary/15 to-primary/5 text-base font-bold text-primary group-hover:opacity-80 transition duration-300">
+            <div className="flex h-full w-full items-center justify-center bg-elevated text-sm font-semibold text-foreground">
               {profile.name.substring(0, 2).toUpperCase()}
             </div>
           )}
-          <label className="absolute inset-0 flex items-center justify-center bg-black/50 opacity-0 group-hover:opacity-100 transition-opacity duration-300 cursor-pointer">
+          <label className="absolute inset-0 flex items-center justify-center bg-black/50 opacity-0 group-hover:opacity-100 transition-opacity cursor-pointer">
             <Upload className="h-4 w-4 text-white" />
             <input
               type="file"
@@ -406,16 +405,15 @@ function ProfileSection() {
             />
           </label>
         </div>
-        <div>
-          <h4 className="text-lg font-bold tracking-tight text-foreground flex items-center gap-2">
-            Scholar Identity <span className="h-2 w-2 rounded-full bg-emerald-500 animate-pulse  shadow-emerald-500" />
-          </h4>
+        <div className="min-w-0">
+          <h4 className="text-sm font-semibold text-foreground truncate">{profile.name || "Your Profile"}</h4>
+          <p className="text-xs text-muted-foreground truncate mt-0.5">{profile.email}</p>
         </div>
       </div>
 
-      <div className="grid grid-cols-1 gap-5 md:grid-cols-2">
-        <div className="space-y-2">
-          <Label htmlFor="name" className="text-sm font-medium text-muted-foreground">
+      <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
+        <div className="space-y-1.5">
+          <Label htmlFor="name" className="text-xs font-medium text-muted-foreground">
             Full name
           </Label>
           <Input
@@ -423,27 +421,27 @@ function ProfileSection() {
             value={profile.name}
             onChange={(e) => setProfile({ ...profile, name: e.target.value })}
             onBlur={() => saveProfileData(profile)}
-            className="text-xs bg-background/40 border-border/80 focus:border-primary/50 focus:ring-1 focus:ring-primary/20 rounded-md"
+            className="text-xs bg-card border-border rounded-xl"
           />
         </div>
-        <div className="space-y-2">
-          <Label htmlFor="email" className="text-sm font-medium text-muted-foreground">
-            Registered Email
+        <div className="space-y-1.5">
+          <Label htmlFor="email" className="text-xs font-medium text-muted-foreground">
+            Email
           </Label>
           <Input
             id="email"
             type="email"
             value={profile.email}
             disabled
-            className="text-xs opacity-60 bg-muted/30 cursor-not-allowed border-border/40 rounded-md"
+            className="text-xs opacity-60 bg-muted/40 cursor-not-allowed border-border rounded-xl"
           />
         </div>
       </div>
 
-      <div className="grid grid-cols-1 gap-5 md:grid-cols-2">
-        <div className="space-y-2">
-          <Label className="text-sm font-medium text-muted-foreground">
-            Level of Education
+      <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
+        <div className="space-y-1.5">
+          <Label className="text-xs font-medium text-muted-foreground">
+            Education level
           </Label>
           <select
             value={profile.educationLevel}
@@ -452,7 +450,7 @@ function ProfileSection() {
               setProfile(updated);
               saveProfileData(updated);
             }}
-            className="w-full rounded-md border border-border/80 bg-background/40 px-3 py-2.5 text-xs text-foreground focus:border-primary/50 focus:outline-none focus:ring-1 focus:ring-primary/20"
+            className="w-full rounded-xl border border-border bg-card px-3 py-2.5 text-xs text-foreground focus:border-foreground focus:outline-none"
           >
             <option value="High School">High School</option>
             <option value="Undergraduate">Undergraduate</option>
@@ -460,30 +458,30 @@ function ProfileSection() {
             <option value="Doctorate">Doctorate</option>
           </select>
         </div>
-        <div className="space-y-2">
-          <Label className="text-sm font-medium text-muted-foreground">
-            Grade / GPA Level
+        <div className="space-y-1.5">
+          <Label className="text-xs font-medium text-muted-foreground">
+            Year / Grade
           </Label>
           <Input
             value={profile.gradeLevel}
             onChange={(e) => setProfile({ ...profile, gradeLevel: e.target.value })}
             onBlur={() => saveProfileData(profile)}
             placeholder="e.g. 2nd Year, 3.8 GPA"
-            className="text-xs bg-background/40 border-border/80 focus:border-primary/50 focus:ring-1 focus:ring-primary/20 rounded-md"
+            className="text-xs bg-card border-border rounded-xl"
           />
         </div>
       </div>
 
-      <div className="space-y-2.5">
-        <Label className="text-sm font-medium text-muted-foreground">
-          Cognitive Presentation Mode
+      <div className="space-y-2">
+        <Label className="text-xs font-medium text-muted-foreground">
+          Cognitive reading mode
         </Label>
         <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
           {[
-            { id: "standard", title: "Standard", desc: "Balanced structure.", accent: "border-primary bg-primary/5" },
-            { id: "adhd", title: "ADHD Focus", desc: "Gamified reward checks.", accent: "border-amber-500/40 bg-amber-500/5 text-amber-500" },
-            { id: "dyslexia", title: "Dyslexia Friendly", desc: "Bionic reading sepia filter.", accent: "border-orange-500/40 bg-orange-500/5 text-orange-500" },
-            { id: "sensory", title: "Sensory Mode", desc: "Low-stimulus dark theme.", accent: "border-indigo-500/40 bg-indigo-500/5 text-indigo-500" },
+            { id: "standard", title: "Standard", desc: "Balanced structure." },
+            { id: "adhd", title: "ADHD Focus", desc: "Bionic reading anchors." },
+            { id: "dyslexia", title: "Dyslexia Friendly", desc: "Wider spacing & clarity." },
+            { id: "sensory", title: "Sensory Mode", desc: "Low-stimulus contrast." },
           ].map((mode) => {
             const isSelected = profile.cognitiveProfile === mode.id;
             return (
@@ -495,95 +493,124 @@ function ProfileSection() {
                   setProfile(updated);
                   saveProfileData(updated);
                 }}
-                className={`p-4 rounded-md border text-left text-xs transition-all duration-300 hover:scale-[1.01] h-full flex flex-col justify-between ${
+                className={`p-4 rounded-xl border text-left text-xs transition-colors h-full flex flex-col justify-between ${
                   isSelected
-                    ? `${mode.accent} font-semibold  shadow-primary/5`
-                    : "border-border/60 bg-background/30 text-muted-foreground hover:bg-muted/40 hover:border-border"
+                    ? "border-foreground bg-elevated text-foreground"
+                    : "border-border bg-card text-muted-foreground hover:border-foreground/30"
                 }`}
               >
                 <div className="font-semibold text-foreground">{mode.title}</div>
-                <div className="text-xs opacity-80 mt-1.5 leading-relaxed">{mode.desc}</div>
+                <div className="text-xs text-muted-foreground mt-1 leading-relaxed">{mode.desc}</div>
               </button>
             );
           })}
         </div>
       </div>
 
-      {/* Achievement Badges & Mastery Vault (App Colors: Black, White, Orange) */}
+      {/* Achievement Badges */}
       <div id="badges" className="space-y-4 pt-6 border-t border-border/60 scroll-mt-6">
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
           <div>
-            <h4 className="text-sm font-bold uppercase tracking-wider text-foreground flex items-center gap-2">
-              <Award className="h-4 w-4 text-orange-500" />
-              <span>Achievement Badges & Mastery Vault</span>
+            <h4 className="text-sm font-semibold text-foreground flex items-center gap-2">
+              <Award className="h-4 w-4 text-foreground" />
+              <span>Achievement Badges</span>
             </h4>
-            <p className="text-xs text-muted-foreground mt-1">
-              Earn badges through consecutive study streaks, quiz mastery, and knowledge investments.
+            <p className="text-xs text-muted-foreground mt-0.5">
+              Earned through study streaks, quiz mastery, and consistent practice.
             </p>
           </div>
-          <div className="shrink-0">
-            <span className="text-xs font-bold text-orange-500 bg-orange-500/10 border border-orange-500/30 px-3 py-1 rounded-full inline-flex items-center gap-1.5">
-              <span>{userStats.unlockedBadges.length} of {ALL_PLATFORM_BADGES.length} Unlocked</span>
-            </span>
-          </div>
+          <span className="text-xs font-semibold text-primary-foreground bg-primary px-3 py-1 rounded-full shrink-0 w-fit">
+            {userStats.unlockedBadges.length} / {ALL_PLATFORM_BADGES.length} unlocked
+          </span>
+        </div>
+
+        {/* Minimal Progress Bar */}
+        <div className="h-1.5 w-full rounded-full bg-muted overflow-hidden">
+          <div
+            className="h-full rounded-full bg-primary transition-all duration-500"
+            style={{
+              width: `${Math.round(
+                (userStats.unlockedBadges.length / Math.max(1, ALL_PLATFORM_BADGES.length)) * 100,
+              )}%`,
+            }}
+          />
         </div>
 
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3.5">
-          {ALL_PLATFORM_BADGES.map((badge) => {
-            const isUnlocked = userStats.unlockedBadges.includes(badge.id);
-            return (
-              <div
-                key={badge.id}
-                className={`p-4 rounded-xl border transition-all flex items-start space-x-3.5 ${
-                  isUnlocked
-                    ? "bg-card border-orange-500/40 shadow-xs hover:border-orange-500/60 dark:bg-[#121214] dark:border-orange-500/40"
-                    : "bg-muted/15 border-border/60 opacity-60"
-                }`}
-              >
-                <div className="shrink-0 pt-0.5">
-                  <div className={`p-1.5 rounded-xl transition-all ${
+          {[...ALL_PLATFORM_BADGES]
+            .sort((a, b) => {
+              const aUnlocked = userStats.unlockedBadges.includes(a.id) ? 1 : 0;
+              const bUnlocked = userStats.unlockedBadges.includes(b.id) ? 1 : 0;
+              return bUnlocked - aUnlocked;
+            })
+            .map((badge) => {
+              const isUnlocked = userStats.unlockedBadges.includes(badge.id);
+              return (
+                <div
+                  key={badge.id}
+                  className={`relative overflow-hidden p-4 rounded-xl border transition-all duration-200 flex items-start gap-3.5 ${
                     isUnlocked
-                      ? "bg-muted/40 dark:bg-zinc-950 border border-border/60 dark:border-orange-500/20 shadow-xs"
-                      : "bg-muted/20 border border-border/40"
-                  }`}>
-                    <SvgBadge type={badge.badgeType} size={44} disabled={!isUnlocked} />
+                      ? "bg-card border-foreground/25 shadow-sm ring-1 ring-foreground/5 hover:border-foreground/45 hover:-translate-y-0.5"
+                      : "bg-muted/20 border-border/50 opacity-50 grayscale"
+                  }`}
+                >
+                  <div
+                    className={`shrink-0 p-2 rounded-xl border ${
+                      isUnlocked
+                        ? "bg-elevated border-border shadow-xs"
+                        : "bg-muted/40 border-border/40"
+                    }`}
+                  >
+                    <SvgBadge type={badge.badgeType} size={46} disabled={!isUnlocked} />
+                  </div>
+                  <div className="min-w-0 flex-1 space-y-1">
+                    <div className="flex items-center justify-between gap-1.5">
+                      <h5
+                        className={`text-xs font-bold truncate ${
+                          isUnlocked ? "text-foreground" : "text-muted-foreground"
+                        }`}
+                      >
+                        {badge.title}
+                      </h5>
+                      {isUnlocked ? (
+                        <span className="inline-flex items-center gap-1 text-[10px] font-semibold px-2 py-0.5 rounded-full bg-primary text-primary-foreground shrink-0">
+                          <Check className="h-2.5 w-2.5" />
+                          Active
+                        </span>
+                      ) : (
+                        <span className="text-[10px] text-muted-foreground flex items-center gap-1 shrink-0">
+                          <Lock className="w-2.5 h-2.5" /> Locked
+                        </span>
+                      )}
+                    </div>
+                    <p
+                      className={`text-[11px] leading-snug line-clamp-2 ${
+                        isUnlocked ? "text-foreground/80" : "text-muted-foreground"
+                      }`}
+                    >
+                      {badge.description}
+                    </p>
+                    <p
+                      className={`text-[10px] font-medium ${
+                        isUnlocked ? "text-foreground" : "text-muted-foreground/75"
+                      }`}
+                    >
+                      {badge.unlockCriteria}
+                    </p>
                   </div>
                 </div>
-                <div className="min-w-0 flex-1 space-y-1">
-                  <div className="flex items-center justify-between gap-1">
-                    <h5 className={`text-xs font-bold truncate ${isUnlocked ? "text-foreground" : "text-muted-foreground"}`}>
-                      {badge.title}
-                    </h5>
-                    {isUnlocked ? (
-                      <span className="text-[9px] font-extrabold uppercase px-1.5 py-0.5 rounded bg-orange-500 text-white shrink-0">
-                        Unlocked
-                      </span>
-                    ) : (
-                      <span className="text-[9px] font-semibold text-muted-foreground flex items-center gap-1 shrink-0">
-                        <Lock className="w-2.5 h-2.5" /> Locked
-                      </span>
-                    )}
-                  </div>
-                  <p className="text-[11px] text-muted-foreground leading-tight line-clamp-2">
-                    {badge.description}
-                  </p>
-                  <p className={`text-[10px] font-medium leading-tight ${isUnlocked ? "text-orange-600 dark:text-orange-400 font-semibold" : "text-muted-foreground/80 italic"}`}>
-                    {badge.unlockCriteria}
-                  </p>
-                </div>
-              </div>
-            );
-          })}
+              );
+            })}
         </div>
       </div>
 
-      <div className="flex justify-end items-center gap-3 pt-4">
+      <div className="flex justify-end items-center gap-3 pt-2">
         {saveSuccess && (
-          <span className="text-xs font-bold text-emerald-500 flex items-center gap-1 animate-fade-in">
-            <Check className="h-3.5 w-3.5" /> Profile saved successfully!
+          <span className="text-xs font-medium text-foreground flex items-center gap-1 animate-fade-in">
+            <Check className="h-3.5 w-3.5" /> Saved
           </span>
         )}
-        <Button onClick={handleSave} disabled={isSaving} className="text-xs font-semibold py-2.5 px-5 rounded-full transition-all duration-200">
+        <Button onClick={handleSave} disabled={isSaving} className="text-xs font-medium py-2 px-5 rounded-full">
           {isSaving ? "Saving..." : "Save changes"}
         </Button>
       </div>
@@ -593,162 +620,42 @@ function ProfileSection() {
 
 function PreferencesSection() {
   return (
-    <div className="space-y-6">
-      <Section
-        title="System Preferences"
-        description="Fine-tune how the Socratic AI model provides support guidelines."
-      >
+    <Section
+      title="Preferences"
+      description="Control how your AI tutor formats citations, summaries, and study reports."
+    >
+      <div className="divide-y divide-border/50 rounded-xl border border-border bg-card px-5">
         {[
           {
             k: "Cite source materials by default",
-            v: "Automatically append citations referencing page numbers and video stamps.",
+            v: "Append citations referencing page numbers and sections in answers.",
           },
           {
-            k: "Ingestion auto-summaries",
-            v: "Generate core summaries dynamically upon uploading learning items.",
+            k: "Auto-generate study summaries",
+            v: "Synthesize structured study notes automatically when uploading materials.",
           },
           {
-            k: "Weekly progress audit report",
-            v: "Receive performance breakdown notifications every Sunday.",
+            k: "Weekly progress digest",
+            v: "Receive a concise summary of your learning progress every Sunday.",
+          },
+          {
+            k: "ADHD visual scaling",
+            v: "Enlarge headings, increase spacing, and highlight key steps by default.",
           },
         ].map((p, i) => (
           <div
             key={p.k}
-            className={`flex items-center justify-between gap-6 py-1 ${i > 0 ? "border-t border-border/30 pt-5" : ""}`}
+            className="flex items-center justify-between gap-6 py-4"
           >
             <div>
-              <div className="text-xs font-bold uppercase tracking-wider text-foreground">{p.k}</div>
-              <div className="text-xs text-muted-foreground mt-1 leading-relaxed">{p.v}</div>
+              <div className="text-sm font-medium text-foreground">{p.k}</div>
+              <div className="text-xs text-muted-foreground mt-0.5 leading-relaxed">{p.v}</div>
             </div>
-            <Toggle defaultOn={i !== 2} />
+            <Toggle defaultOn={i < 2} />
           </div>
         ))}
-
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-5 pt-4">
-        <div className="p-6 md:p-8 bg-background border border-border rounded-md  flex flex-col justify-between h-full">
-          <div>
-            <div className="text-xs font-bold uppercase tracking-wider text-foreground">ADHD Visual Scaling</div>
-            <p className="mt-2 text-xs text-muted-foreground leading-relaxed">
-              Enlarge text headings, increase layout margins, and show prominent checkmarks by default.
-            </p>
-          </div>
-          <div className="mt-5 flex items-center justify-between">
-            <span className="text-xs font-semibold text-muted-foreground">Status: Disabled</span>
-            <Toggle />
-          </div>
-        </div>
-
-        <GeminiApiKeyCard />
       </div>
-      </Section>
-    </div>
-  );
-}
-
-import { isAdminUser, saveSystemApiKeyToDb, fetchSystemApiKeyFromDb } from "@/lib/gemini";
-
-function GeminiApiKeyCard() {
-  const [apiKey, setApiKey] = useState("");
-  const [isSaved, setIsSaved] = useState(false);
-  const [isSaving, setIsSaving] = useState(false);
-  const admin = isAdminUser();
-
-  useEffect(() => {
-    const loadKey = async () => {
-      const dbKey = await fetchSystemApiKeyFromDb();
-      const saved = dbKey || localStorage.getItem("system_gemini_api_key") || localStorage.getItem("custom_gemini_api_key") || import.meta.env.VITE_GEMINI_API_KEY || "";
-      setApiKey(saved);
-    };
-    loadKey();
-  }, []);
-
-  const handleSave = async () => {
-    if (!admin) return;
-    setIsSaving(true);
-    const res = await saveSystemApiKeyToDb(apiKey);
-    setIsSaving(false);
-
-    if (res.success) {
-      setIsSaved(true);
-      toast.success("Gemini API Key saved to database!");
-      setTimeout(() => setIsSaved(false), 2000);
-    } else {
-      toast.error(`Save error: ${res.error || "Failed to save key."}`);
-    }
-  };
-
-  const isValidFormat = apiKey.trim().startsWith("AIzaSy");
-
-  if (!admin) {
-    return (
-      <div className="p-6 md:p-8 bg-background border border-border rounded-md flex flex-col justify-between h-full col-span-1 md:col-span-2">
-        <div>
-          <div className="flex items-center justify-between">
-            <div className="text-xs font-bold uppercase tracking-wider text-foreground">API Credentials (.env Default)</div>
-            <span className="text-xs font-semibold px-2 py-0.5 rounded bg-muted text-muted-foreground">Managed by System Admin</span>
-          </div>
-          <p className="mt-2 text-xs text-muted-foreground leading-relaxed">
-            All AI tutor queries use the global system environment configuration (<code className="px-1 py-0.5 rounded bg-muted font-mono text-[11px]">.env</code>). System credentials are configured globally by administrators.
-          </p>
-        </div>
-        <div className="mt-4 pt-3 border-t border-border/40 flex items-center justify-between text-xs text-muted-foreground">
-          <span>Active Provider: Google Gemini API</span>
-          <span className="font-mono text-[11px] text-green-600 dark:text-green-400 font-semibold">Active (.env)</span>
-        </div>
-      </div>
-    );
-  }
-
-  return (
-    <div className="p-6 md:p-8 bg-background border border-border rounded-md flex flex-col justify-between h-full col-span-1 md:col-span-2">
-      <div>
-        <div className="flex items-center justify-between">
-          <div className="text-xs font-bold uppercase tracking-wider text-foreground">Google Gemini API Key (Admin Control)</div>
-          <a
-            href="https://aistudio.google.com/app/apikey"
-            target="_blank"
-            rel="noreferrer"
-            className="text-xs font-semibold text-primary hover:underline flex items-center gap-1"
-          >
-            Get Free Key (Google AI Studio) →
-          </a>
-        </div>
-        <p className="mt-2 text-xs text-muted-foreground leading-relaxed">
-          Google Gemini API keys start with <code className="px-1 py-0.5 rounded bg-muted font-mono text-[11px]">AIzaSy</code>. As a System Administrator, you can set a custom API key override below.
-        </p>
-
-        <div className="mt-4 flex flex-col sm:flex-row items-stretch sm:items-center gap-2">
-          <input
-            type="password"
-            value={apiKey}
-            onChange={(e) => setApiKey(e.target.value)}
-            placeholder="AIzaSy..."
-            className="flex-1 px-3 py-2 rounded-md border border-border bg-card text-foreground text-xs font-mono focus:outline-none focus:ring-1 focus:ring-primary"
-          />
-          <button
-            onClick={handleSave}
-            className="px-4 py-2 rounded-full bg-primary text-primary-foreground text-xs font-bold hover:opacity-90 transition-opacity flex items-center justify-center gap-1.5 shrink-0"
-          >
-            {isSaved ? <Check className="h-3.5 w-3.5" /> : <Save className="h-3.5 w-3.5" />}
-            Save Key
-          </button>
-        </div>
-
-        {apiKey && (
-          <div className="mt-3 text-[11px] flex items-center gap-1.5">
-            {isValidFormat ? (
-              <span className="text-green-600 dark:text-green-400 font-medium flex items-center gap-1">
-                <Check className="h-3 w-3" /> Valid Google API Key format (starts with AIzaSy)
-              </span>
-            ) : (
-              <span className="text-amber-600 dark:text-amber-400 font-medium flex items-center gap-1">
-                <AlertTriangle className="h-3 w-3" /> Note: Official Google Gemini keys start with "AIzaSy". Current key might return 401 Unauthorized.
-              </span>
-            )}
-          </div>
-        )}
-      </div>
-    </div>
+    </Section>
   );
 }
 
@@ -873,285 +780,224 @@ function PlanSection() {
   }
 
   const periodInfo = formatPeriodEnd(subscription?.current_period_end);
-  const isEducatorOrTeacher = userRole === "teacher" || activeTier === "educator";
+  const normalizedTier: "free" | "pro" | "educator" =
+    activeTier === "premium" || activeTier === "pro"
+      ? "pro"
+      : activeTier === "educator"
+        ? "educator"
+        : "free";
+  const isEducatorOrTeacher = userRole === "teacher" || normalizedTier === "educator";
 
   return (
     <Section
-      title="Subscription & Billing Hub"
-      description="Manage your learning tier, review billing intervals, and inspect unlocked AI tutor features."
+      title="Billing & Plan"
+      description="View your current plan and explore available tiers."
     >
-      {/* ── Free Pro Access Banner ── */}
-      <div className="mb-5 rounded-xl border border-emerald-500/30 bg-emerald-500/10 p-4 text-xs leading-relaxed text-foreground">
-        <p className="font-semibold">
-          Pro features are unlocked for free right now — no subscription needed!
+      {/* ── Free Pro Access Notice ── */}
+      <div className="mb-6 rounded-xl border border-border bg-elevated px-5 py-4 text-xs leading-relaxed">
+        <p className="font-semibold text-foreground">
+          Pro features are unlocked for free right now — no subscription needed.
         </p>
         <p className="mt-1 text-muted-foreground">
-          You can enjoy all Pro tutoring tools, quizzes, flashcards, and study notes without a subscription for now.{" "}
+          Enjoy all Pro tutoring tools, quizzes, flashcards, and study notes without a subscription for now.{" "}
           <span className="font-medium text-foreground">Good luck!</span>
         </p>
       </div>
 
-      {/* ── Active Subscription Summary Card ── */}
-      <div className="p-6 md:p-7 rounded-xl border border-border bg-gradient-to-br from-card via-card/90 to-primary/5 shadow-sm">
-        <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
-          <div className="space-y-1.5">
-            <div className="flex items-center gap-2.5">
-              <span className="text-xs font-mono font-semibold uppercase tracking-wider text-muted-foreground">
-                Current Plan
-              </span>
-              <span
-                className={`inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[10px] font-extrabold uppercase tracking-wide border ${
-                  subscription?.status === "canceled"
-                    ? "bg-amber-500/10 text-amber-600 dark:text-amber-400 border-amber-500/30"
-                    : activeTier !== "free"
-                    ? "bg-primary/10 text-primary border-primary/30"
-                    : "bg-muted text-muted-foreground border-border"
-                }`}
-              >
-                <Zap className="h-3 w-3" />
-                {subscription?.status === "canceled" ? "Cancels at period end" : "Active"}
-              </span>
-            </div>
-            <h4 className="text-2xl font-black tracking-tight text-foreground flex items-center gap-2">
-              {SUBSCRIPTION_TIERS[activeTier]?.name || "Free Tier"}
-              {activeTier !== "free" && (
-                <span className="text-sm font-bold text-primary font-mono">
-                  {activeTier === "educator"
-                    ? `$${calculateEducatorCustomPrice(customSeats)}/mo`
-                    : "$5/mo"}
-                </span>
-              )}
+      {/* ── Current Plan Summary ── */}
+      <div className="rounded-xl border border-border bg-card p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+        <div>
+          <div className="flex items-center gap-2">
+            <span className="text-xs text-muted-foreground">Current plan</span>
+            <span className="rounded-full border border-border bg-elevated px-2.5 py-0.5 text-[11px] font-medium text-foreground">
+              {subscription?.status === "canceled" ? "Cancels at period end" : "Active"}
+            </span>
+          </div>
+          <div className="mt-1.5 flex items-baseline gap-2">
+            <h4 className="text-xl font-semibold tracking-tight text-foreground">
+              {SUBSCRIPTION_TIERS[normalizedTier]?.name || "Free Tier"}
             </h4>
-            <p className="text-xs text-muted-foreground leading-relaxed">
-              {SUBSCRIPTION_TIERS[activeTier]?.tagline}
-            </p>
+            <span className="text-xs text-muted-foreground">
+              {normalizedTier === "free"
+                ? "$0 / lifetime"
+                : normalizedTier === "educator"
+                  ? `$${calculateEducatorCustomPrice(customSeats)} / month`
+                  : "$5 / month"}
+            </span>
           </div>
+        </div>
 
-          <div className="flex flex-col sm:flex-row items-start sm:items-center gap-3 pt-2 md:pt-0">
-            {activeTier !== "free" && (
-              <div className="text-left md:text-right">
-                <div className="text-[11px] text-muted-foreground flex items-center md:justify-end gap-1 font-mono">
-                  <Calendar className="h-3.5 w-3.5" />
-                  Renewal: {periodInfo.formattedDate}
-                </div>
-                <div className="text-xs font-semibold text-foreground mt-0.5">
-                  {periodInfo.daysRemaining} days left in cycle
-                </div>
-              </div>
-            )}
-
-            <div className="flex items-center gap-2 shrink-0">
-              {activeTier !== "free" && subscription?.status !== "canceled" && (
-                <button
-                  onClick={handleCancelPlan}
-                  disabled={isUpdating}
-                  className="px-3 py-1.5 rounded-full border border-border bg-background hover:bg-muted text-xs font-bold text-muted-foreground hover:text-foreground transition disabled:opacity-50"
-                >
-                  Cancel Plan
-                </button>
-              )}
-              {activeTier !== "free" && (
-                <button
-                  onClick={handleExtendMonth}
-                  disabled={isUpdating}
-                  className="px-3 py-1.5 rounded-full border border-primary/30 bg-primary/10 text-primary hover:bg-primary/20 text-xs font-bold transition flex items-center gap-1.5 disabled:opacity-50"
-                >
-                  <Calendar className="h-3.5 w-3.5" />
-                  +1 Month
-                </button>
-              )}
+        {normalizedTier !== "free" && (
+          <div className="flex flex-wrap items-center gap-3">
+            <div className="text-left sm:text-right text-xs text-muted-foreground">
+              <div>Renews {periodInfo.formattedDate}</div>
+              <div>{periodInfo.daysRemaining} days remaining</div>
             </div>
+            {subscription?.status !== "canceled" && (
+              <button
+                type="button"
+                onClick={handleCancelPlan}
+                disabled={isUpdating}
+                className="rounded-full border border-border bg-background px-3.5 py-1.5 text-xs font-medium text-muted-foreground hover:bg-muted hover:text-foreground transition disabled:opacity-50"
+              >
+                Cancel plan
+              </button>
+            )}
           </div>
-        </div>
-
-        {/* Database Sync Notice */}
-        <div className="mt-5 pt-4 border-t border-border/60 flex items-center justify-between text-[11px] text-muted-foreground">
-          <span className="flex items-center gap-1.5">
-            <ShieldCheck className="h-3.5 w-3.5 text-emerald-500" />
-            Mock Subscriptions synced directly with Supabase database (1 calendar month renewal)
-          </span>
-          <span className="font-mono text-[10px]">Stripe API Mode: Mock</span>
-        </div>
+        )}
       </div>
 
-      {/* ── Tier Cards Grid ── */}
-      <div className="mt-8">
-        <h4 className="text-sm font-bold uppercase tracking-wider text-foreground mb-4">
-          Available Subscription Plans
-        </h4>
-        <div className="grid grid-cols-1 md:grid-cols-3 gap-6 items-stretch">
-          {/* 1. Free Tier */}
-          <div
-            className={`p-6 rounded-xl border flex flex-col justify-between transition-all duration-300 relative ${
-              activeTier === "free"
-                ? "border-primary bg-primary/5 shadow-md shadow-primary/5"
-                : "border-border bg-card hover:border-primary/40"
-            }`}
-          >
-            {activeTier === "free" && (
-              <span className="absolute top-4 right-4 text-[9px] font-extrabold uppercase tracking-widest bg-primary/20 border border-primary/30 text-primary px-2.5 py-0.5 rounded-full">
-                Active Plan
-              </span>
-            )}
-            <div>
-              <div className="text-xs font-mono font-semibold uppercase tracking-wider text-muted-foreground">
-                Free Tier
-              </div>
-              <h5 className="text-lg font-black text-foreground mt-1">Scholar Explorer</h5>
-              <p className="mt-2 text-xs text-muted-foreground leading-relaxed">
-                Test-drive Socratic AI feedback and essential study tools.
-              </p>
-
-              <div className="my-5">
-                <span className="text-3xl font-black text-foreground">$0</span>
-                <span className="text-xs text-muted-foreground ml-1">/ lifetime</span>
-              </div>
-
-              <div className="space-y-2.5 text-xs text-muted-foreground border-t border-border/60 pt-4">
-                {SUBSCRIPTION_TIERS.free.features.map((f, i) => (
-                  <div key={i} className="flex items-center gap-2">
-                    <Check className="h-3.5 w-3.5 text-emerald-500 shrink-0" />
+      {/* ── Plans Grid ── */}
+      <div className="mt-8 grid grid-cols-1 md:grid-cols-3 gap-5 items-stretch">
+        {/* 1. Free Tier */}
+        <div
+          className={`rounded-xl border p-6 flex flex-col justify-between transition-colors ${
+            normalizedTier === "free" ? "border-foreground bg-card" : "border-border bg-card"
+          }`}
+        >
+          <div>
+            <div className="flex items-center justify-between">
+              <span className="text-sm font-semibold text-foreground">Free</span>
+              {normalizedTier === "free" && (
+                <span className="rounded-full bg-elevated border border-border px-2.5 py-0.5 text-[11px] font-medium text-muted-foreground">
+                  Current
+                </span>
+              )}
+            </div>
+            <p className="mt-1.5 text-xs text-muted-foreground leading-relaxed">
+              Essential Socratic tutoring and core study tools.
+            </p>
+            <div className="my-5 flex items-baseline gap-1">
+              <span className="text-3xl font-bold tracking-tight text-foreground">$0</span>
+              <span className="text-xs text-muted-foreground">/ lifetime</span>
+            </div>
+            <ul className="space-y-2.5 border-t border-border/60 pt-4 text-xs text-muted-foreground">
+              {SUBSCRIPTION_TIERS.free.features
+                .filter((f) => f.included)
+                .map((f, i) => (
+                  <li key={i} className="flex items-center gap-2">
+                    <Check className="h-3.5 w-3.5 text-foreground shrink-0" />
                     <span className="text-foreground/90">{f.name}</span>
-                  </div>
+                  </li>
                 ))}
-              </div>
-            </div>
-
-            <div className="mt-6 pt-4 border-t border-border/60">
-              <Button
-                variant="outline"
-                disabled={activeTier === "free" || isUpdating}
-                onClick={() => handleSelectPlan("free")}
-                className="w-full text-xs font-bold py-2 rounded-full"
-              >
-                {activeTier === "free" ? "Current Plan" : "Downgrade to Free"}
-              </Button>
-            </div>
+            </ul>
           </div>
 
-          {/* 2. Pro Learner */}
-          <div
-            className={`p-6 rounded-xl border-2 flex flex-col justify-between transition-all duration-300 relative ${
-              activeTier === "pro"
-                ? "border-primary bg-primary/10 shadow-lg shadow-primary/10"
-                : "border-primary/40 bg-card hover:border-primary hover:scale-[1.01]"
-            }`}
-          >
-            <div className="absolute top-4 right-4 bg-primary/20 text-primary border border-primary/30 text-[9px] uppercase font-bold tracking-wider px-2 py-0.5 rounded-full">
-              Recommended
-            </div>
-            <div>
-              <div className="text-xs font-mono font-semibold uppercase tracking-wider text-primary">
-                Pro Learner
-              </div>
-              <h5 className="text-lg font-black text-foreground mt-1">Socratic Master</h5>
-              <p className="mt-2 text-xs text-muted-foreground leading-relaxed">
-                Unlimited AI tutoring, LaTeX rendering, and OCR extraction.
-              </p>
-
-              <div className="my-5">
-                <span className="text-3xl font-black text-foreground">$5</span>
-                <span className="text-xs text-muted-foreground ml-1">/ month</span>
-              </div>
-
-              <div className="space-y-2.5 text-xs text-muted-foreground border-t border-border/60 pt-4">
-                {SUBSCRIPTION_TIERS.pro.features.map((f, i) => (
-                  <div key={i} className="flex items-center gap-2">
-                    <Check className="h-3.5 w-3.5 text-primary shrink-0" />
-                    <span className={f.highlight ? "font-bold text-foreground" : "text-foreground/90"}>
-                      {f.name}
-                    </span>
-                  </div>
-                ))}
-              </div>
-            </div>
-
-            <div className="mt-6 pt-4 border-t border-border/60">
-              <Button
-                disabled={activeTier === "pro" || isUpdating}
-                onClick={() => handleSelectPlan("pro")}
-                className="w-full text-xs font-bold py-2 rounded-full bg-primary text-primary-foreground hover:bg-primary/90 shadow-md transition-all flex items-center justify-center gap-1.5"
-              >
-                {isUpdating ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : null}
-                {activeTier === "pro" ? "Active Subscription" : "Upgrade to Pro ($5/mo)"}
-                {activeTier !== "pro" && <ArrowRight className="h-3.5 w-3.5" />}
-              </Button>
-            </div>
+          <div className="mt-6 pt-4">
+            <Button
+              variant="outline"
+              disabled={normalizedTier === "free" || isUpdating}
+              onClick={() => handleSelectPlan("free")}
+              className="w-full text-xs font-medium py-2 rounded-full"
+            >
+              {normalizedTier === "free" ? "Current plan" : "Switch to Free"}
+            </Button>
           </div>
+        </div>
 
-          {/* 3. Educator / Custom Seats */}
-          <div
-            className={`p-6 rounded-xl border flex flex-col justify-between transition-all duration-300 relative ${
-              activeTier === "educator"
-                ? "border-primary bg-primary/5 shadow-md shadow-primary/5"
-                : "border-border bg-card hover:border-primary/40"
-            }`}
-          >
-            {activeTier === "educator" && (
-              <span className="absolute top-4 right-4 text-[9px] font-extrabold uppercase tracking-widest bg-primary/20 border border-primary/30 text-primary px-2.5 py-0.5 rounded-full">
-                Active Plan
+        {/* 2. Pro Learner */}
+        <div
+          className={`rounded-xl border p-6 flex flex-col justify-between transition-colors ${
+            normalizedTier === "pro" ? "border-foreground bg-card" : "border-border bg-card"
+          }`}
+        >
+          <div>
+            <div className="flex items-center justify-between">
+              <span className="text-sm font-semibold text-foreground">Pro Learner</span>
+              <span className="rounded-full bg-elevated border border-border px-2.5 py-0.5 text-[11px] font-medium text-foreground">
+                {normalizedTier === "pro" ? "Current" : "Popular"}
               </span>
-            )}
-            <div>
-              <div className="text-xs font-mono font-semibold uppercase tracking-wider text-muted-foreground">
-                Educator / Custom
-              </div>
-              <h5 className="text-lg font-black text-foreground mt-1">Classroom Hub</h5>
-              <p className="mt-2 text-xs text-muted-foreground leading-relaxed">
-                Manage student seats, tune Socratic prompt sandboxes & heatmaps.
-              </p>
+            </div>
+            <p className="mt-1.5 text-xs text-muted-foreground leading-relaxed">
+              Unrestricted tutoring, KaTeX math, and OCR extraction.
+            </p>
+            <div className="my-5 flex items-baseline gap-1">
+              <span className="text-3xl font-bold tracking-tight text-foreground">$5</span>
+              <span className="text-xs text-muted-foreground">/ month</span>
+            </div>
+            <ul className="space-y-2.5 border-t border-border/60 pt-4 text-xs text-muted-foreground">
+              {SUBSCRIPTION_TIERS.pro.features.map((f, i) => (
+                <li key={i} className="flex items-center gap-2">
+                  <Check className="h-3.5 w-3.5 text-foreground shrink-0" />
+                  <span className="text-foreground/90">{f.name}</span>
+                </li>
+              ))}
+            </ul>
+          </div>
 
-              {/* Dynamic Seat Slider */}
-              <div className="my-4 p-3 rounded-lg bg-muted/40 border border-border/60">
-                <div className="flex justify-between items-center text-xs font-semibold mb-2">
-                  <span className="text-muted-foreground">Student Seats</span>
-                  <span className="text-primary font-mono text-xs bg-primary/10 border border-primary/20 px-2 py-0.5 rounded">
-                    {customSeats} seats
-                  </span>
-                </div>
-                <input
-                  type="range"
-                  min="10"
-                  max="1000"
-                  step="10"
-                  value={customSeats}
-                  onChange={(e) => setCustomSeats(Number(e.target.value))}
-                  className="w-full h-1.5 rounded-lg bg-border appearance-none cursor-pointer accent-primary mb-2"
-                />
-                <div className="flex items-baseline justify-between text-xs pt-1">
-                  <span className="text-muted-foreground text-[10px]">$9 base + volume</span>
-                  <span className="text-base font-black text-foreground">
+          <div className="mt-6 pt-4">
+            <Button
+              disabled={normalizedTier === "pro" || isUpdating}
+              onClick={() => handleSelectPlan("pro")}
+              className="w-full text-xs font-medium py-2 rounded-full bg-primary text-primary-foreground hover:opacity-90 flex items-center justify-center gap-1.5"
+            >
+              {isUpdating ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : null}
+              {normalizedTier === "pro" ? "Current plan" : "Upgrade to Pro"}
+              {normalizedTier !== "pro" && <ArrowRight className="h-3.5 w-3.5" />}
+            </Button>
+          </div>
+        </div>
+
+        {/* 3. Educator / Custom */}
+        <div
+          className={`rounded-xl border p-6 flex flex-col justify-between transition-colors ${
+            normalizedTier === "educator" ? "border-foreground bg-card" : "border-border bg-card"
+          }`}
+        >
+          <div>
+            <div className="flex items-center justify-between">
+              <span className="text-sm font-semibold text-foreground">Educator</span>
+              {normalizedTier === "educator" && (
+                <span className="rounded-full bg-elevated border border-border px-2.5 py-0.5 text-[11px] font-medium text-muted-foreground">
+                  Current
+                </span>
+              )}
+            </div>
+            <p className="mt-1.5 text-xs text-muted-foreground leading-relaxed">
+              Classroom hubs, prompt sandboxes, and student seats.
+            </p>
+
+            <div className="my-5">
+              <div className="flex items-baseline justify-between">
+                <div className="flex items-baseline gap-1">
+                  <span className="text-3xl font-bold tracking-tight text-foreground">
                     ${calculateEducatorCustomPrice(customSeats)}
-                    <span className="text-[10px] font-normal text-muted-foreground">/mo</span>
                   </span>
+                  <span className="text-xs text-muted-foreground">/ month</span>
                 </div>
+                <span className="text-xs text-muted-foreground">{customSeats} seats</span>
               </div>
-
-              <div className="space-y-2.5 text-xs text-muted-foreground border-t border-border/60 pt-4">
-                {SUBSCRIPTION_TIERS.educator.features.map((f, i) => (
-                  <div key={i} className="flex items-center gap-2">
-                    <Check className="h-3.5 w-3.5 text-emerald-500 shrink-0" />
-                    <span className={f.highlight ? "font-bold text-foreground" : "text-foreground/90"}>
-                      {f.name}
-                    </span>
-                  </div>
-                ))}
-              </div>
+              <input
+                type="range"
+                min="10"
+                max="1000"
+                step="10"
+                value={customSeats}
+                onChange={(e) => setCustomSeats(Number(e.target.value))}
+                className="mt-3 w-full h-1 rounded-full bg-border appearance-none cursor-pointer accent-primary"
+              />
             </div>
 
-            <div className="mt-6 pt-4 border-t border-border/60">
-              <Button
-                variant="outline"
-                disabled={activeTier === "educator" || isUpdating}
-                onClick={() => handleSelectPlan("educator")}
-                className="w-full text-xs font-bold py-2 rounded-full"
-              >
-                {isUpdating ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : null}
-                {activeTier === "educator"
-                  ? "Active Plan"
-                  : `Activate Educator ($${calculateEducatorCustomPrice(customSeats)}/mo)`}
-              </Button>
-            </div>
+            <ul className="space-y-2.5 border-t border-border/60 pt-4 text-xs text-muted-foreground">
+              {SUBSCRIPTION_TIERS.educator.features.map((f, i) => (
+                <li key={i} className="flex items-center gap-2">
+                  <Check className="h-3.5 w-3.5 text-foreground shrink-0" />
+                  <span className="text-foreground/90">{f.name}</span>
+                </li>
+              ))}
+            </ul>
+          </div>
+
+          <div className="mt-6 pt-4">
+            <Button
+              variant="outline"
+              disabled={normalizedTier === "educator" || isUpdating}
+              onClick={() => handleSelectPlan("educator")}
+              className="w-full text-xs font-medium py-2 rounded-full"
+            >
+              {isUpdating ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : null}
+              {normalizedTier === "educator" ? "Current plan" : "Select Educator"}
+            </Button>
           </div>
         </div>
       </div>
@@ -1257,94 +1103,101 @@ function SecuritySection() {
   };
 
   return (
-    <div className="space-y-6">
-      <Section
-        title="Account Security"
-        description="Update your credentials and manage multi-factor authentication preferences."
-      >
-        <form onSubmit={handlePasswordUpdate} className="space-y-4">
-          <div className="text-xs font-bold uppercase tracking-wider text-foreground mb-2">Change Password</div>
-          
-          <div className="space-y-2 max-w-md">
-            <Label htmlFor="current-password">Current Password</Label>
+    <Section
+      title="Security"
+      description="Update your password and manage account sessions."
+    >
+      <form onSubmit={handlePasswordUpdate} className="rounded-xl border border-border bg-card p-5 space-y-4">
+        <div className="text-sm font-semibold text-foreground">Change password</div>
+
+        <div className="space-y-1.5 max-w-md">
+          <Label htmlFor="current-password" className="text-xs font-medium text-muted-foreground">
+            Current password
+          </Label>
+          <Input
+            id="current-password"
+            type="password"
+            value={currentPassword}
+            onChange={(e) => setCurrentPassword(e.target.value)}
+            placeholder="••••••••"
+            required
+            className="text-xs bg-background border-border rounded-xl"
+          />
+        </div>
+
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+          <div className="space-y-1.5">
+            <Label htmlFor="new-password" className="text-xs font-medium text-muted-foreground">
+              New password
+            </Label>
             <Input
-              id="current-password"
+              id="new-password"
               type="password"
-              value={currentPassword}
-              onChange={(e) => setCurrentPassword(e.target.value)}
+              value={password}
+              onChange={(e) => setPassword(e.target.value)}
               placeholder="••••••••"
               required
-              className="text-xs bg-background/40 border-border/80 focus:border-primary/50 focus:ring-1 focus:ring-primary/20 rounded-md"
+              className="text-xs bg-background border-border rounded-xl"
             />
           </div>
-
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-4 pt-1">
-            <div className="space-y-2">
-              <Label htmlFor="new-password">New Password</Label>
-              <Input
-                id="new-password"
-                type="password"
-                value={password}
-                onChange={(e) => setPassword(e.target.value)}
-                placeholder="••••••••"
-                required
-                className="text-xs bg-background/40 border-border/80 focus:border-primary/50 focus:ring-1 focus:ring-primary/20 rounded-md"
-              />
-            </div>
-            <div className="space-y-2">
-              <Label htmlFor="confirm-password">Confirm New Password</Label>
-              <Input
-                id="confirm-password"
-                type="password"
-                value={confirmPassword}
-                onChange={(e) => setConfirmPassword(e.target.value)}
-                placeholder="••••••••"
-                required
-                className="text-xs bg-background/40 border-border/80 focus:border-primary/50 focus:ring-1 focus:ring-primary/20 rounded-md"
-              />
-            </div>
+          <div className="space-y-1.5">
+            <Label htmlFor="confirm-password" className="text-xs font-medium text-muted-foreground">
+              Confirm new password
+            </Label>
+            <Input
+              id="confirm-password"
+              type="password"
+              value={confirmPassword}
+              onChange={(e) => setConfirmPassword(e.target.value)}
+              placeholder="••••••••"
+              required
+              className="text-xs bg-background border-border rounded-xl"
+            />
           </div>
+        </div>
 
-          <div className="flex justify-between items-center gap-3 pt-2">
-            {message && (
-              <span className={`text-xs font-bold flex items-center gap-1 ${isSuccess ? "text-emerald-500" : "text-red-500"}`}>
-                {isSuccess && <Check className="h-3.5 w-3.5" />} {message}
-              </span>
-            )}
-            <Button type="submit" disabled={isUpdating} className="text-xs font-semibold py-2.5 px-5 rounded-full ml-auto">
-              {isUpdating ? "Updating..." : "Update Password"}
-            </Button>
-          </div>
-        </form>
+        <div className="flex justify-between items-center gap-3 pt-2">
+          {message && (
+            <span className={`text-xs font-medium flex items-center gap-1 ${isSuccess ? "text-foreground" : "text-destructive"}`}>
+              {isSuccess && <Check className="h-3.5 w-3.5" />} {message}
+            </span>
+          )}
+          <Button type="submit" disabled={isUpdating} className="text-xs font-medium py-2 px-5 rounded-full ml-auto">
+            {isUpdating ? "Updating..." : "Update password"}
+          </Button>
+        </div>
+      </form>
 
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-5 pt-4">
-        <div className="p-6 md:p-8 bg-background border border-border rounded-md  flex flex-col justify-between h-full">
+      <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+        <div className="p-5 bg-card border border-border rounded-xl flex flex-col justify-between">
           <div>
-            <div className="text-xs font-bold uppercase tracking-wider text-foreground">Multi-Factor Authentication (MFA)</div>
-            <p className="mt-2 text-xs text-muted-foreground leading-relaxed">
-              Require an authenticator app (like Google Authenticator or Duo) to confirm log-in attempts.
+            <div className="text-sm font-semibold text-foreground">Two-factor authentication</div>
+            <p className="mt-1.5 text-xs text-muted-foreground leading-relaxed">
+              Require an authenticator app to verify sign-in attempts.
             </p>
           </div>
           <div className="mt-5 flex items-center justify-between">
-            <span className="text-xs font-semibold text-muted-foreground">Status: Disabled</span>
+            <span className="text-xs text-muted-foreground">Disabled</span>
             <Toggle />
           </div>
         </div>
 
-        <div className="p-6 md:p-8 bg-background border border-border rounded-md  flex flex-col justify-between h-full">
+        <div className="p-5 bg-card border border-border rounded-xl flex flex-col justify-between">
           <div>
-            <div className="text-xs font-bold uppercase tracking-wider text-foreground">Active Browser Session</div>
-            <p className="mt-2 text-xs text-muted-foreground leading-relaxed">
-              Logged in on Chrome (macOS). Last active: Just now.
+            <div className="text-sm font-semibold text-foreground">Active session</div>
+            <p className="mt-1.5 text-xs text-muted-foreground leading-relaxed">
+              Currently signed in on this browser. Last active just now.
             </p>
           </div>
-          <button className="mt-5 rounded-full border border-border px-4 py-2.5 text-left text-xs font-bold text-muted-foreground hover:text-foreground hover:bg-muted/40 transition-all duration-300 w-fit">
+          <button
+            type="button"
+            className="mt-5 rounded-full border border-border bg-background px-4 py-2 text-xs font-medium text-foreground hover:bg-muted transition w-fit"
+          >
             Revoke other sessions
           </button>
         </div>
       </div>
-      </Section>
-    </div>
+    </Section>
   );
 }
 
@@ -1439,56 +1292,43 @@ function DangerSection() {
       )}
 
       <Section
-        title="Security & Danger zone"
-        description="Irreversible account actions. Ending active sessions clears all mock parameters."
+        title="Danger zone"
+        description="Sign out of your account or permanently delete your workspace data."
       >
-        <div className="space-y-3 text-xs md:text-sm text-muted-foreground leading-relaxed -mt-2">
-          <p>
-            Please review these security options carefully before proceeding. The actions listed below execute destructive database operations that instantly terminate data states.
-          </p>
-          <p>
-            Signing out will invalidate your active JSON Web Tokens (JWT) across all browser storage cache entries. This action purges all mock student attributes, workspace memory settings, and credentials.
-          </p>
-          <p>
-            Initiating profile deletion permanently removes all reference records. All study summaries, note notebooks, and quiz history will be erased from Supabase tables.
-          </p>
-          <p>
-            Warning: Account deletion is completely irreversible. Once confirmed, you will lose complete access to tutor.vigilance.rw and all associated learning progress.
-          </p>
-        </div>
-
-        <div className="space-y-5 mt-5">
-          <div className="p-6 md:p-8 bg-background border border-border rounded-md  flex flex-col justify-between h-full">
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+          <div className="p-5 bg-card border border-border rounded-xl flex flex-col justify-between">
             <div>
-              <div className="text-sm font-black uppercase tracking-wider text-foreground">
+              <div className="text-sm font-semibold text-foreground">
                 Sign out of all sessions
               </div>
-              <p className="mt-2 text-xs text-muted-foreground leading-relaxed">
-                Terminates active auth sessions and purges all mock memory residues.
+              <p className="mt-1.5 text-xs text-muted-foreground leading-relaxed">
+                End your active session and clear local workspace cache on this device.
               </p>
             </div>
             <button
+              type="button"
               onClick={() => setModal("signout")}
-              className="mt-5 rounded-full border border-border bg-background hover:bg-red-500/10 hover:border-red-500/30 hover:text-red-500 text-primary px-4 py-2.5 text-xs font-extrabold transition-all duration-300 hover:scale-[1.02] w-fit"
+              className="mt-5 rounded-full border border-border bg-background hover:bg-muted text-foreground px-4 py-2 text-xs font-medium transition w-fit"
             >
-              Sign Out
+              Sign out
             </button>
           </div>
 
-          <div className="p-6 md:p-8 bg-background border border-border rounded-md  flex flex-col justify-between h-full">
+          <div className="p-5 bg-card border border-border rounded-xl flex flex-col justify-between">
             <div>
-              <div className="text-sm font-black uppercase tracking-wider text-foreground">
-                Delete Account Profile
+              <div className="text-sm font-semibold text-foreground">
+                Delete account
               </div>
-              <p className="mt-2 text-xs text-muted-foreground leading-relaxed">
-                Permanently erase profile files and document records from the server.
+              <p className="mt-1.5 text-xs text-muted-foreground leading-relaxed">
+                Permanently remove your profile, study materials, notes, and quiz history. This cannot be undone.
               </p>
             </div>
             <button
+              type="button"
               onClick={() => setModal("delete")}
-              className="mt-5 rounded-full border border-border bg-background hover:bg-red-500/10 hover:border-red-500/30 hover:text-red-500 text-muted-foreground px-4 py-2.5 text-xs font-bold transition-all duration-300 hover:scale-[1.02] w-fit"
+              className="mt-5 rounded-full border border-destructive/40 bg-background hover:bg-destructive/10 text-destructive px-4 py-2 text-xs font-medium transition w-fit"
             >
-              Delete Account
+              Delete account
             </button>
           </div>
         </div>
@@ -1529,39 +1369,40 @@ function AppearanceSection() {
   };
 
   return (
-    <Section title="Appearance" description="Customize how the AI Tutor looks on your device.">
-      <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-5">
+    <Section title="Appearance" description="Choose your theme palette and interface text scaling.">
+      <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
         {[
-          { id: "light" as Theme, title: "Light Mode", desc: "Clear and bright." },
-          { id: "dark" as Theme, title: "Dark Mode", desc: "Easy on the eyes." },
-          { id: "low-light" as Theme, title: "Low Light", desc: "Warm & muted." },
+          { id: "light" as Theme, title: "Light", desc: "Crisp and bright." },
+          { id: "dark" as Theme, title: "Dark", desc: "High-contrast dark." },
+          { id: "low-light" as Theme, title: "Low Light", desc: "Warm and muted." },
           { id: "system" as Theme, title: "System", desc: "Matches your OS." },
         ].map((t) => (
           <button
             key={t.id}
+            type="button"
             onClick={() => handleThemeChange(t.id)}
-            className={`p-6 rounded-md border text-left text-xs transition-all duration-300 hover:scale-[1.01] h-full flex flex-col justify-between ${
+            className={`p-4 rounded-xl border text-left text-xs transition-colors h-full flex flex-col justify-between ${
               theme === t.id
-                ? "border-primary bg-primary/5 font-semibold ring-1 ring-primary/20"
-                : "border-border/60 bg-background/30 text-muted-foreground hover:bg-muted/40 hover:border-border"
+                ? "border-foreground bg-elevated text-foreground"
+                : "border-border bg-card text-muted-foreground hover:border-foreground/30"
             }`}
           >
-            <div className={`font-semibold ${theme === t.id ? "text-primary" : "text-foreground"}`}>{t.title}</div>
-            <div className="text-xs opacity-80 mt-2 leading-relaxed">{t.desc}</div>
+            <div className="font-semibold text-foreground">{t.title}</div>
+            <div className="text-xs text-muted-foreground mt-1 leading-relaxed">{t.desc}</div>
           </button>
         ))}
       </div>
-      
-      <div className="mt-8 space-y-2">
-        <Label className="text-sm font-medium text-muted-foreground">Interface Scaling</Label>
-        <select 
+
+      <div className="space-y-1.5">
+        <Label className="text-xs font-medium text-muted-foreground">Interface scaling</Label>
+        <select
           value={scaling}
           onChange={(e) => setScaling(e.target.value as Scaling)}
-          className="w-full max-w-sm rounded-md border border-border/80 bg-background/40 px-3 py-2.5 text-xs text-foreground focus:border-primary/50 focus:outline-none focus:ring-1 focus:ring-primary/20"
+          className="w-full max-w-xs rounded-xl border border-border bg-card px-3 py-2.5 text-xs text-foreground focus:border-foreground focus:outline-none"
         >
-          <option value="compact">Compact (More content)</option>
+          <option value="compact">Compact</option>
           <option value="standard">Standard (Default)</option>
-          <option value="comfortable">Comfortable (Larger text)</option>
+          <option value="comfortable">Comfortable</option>
         </select>
       </div>
     </Section>
@@ -1572,71 +1413,62 @@ function NotificationsSection() {
   const { config, updateConfig, permission, requestPermission, triggerTestNotification } = useDailyReminders();
 
   return (
-    <Section title="Notifications & Study Triggers" description="Schedule precise daily push notifications for micro-learning sessions to keep your streak alive.">
-      <div className="space-y-8">
-        {/* Micro-learning daily push scheduler (Hook Cycle Trigger) */}
-        <div className="rounded-xl border border-primary/20 bg-primary/5 p-6 space-y-5">
-          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-            <div className="flex items-start gap-3">
-              <div className="p-2.5 rounded-xl bg-primary/10 text-primary shrink-0 mt-0.5">
-                <BellRing className="h-5 w-5" />
-              </div>
-              <div>
-                <h4 className="text-sm font-bold text-foreground flex items-center gap-2">
-                  Daily Micro-Learning Push Notifications
-                  <span className="px-2 py-0.5 rounded-full text-[10px] font-extrabold uppercase tracking-wide bg-primary/20 text-primary">
-                    Hook Cycle
-                  </span>
-                </h4>
-                <p className="text-xs text-muted-foreground mt-1 leading-relaxed">
-                  Triggers timely browser push notifications directly to your device so you never miss your daily learning habit.
-                </p>
-              </div>
+    <Section title="Notifications" description="Schedule daily study reminders and manage alert preferences.">
+      <div className="space-y-6">
+        {/* Daily Study Reminder */}
+        <div className="rounded-xl border border-border bg-card p-5 space-y-5">
+          <div className="flex items-start justify-between gap-4">
+            <div>
+              <h4 className="text-sm font-semibold text-foreground">
+                Daily study reminders
+              </h4>
+              <p className="text-xs text-muted-foreground mt-1 leading-relaxed">
+                Receive a browser reminder each day so you stay consistent with your streak.
+              </p>
             </div>
 
             <button
+              type="button"
               onClick={() => updateConfig({ enabled: !config.enabled })}
-              className={`relative inline-flex h-6 w-11 shrink-0 cursor-pointer rounded-full border-2 border-transparent transition-colors duration-200 ease-in-out focus:outline-none ${
-                config.enabled ? "bg-primary" : "bg-muted"
+              className={`relative inline-flex h-5 w-10 shrink-0 cursor-pointer rounded-full border transition-colors ${
+                config.enabled ? "bg-primary border-primary" : "bg-muted border-border"
               }`}
               role="switch"
               aria-checked={config.enabled}
             >
               <span
-                className={`pointer-events-none inline-block h-5 w-5 transform rounded-full bg-background shadow ring-0 transition duration-200 ease-in-out ${
-                  config.enabled ? "translate-x-5" : "translate-x-0"
+                className={`pointer-events-none absolute top-[2px] h-3.5 w-3.5 rounded-full bg-background transition-all ${
+                  config.enabled ? "left-[21px]" : "left-[2px]"
                 }`}
               />
             </button>
           </div>
 
           {config.enabled && (
-            <div className="pt-4 border-t border-border/40 grid grid-cols-1 md:grid-cols-3 gap-4">
-              {/* Scheduled Time Picker */}
+            <div className="pt-4 border-t border-border/60 grid grid-cols-1 md:grid-cols-3 gap-4">
               <div className="space-y-1.5">
-                <label className="text-[11px] font-bold uppercase tracking-wider text-muted-foreground flex items-center gap-1.5">
-                  <Clock className="h-3.5 w-3.5 text-primary" /> Daily Alert Time
+                <label className="text-xs font-medium text-muted-foreground flex items-center gap-1.5">
+                  <Clock className="h-3.5 w-3.5" /> Reminder time
                 </label>
                 <input
                   type="time"
                   value={config.time}
                   onChange={(e) => updateConfig({ time: e.target.value })}
-                  className="w-full rounded-lg border border-border bg-background px-3 py-2 text-xs font-semibold text-foreground focus:border-primary focus:outline-none"
+                  className="w-full rounded-xl border border-border bg-background px-3 py-2 text-xs font-medium text-foreground focus:border-foreground focus:outline-none"
                 />
-                <p className="text-[10px] text-muted-foreground">Alerts you at {config.time} every day.</p>
               </div>
 
-              {/* Session Duration Target */}
               <div className="space-y-1.5">
-                <label className="text-[11px] font-bold uppercase tracking-wider text-muted-foreground">
-                  Session Target
+                <label className="text-xs font-medium text-muted-foreground">
+                  Session goal
                 </label>
                 <div className="flex gap-1.5">
                   {[5, 10, 15].map((mins) => (
                     <button
                       key={mins}
+                      type="button"
                       onClick={() => updateConfig({ durationMinutes: mins })}
-                      className={`flex-1 py-2 text-xs rounded-full font-bold border transition ${
+                      className={`flex-1 py-2 text-xs rounded-full font-medium border transition ${
                         config.durationMinutes === mins
                           ? "bg-primary text-primary-foreground border-primary"
                           : "bg-background border-border text-foreground hover:bg-muted"
@@ -1646,50 +1478,44 @@ function NotificationsSection() {
                     </button>
                   ))}
                 </div>
-                <p className="text-[10px] text-muted-foreground">Micro-learning duration goal.</p>
               </div>
 
-              {/* Push Permission & Test Trigger */}
               <div className="space-y-1.5">
-                <label className="text-[11px] font-bold uppercase tracking-wider text-muted-foreground">
-                  Browser Permission
+                <label className="text-xs font-medium text-muted-foreground">
+                  Browser permission ({permission})
                 </label>
-                <div className="flex gap-2">
-                  {permission !== "granted" ? (
-                    <Button
-                      onClick={requestPermission}
-                      className="w-full text-xs font-bold py-2 bg-primary text-primary-foreground rounded-full"
-                    >
-                      Enable Browser Push
-                    </Button>
-                  ) : (
-                    <Button
-                      onClick={triggerTestNotification}
-                      className="w-full text-xs font-bold py-2 bg-muted hover:bg-muted/80 text-foreground border border-border/80 rounded-full"
-                    >
-                      Test Push Alert
-                    </Button>
-                  )}
-                </div>
-                <p className="text-[10px] text-muted-foreground">
-                  Status: <span className="font-semibold capitalize text-foreground">{permission}</span>
-                </p>
+                {permission !== "granted" ? (
+                  <Button
+                    onClick={requestPermission}
+                    className="w-full text-xs font-medium py-2 bg-primary text-primary-foreground rounded-full"
+                  >
+                    Enable notifications
+                  </Button>
+                ) : (
+                  <Button
+                    variant="outline"
+                    onClick={triggerTestNotification}
+                    className="w-full text-xs font-medium py-2 rounded-full"
+                  >
+                    Send test reminder
+                  </Button>
+                )}
               </div>
             </div>
           )}
         </div>
 
         {/* General Alert Preferences */}
-        <div className="space-y-6 pt-2">
+        <div className="divide-y divide-border/50 rounded-xl border border-border bg-card px-5">
           {[
-            { k: "Weekly Study Digest", v: "Receive an email summary of your learning progress every Sunday." },
-            { k: "Milestone Celebration Sound", v: "Play a subtle celebration chime when badges are unlocked or quizzes are completed." },
-            { k: "New Feature Announcements", v: "Occasional updates regarding new Socratic AI tools." },
+            { k: "Weekly study digest", v: "Receive an email summary of your learning progress every Sunday." },
+            { k: "Milestone celebration sound", v: "Play a subtle sound when badges are unlocked or quizzes are completed." },
+            { k: "Product updates", v: "Occasional announcements about new PureLearn features." },
           ].map((p, i) => (
-            <div key={p.k} className={`flex items-center justify-between gap-6 py-1 ${i > 0 ? "border-t border-border/30 pt-5" : ""}`}>
+            <div key={p.k} className="flex items-center justify-between gap-6 py-4">
               <div>
-                <div className="text-xs font-bold uppercase tracking-wider text-foreground">{p.k}</div>
-                <div className="text-xs text-muted-foreground mt-1 leading-relaxed">{p.v}</div>
+                <div className="text-sm font-medium text-foreground">{p.k}</div>
+                <div className="text-xs text-muted-foreground mt-0.5 leading-relaxed">{p.v}</div>
               </div>
               <Toggle defaultOn={i !== 2} />
             </div>
@@ -1702,29 +1528,33 @@ function NotificationsSection() {
 
 function IntegrationsSection() {
   return (
-    <Section title="Integrations" description="Connect external apps to seamlessly sync your study materials.">
-      <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
-        <div className="p-6 bg-background border border-border rounded-md flex flex-col justify-between h-full">
+    <Section title="Integrations" description="Connect external tools to import and sync your study materials.">
+      <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+        <div className="p-5 bg-card border border-border rounded-xl flex flex-col justify-between">
           <div>
-            <div className="text-xs font-bold uppercase tracking-wider text-foreground">Google Drive</div>
-            <p className="mt-2 text-xs text-muted-foreground leading-relaxed">
+            <div className="text-sm font-semibold text-foreground">Google Drive</div>
+            <p className="mt-1.5 text-xs text-muted-foreground leading-relaxed">
               Import PDFs, Docs, and Slides directly from your Drive.
             </p>
           </div>
           <div className="mt-5">
-            <Button className="text-xs font-bold bg-muted text-foreground border border-border/60 hover:bg-muted/80 rounded-full">Connect Drive</Button>
+            <Button variant="outline" className="text-xs font-medium rounded-full">
+              Connect Drive
+            </Button>
           </div>
         </div>
 
-        <div className="p-6 bg-background border border-border rounded-md flex flex-col justify-between h-full">
+        <div className="p-5 bg-card border border-border rounded-xl flex flex-col justify-between">
           <div>
-            <div className="text-xs font-bold uppercase tracking-wider text-foreground">Notion</div>
-            <p className="mt-2 text-xs text-muted-foreground leading-relaxed">
+            <div className="text-sm font-semibold text-foreground">Notion</div>
+            <p className="mt-1.5 text-xs text-muted-foreground leading-relaxed">
               Sync your Notion pages and databases into study sets.
             </p>
           </div>
           <div className="mt-5">
-            <Button className="text-xs font-bold bg-muted text-foreground border border-border/60 hover:bg-muted/80 rounded-full">Connect Notion</Button>
+            <Button variant="outline" className="text-xs font-medium rounded-full">
+              Connect Notion
+            </Button>
           </div>
         </div>
       </div>
