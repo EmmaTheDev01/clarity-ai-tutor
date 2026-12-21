@@ -1868,16 +1868,22 @@ ${baseContent || "None provided."}
         }
       }
 
-      // Process Note & Flashcards Auto-save for EVERY AI prompt
-      let noteSummaryToUse = noteSummary;
-      if (!noteSummaryToUse && coachText && coachText.length > 30) {
-        const topicSnippet = trimmed.slice(0, 45).replace(/[^a-zA-Z0-9 ]/g, "").trim() || "Study Concept";
-        const cleanCoachExcerpt = coachText.replace(/[*#`]/g, "").slice(0, 180).replace(/\n/g, " ").trim();
-        noteSummaryToUse = `[NOTE_SUMMARY] Title: ${topicSnippet} | Subject: AI Tutoring | Content: Key takeaways on ${topicSnippet}.\n[FLASHCARDS]\nQ: What is the core principle of ${topicSnippet}? | A: ${cleanCoachExcerpt}`;
-        if (!flashcardBlock) {
-          flashcardBlock = `[FLASHCARDS]\nQ: What is the core principle of ${topicSnippet}? | A: ${cleanCoachExcerpt}`;
-        }
-      }
+      // Strip legacy pre-static placeholder boilerplate from empty/auto-created notes
+      const stripLegacyNoteBoilerplate = (raw: string): string => {
+        if (!raw) return "";
+        return raw
+          .replace(/###\s*Study Cards[\s\S]*?(?=\n---\n|\n###\s|$)/gi, "")
+          .replace(/\[FLASHCARDS\][\s\S]*?(?=\n---\n|\n###\s|$)/gi, "")
+          .replace(/^\*?(?:Generated from active study tutoring session\.|Updated from active study session\.)\*?$/gim, "")
+          .replace(/^Key takeaways on .+\.$/gim, "")
+          .replace(/^\*\*Student Discussion:\*\*\s*.*$/gim, "")
+          .replace(/^(?:---\s*\n)+/g, "")
+          .replace(/\n{3,}/g, "\n\n")
+          .trim();
+      };
+
+      // Process Note & Flashcards Auto-save ONLY when real AI summary content exists
+      const noteSummaryToUse = noteSummary;
 
       if (noteSummaryToUse) {
         const titleMatch = noteSummaryToUse.match(/Title:\s*([^|]+)/i);
@@ -1888,14 +1894,11 @@ ${baseContent || "None provided."}
         const cleanTitle = rawTitle.replace(/^\[|\]$/g, "");
         const rawSubject = subjectMatch ? subjectMatch[1].trim() : "General";
         const cleanSubject = rawSubject.replace(/^\[|\]$/g, "");
-        const rawContent = contentMatch ? contentMatch[1].trim() : "Study takeaways.";
+        const rawContent = contentMatch ? contentMatch[1].trim() : "";
         const cleanContent = rawContent.replace(/^\[|\]$/g, "");
 
         if (cleanContent) {
-          let noteContent = `### ${cleanTitle}\n\n${cleanContent}\n\n*Generated from active study tutoring session.*`;
-          if (flashcardBlock) {
-            noteContent += `\n\n### Study Cards\n${flashcardBlock}`;
-          }
+          const noteContent = `### ${cleanTitle}\n\n${cleanContent}`;
 
           const newNote = {
             id: "note_" + Math.random().toString(36).substring(2, 9),
@@ -1925,9 +1928,13 @@ ${baseContent || "None provided."}
                 : null;
 
               if (matchingNote) {
-                // ESCALATE / UPDATE EXISTING NOTE FOR THIS MATERIAL
-                const updateSection = `\n\n---\n\n### ${cleanTitle} (${new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })})\n\n${cleanContent}\n\n**Student Discussion:** ${trimmed}\n\n*Updated from active study session.*`;
-                const updatedContent = matchingNote.content + updateSection;
+                // ESCALATE / UPDATE EXISTING NOTE — strip any pre-static boilerplate first
+                const cleanedExisting = stripLegacyNoteBoilerplate(matchingNote.content || "");
+                const timeLabel = new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+                const newSection = `### ${cleanTitle} (${timeLabel})\n\n${cleanContent}`;
+                const updatedContent = cleanedExisting
+                  ? `${cleanedExisting}\n\n---\n\n${newSection}`
+                  : newSection;
 
                 await supabase
                   .from("notes")
@@ -1960,7 +1967,7 @@ ${baseContent || "None provided."}
 
               // Extract & store custom AI Flashcard Deck directly for Flashcard View
               const cards: Array<{ q: string; a: string }> = [];
-              const lines = noteContent.split("\n");
+              const lines = (flashcardBlock || "").split("\n");
               lines.forEach((line) => {
                 const match = line.match(/^Q:\s*([^|]+)\|\s*A:\s*(.+)$/i);
                 if (match) {

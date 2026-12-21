@@ -427,10 +427,22 @@ Address subtle traps and frequent student misconceptions.`;
         );
 
           if (matchingNote) {
-            // ESCALATE / UPDATE EXISTING NOTE for this material!
-            let updatedContent = matchingNote.content;
-            if (!updatedContent.includes(material.content.slice(0, 40))) {
-              updatedContent += `\n\n---\n\n### Material Summary: ${material.title}\n\n${material.content}`;
+            // ESCALATE / UPDATE EXISTING NOTE — strip any legacy pre-static placeholder boilerplate first
+            const cleanedExisting = (matchingNote.content || "")
+              .replace(/###\s*Study Cards[\s\S]*?(?=\n---\n|\n###\s|$)/gi, "")
+              .replace(/\[FLASHCARDS\][\s\S]*?(?=\n---\n|\n###\s|$)/gi, "")
+              .replace(/^\*?(?:Generated from active study tutoring session\.|Updated from active study session\.)\*?$/gim, "")
+              .replace(/^Key takeaways on .+\.$/gim, "")
+              .replace(/^\*\*Student Discussion:\*\*\s*.*$/gim, "")
+              .replace(/^(?:---\s*\n)+/g, "")
+              .replace(/\n{3,}/g, "\n\n")
+              .trim();
+
+            let updatedContent = cleanedExisting;
+            if (!cleanedExisting) {
+              updatedContent = material.content;
+            } else if (!cleanedExisting.includes(material.content.slice(0, 40))) {
+              updatedContent = `${cleanedExisting}\n\n---\n\n### Material Summary: ${material.title}\n\n${material.content}`;
             }
             await supabase
               .from("notes")
