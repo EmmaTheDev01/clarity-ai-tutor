@@ -118,6 +118,7 @@ function RootShell({ children }: { children: ReactNode }) {
 }
 
 import { Toaster } from "@/components/ui/sonner";
+import { CookieConsent } from "@/components/CookieConsent";
 
 function RootComponent() {
   const { queryClient } = Route.useRouteContext();
@@ -128,6 +129,7 @@ function RootComponent() {
         <QueryClientProvider client={queryClient}>
           {/* Required: nested routes render here. Removing <Outlet /> breaks all child routes. */}
           <Outlet />
+          <CookieConsent />
           <Toaster />
         </QueryClientProvider>
       </CognitiveModeProvider>

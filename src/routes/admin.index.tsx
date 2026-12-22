@@ -77,6 +77,7 @@ import {
   saveUserSubscription,
 } from "@/lib/subscription-plans";
 import { AdminEmailBroadcasts } from "@/components/admin/AdminEmailBroadcasts";
+import { AdminChatFeedback } from "@/components/admin/AdminChatFeedback";
 
 type AdminMenuTab =
   | "overview"
@@ -88,7 +89,8 @@ type AdminMenuTab =
   | "analytics"
   | "logs"
   | "settings"
-  | "email";
+  | "email"
+  | "feedback";
 
 type AdminSearch = {
   tab?: AdminMenuTab;
@@ -198,6 +200,7 @@ function AdminPortal() {
       "logs",
       "settings",
       "email",
+      "feedback",
     ].includes(search.tab)
       ? search.tab
       : "overview";
@@ -1392,6 +1395,7 @@ function AdminPortal() {
               {activeTab === "logs" && "System Security & Audit Logs"}
               {activeTab === "settings" && "Global Application Settings"}
               {activeTab === "email" && "Email Broadcasts & Resend Campaigns"}
+              {activeTab === "feedback" && "AI Response Feedback & Quality Review"}
             </h2>
             <p className="text-xs text-muted-foreground mt-0.5">
               Live database records fetched directly from Supabase.
@@ -3584,6 +3588,9 @@ function AdminPortal() {
             onRefresh={fetchWholeSystemData}
           />
         )}
+
+        {/* ── 7B. AI RESPONSE FEEDBACK TAB ── */}
+        {activeTab === "feedback" && <AdminChatFeedback />}
 
         {/* ── 8. APP SETTINGS MENU TAB (INTENTIONAL HIGH-AESTHETIC SYSTEM CONFIGURATION) ── */}
         {activeTab === "settings" && (

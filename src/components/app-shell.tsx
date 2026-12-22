@@ -40,6 +40,7 @@ import {
   LogOut,
   Mail,
   WifiOff,
+  MessageSquare,
 } from "lucide-react";
 import { Kbd } from "./ui-kit";
 import { toast } from "sonner";
@@ -69,6 +70,7 @@ const adminNav = [
   { to: "/admin", tab: "flashcards", label: "Flashcards", icon: Layers },
   { to: "/admin", tab: "analytics", label: "Analytics (System)", icon: BarChart3 },
   { to: "/admin", tab: "email", label: "Email Broadcasts", icon: Mail },
+  { to: "/admin", tab: "feedback", label: "AI Feedback", icon: MessageSquare },
   { to: "/admin", tab: "logs", label: "System Logs", icon: Activity },
   { to: "/admin", tab: "settings", label: "App Settings", icon: Settings },
 ] as const;

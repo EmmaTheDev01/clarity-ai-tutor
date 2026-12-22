@@ -26,6 +26,7 @@ import { generateGeminiText, streamGeminiText, generateGeminiStructured, GeminiC
 import { toast } from "sonner";
 import { MarkdownRenderer } from "@/components/markdown";
 import { SafeChatInputPreview } from "@/components/SafeChatInputPreview";
+import { ChatFeedbackControls } from "@/components/ChatFeedbackControls";
 import { cleanMaterialText, sampleContent, extractMaterialHeadings } from "@/components/MaterialQuizModal";
 import { useCognitiveMode } from "@/hooks/use-cognitive-mode";
 import { useSpeechRecognition } from "@/hooks/use-speech-recognition";
@@ -973,6 +974,17 @@ You write responses that read like **award-winning university lecture notes** â€
               text={message.text}
               citation={message.citation}
             />
+            {message.from === "ai" && (
+              <div className="pl-1 pt-0.5">
+                <ChatFeedbackControls
+                  responseText={message.text}
+                  promptText={index > 0 && messages[index - 1]?.from === "user" ? messages[index - 1].text : undefined}
+                  materialId={material?.id}
+                  materialTitle={material?.title}
+                  messageIndex={index}
+                />
+              </div>
+            )}
           </div>
         ))}
         {isSending && (

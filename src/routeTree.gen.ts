@@ -15,6 +15,7 @@ import { Route as BlogRouteImport } from './routes/blog'
 import { Route as ChangelogRouteImport } from './routes/changelog'
 import { Route as CommunityRouteImport } from './routes/community'
 import { Route as ContactRouteImport } from './routes/contact'
+import { Route as CookiesRouteImport } from './routes/cookies'
 import { Route as DemoRouteImport } from './routes/demo'
 import { Route as GdprRouteImport } from './routes/gdpr'
 import { Route as PricingRouteImport } from './routes/pricing'
@@ -69,6 +70,11 @@ const CommunityRoute = CommunityRouteImport.update({
 const ContactRoute = ContactRouteImport.update({
   id: '/contact',
   path: '/contact',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const CookiesRoute = CookiesRouteImport.update({
+  id: '/cookies',
+  path: '/cookies',
   getParentRoute: () => rootRouteImport,
 } as any)
 const DemoRoute = DemoRouteImport.update({
@@ -204,6 +210,7 @@ export interface FileRoutesByFullPath {
   '/changelog': typeof ChangelogRoute
   '/community': typeof CommunityRoute
   '/contact': typeof ContactRoute
+  '/cookies': typeof CookiesRoute
   '/demo': typeof DemoRoute
   '/gdpr': typeof GdprRoute
   '/pricing': typeof PricingRoute
@@ -237,6 +244,7 @@ export interface FileRoutesByTo {
   '/changelog': typeof ChangelogRoute
   '/community': typeof CommunityRoute
   '/contact': typeof ContactRoute
+  '/cookies': typeof CookiesRoute
   '/demo': typeof DemoRoute
   '/gdpr': typeof GdprRoute
   '/pricing': typeof PricingRoute
@@ -271,6 +279,7 @@ export interface FileRoutesById {
   '/changelog': typeof ChangelogRoute
   '/community': typeof CommunityRoute
   '/contact': typeof ContactRoute
+  '/cookies': typeof CookiesRoute
   '/demo': typeof DemoRoute
   '/gdpr': typeof GdprRoute
   '/pricing': typeof PricingRoute
@@ -306,6 +315,7 @@ export interface FileRouteTypes {
     | '/changelog'
     | '/community'
     | '/contact'
+    | '/cookies'
     | '/demo'
     | '/gdpr'
     | '/pricing'
@@ -339,6 +349,7 @@ export interface FileRouteTypes {
     | '/changelog'
     | '/community'
     | '/contact'
+    | '/cookies'
     | '/demo'
     | '/gdpr'
     | '/pricing'
@@ -372,6 +383,7 @@ export interface FileRouteTypes {
     | '/changelog'
     | '/community'
     | '/contact'
+    | '/cookies'
     | '/demo'
     | '/gdpr'
     | '/pricing'
@@ -406,6 +418,7 @@ export interface RootRouteChildren {
   ChangelogRoute: typeof ChangelogRoute
   CommunityRoute: typeof CommunityRoute
   ContactRoute: typeof ContactRoute
+  CookiesRoute: typeof CookiesRoute
   DemoRoute: typeof DemoRoute
   GdprRoute: typeof GdprRoute
   PricingRoute: typeof PricingRoute
@@ -475,6 +488,13 @@ declare module '@tanstack/react-router' {
       path: '/contact'
       fullPath: '/contact'
       preLoaderRoute: typeof ContactRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/cookies': {
+      id: '/cookies'
+      path: '/cookies'
+      fullPath: '/cookies'
+      preLoaderRoute: typeof CookiesRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/demo': {
@@ -662,6 +682,7 @@ const rootRouteChildren: RootRouteChildren = {
   ChangelogRoute: ChangelogRoute,
   CommunityRoute: CommunityRoute,
   ContactRoute: ContactRoute,
+  CookiesRoute: CookiesRoute,
   DemoRoute: DemoRoute,
   GdprRoute: GdprRoute,
   PricingRoute: PricingRoute,

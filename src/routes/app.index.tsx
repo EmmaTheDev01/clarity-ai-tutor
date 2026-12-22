@@ -34,6 +34,7 @@ import { DragDropOverlay } from "@/components/drag-drop-overlay";
 import { toast } from "sonner";
 import { MarkdownRenderer } from "@/components/markdown";
 import { SafeChatInputPreview } from "@/components/SafeChatInputPreview";
+import { ChatFeedbackControls } from "@/components/ChatFeedbackControls";
 import { useCognitiveMode } from "@/hooks/use-cognitive-mode";
 import { ListSkeleton } from "@/components/ui/data-skeleton";
 import { detectVoiceCommand, VOICE_COMMAND_EXAMPLES } from "@/lib/voice-commands";
@@ -3262,6 +3263,14 @@ ${baseContent || "None provided."}
                                 <HelpCircle className="h-3.5 w-3.5" />
                                 <span>Take Quiz</span>
                               </button>
+                              <span className="text-muted-foreground/40 font-bold">•</span>
+                              <ChatFeedbackControls
+                                responseText={msg.text}
+                                promptText={i > 0 && currentMessages[i - 1]?.from === "user" ? currentMessages[i - 1].text : undefined}
+                                materialId={activeDoc?.id}
+                                materialTitle={activeDoc?.title}
+                                messageIndex={i}
+                              />
                             </>
                           )}
                         </div>

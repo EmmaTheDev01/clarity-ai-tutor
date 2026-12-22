@@ -638,7 +638,7 @@ function Footer() {
           </div>
           <FooterCol title="Product" links={["Features", "Pricing", "Request Demo", "Changelog"]} />
           <FooterCol title="Company" links={["Community", "Blog", "Contact us"]} />
-          <FooterCol title="Legal" links={["Terms & conditions", "Privacy policy", "GDPR"]} />
+          <FooterCol title="Legal" links={["Terms & conditions", "Privacy policy", "Cookie policy", "GDPR"]} />
         </div>
 
         <div className="mt-16 flex flex-col items-center justify-between gap-4 pt-8 sm:flex-row">
@@ -705,6 +705,7 @@ function FooterCol({ title, links }: { title: string; links: string[] }) {
     "contact us": "/contact",
     "terms & conditions": "/terms",
     "privacy policy": "/privacy",
+    "cookie policy": "/cookies",
     "gdpr": "/gdpr",
   };
 
