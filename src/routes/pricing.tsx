@@ -2,6 +2,7 @@ import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { FestiveLogo } from "@/components/FestiveLogo";
 import { useState, useEffect } from "react";
 import { Check, ArrowRight, Loader2, Lock } from "lucide-react";
+import { useLocalCurrency } from "@/hooks/use-local-currency";
 import { Card } from "@/components/ui-kit";
 import { supabase } from "@/lib/supabase";
 import { toast } from "sonner";
@@ -27,6 +28,7 @@ function PricingPage() {
   const [currentTier, setCurrentTier] = useState<string>("free");
   const [loading, setLoading] = useState(false);
   const [showFreeProNotice, setShowFreeProNotice] = useState(false);
+  const { formatPrice } = useLocalCurrency();
 
   useEffect(() => {
     const checkUser = async () => {
@@ -174,9 +176,11 @@ function PricingPage() {
           <Card className="p-8 flex flex-col relative overflow-hidden bg-elevated/10 border border-border/50 rounded-2xl">
             <h3 className="text-lg font-bold text-foreground">Free Tier</h3>
             <p className="mt-2 text-xs text-muted-foreground">Perfect for test-driving Socratic tutoring.</p>
-            <div className="my-6">
-              <span className="text-4xl font-extrabold text-foreground">$0</span>
-              <span className="text-muted-foreground text-xs font-medium ml-1">/ lifetime</span>
+            <div className="my-6 flex flex-wrap items-baseline gap-x-1.5 gap-y-0.5 min-w-0">
+              <span className="text-2xl sm:text-3xl font-extrabold tracking-tight text-foreground tabular-nums break-all">
+                {formatPrice(0)}
+              </span>
+              <span className="text-muted-foreground text-xs font-medium shrink-0">/ lifetime</span>
             </div>
             <ul className="space-y-3.5 text-xs text-muted-foreground flex-1 mb-8">
               <li className="flex items-center gap-2">
@@ -214,9 +218,11 @@ function PricingPage() {
             </div>
             <h3 className="text-lg font-bold text-foreground">Pro Learner</h3>
             <p className="mt-2 text-xs text-muted-foreground">Unrestricted tutoring for ambitious students.</p>
-            <div className="my-6">
-              <span className="text-4xl font-extrabold text-foreground">$5</span>
-              <span className="text-muted-foreground text-xs font-medium ml-1">/ month</span>
+            <div className="my-6 flex flex-wrap items-baseline gap-x-1.5 gap-y-0.5 min-w-0">
+              <span className="text-2xl sm:text-3xl font-extrabold tracking-tight text-foreground tabular-nums break-all">
+                {formatPrice(5)}
+              </span>
+              <span className="text-muted-foreground text-xs font-medium shrink-0">/ month</span>
             </div>
             <ul className="space-y-3.5 text-xs text-muted-foreground flex-1 mb-8">
               <li className="flex items-center gap-2">
@@ -279,14 +285,16 @@ function PricingPage() {
                 onChange={(e) => setStudentCount(Number(e.target.value))}
                 className="w-full h-1.5 rounded-lg bg-border appearance-none cursor-pointer accent-primary mb-4 disabled:opacity-40 disabled:cursor-not-allowed"
               />
-              <div className="flex items-baseline justify-center gap-1 mb-2">
-                <span className="text-4xl font-extrabold text-foreground">${calculateCustomPrice(studentCount)}</span>
-                <span className="text-muted-foreground text-xs font-medium">/ month</span>
+              <div className="flex flex-wrap items-baseline justify-center gap-x-1.5 gap-y-0.5 mb-2 min-w-0">
+                <span className="text-2xl sm:text-3xl font-extrabold tracking-tight text-foreground tabular-nums break-all">
+                  {formatPrice(calculateCustomPrice(studentCount))}
+                </span>
+                <span className="text-muted-foreground text-xs font-medium shrink-0">/ month</span>
               </div>
               <p className="text-[10px] text-muted-foreground text-center mb-6">
                 {user && userRole !== "teacher" && userRole !== "admin"
                   ? "Available exclusively to verified educator accounts."
-                  : "Calculated at $9 base + volume student pricing."}
+                  : `Calculated at ${formatPrice(9)} base + volume student pricing.`}
               </p>
             </div>
 
@@ -311,7 +319,7 @@ function PricingPage() {
                   onClick={() => handlePlanSelect("educator")}
                   className="w-full py-2.5 rounded-full border border-border bg-background hover:bg-muted text-center text-xs font-bold transition disabled:opacity-50 cursor-pointer"
                 >
-                  {currentTier === "educator" ? "Current Plan" : `Build Classroom ($${calculateCustomPrice(studentCount)}/mo)`}
+                  {currentTier === "educator" ? "Current Plan" : `Build Classroom (${formatPrice(calculateCustomPrice(studentCount))}/mo)`}
                 </button>
               ) : (
                 <button

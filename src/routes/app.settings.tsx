@@ -32,6 +32,7 @@ import {
   GraduationCap,
   Users,
 } from "lucide-react";
+import { useLocalCurrency } from "@/hooks/use-local-currency";
 import { useDailyReminders } from "@/hooks/use-daily-reminders";
 import { SvgBadge, ALL_PLATFORM_BADGES, getUnderstandingCategory } from "@/components/ui/svg-badges";
 import {
@@ -669,6 +670,7 @@ function PlanSection() {
 
   // Custom Educator interactive seats state
   const [customSeats, setCustomSeats] = useState(100);
+  const { formatPrice } = useLocalCurrency();
 
   const loadUserSubscription = async () => {
     try {
@@ -819,10 +821,10 @@ function PlanSection() {
             </h4>
             <span className="text-xs text-muted-foreground">
               {normalizedTier === "free"
-                ? "$0 / lifetime"
+                ? `${formatPrice(0)} / lifetime`
                 : normalizedTier === "educator"
-                  ? `$${calculateEducatorCustomPrice(customSeats)} / month`
-                  : "$5 / month"}
+                  ? `${formatPrice(calculateEducatorCustomPrice(customSeats))} / month`
+                  : `${formatPrice(5)} / month`}
             </span>
           </div>
         </div>
@@ -867,9 +869,11 @@ function PlanSection() {
             <p className="mt-1.5 text-xs text-muted-foreground leading-relaxed">
               Essential Socratic tutoring and core study tools.
             </p>
-            <div className="my-5 flex items-baseline gap-1">
-              <span className="text-3xl font-bold tracking-tight text-foreground">$0</span>
-              <span className="text-xs text-muted-foreground">/ lifetime</span>
+            <div className="my-5 flex flex-wrap items-baseline gap-x-1.5 gap-y-0.5 min-w-0">
+              <span className="text-2xl font-bold tracking-tight text-foreground tabular-nums break-all">
+                {formatPrice(0)}
+              </span>
+              <span className="text-xs text-muted-foreground shrink-0">/ lifetime</span>
             </div>
             <ul className="space-y-2.5 border-t border-border/60 pt-4 text-xs text-muted-foreground">
               {SUBSCRIPTION_TIERS.free.features
@@ -911,9 +915,11 @@ function PlanSection() {
             <p className="mt-1.5 text-xs text-muted-foreground leading-relaxed">
               Unrestricted tutoring, KaTeX math, and OCR extraction.
             </p>
-            <div className="my-5 flex items-baseline gap-1">
-              <span className="text-3xl font-bold tracking-tight text-foreground">$5</span>
-              <span className="text-xs text-muted-foreground">/ month</span>
+            <div className="my-5 flex flex-wrap items-baseline gap-x-1.5 gap-y-0.5 min-w-0">
+              <span className="text-2xl font-bold tracking-tight text-foreground tabular-nums break-all">
+                {formatPrice(5)}
+              </span>
+              <span className="text-xs text-muted-foreground shrink-0">/ month</span>
             </div>
             <ul className="space-y-2.5 border-t border-border/60 pt-4 text-xs text-muted-foreground">
               {SUBSCRIPTION_TIERS.pro.features.map((f, i) => (
@@ -958,14 +964,14 @@ function PlanSection() {
             </p>
 
             <div className="my-5">
-              <div className="flex items-baseline justify-between">
-                <div className="flex items-baseline gap-1">
-                  <span className="text-3xl font-bold tracking-tight text-foreground">
-                    ${calculateEducatorCustomPrice(customSeats)}
+              <div className="flex flex-wrap items-baseline justify-between gap-x-2 gap-y-1 min-w-0">
+                <div className="flex flex-wrap items-baseline gap-x-1 gap-y-0.5 min-w-0">
+                  <span className="text-2xl font-bold tracking-tight text-foreground tabular-nums break-all">
+                    {formatPrice(calculateEducatorCustomPrice(customSeats))}
                   </span>
-                  <span className="text-xs text-muted-foreground">/ month</span>
+                  <span className="text-xs text-muted-foreground shrink-0">/ month</span>
                 </div>
-                <span className="text-xs text-muted-foreground">{customSeats} seats</span>
+                <span className="text-xs text-muted-foreground shrink-0">{customSeats} seats</span>
               </div>
               <input
                 type="range"
