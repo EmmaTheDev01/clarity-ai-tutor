@@ -75,8 +75,38 @@ function GDPRPage() {
     {
       title: "10. Cross-Border Data Transfers & SCCs",
       paragraphs: [
-        "For EU users, personal data collected by purelearn.ai may be transferred to servers located outside the European Economic Area (EEA), primarily in the United States, to perform necessary cloud database and AI processing.",
-        "To ensure your information remains protected during cross-border transfers, we implement Standard Contractual Clauses (SCCs) approved by the European Commission with our data processors, including our cloud infrastructure and Google Cloud providers. This guarantees equivalent privacy protection."
+        "For EU/EEA and UK users, personal data collected by purelearn.ai may be transferred to servers located outside the European Economic Area (EEA) to perform necessary cloud database and AI processing.",
+        "To ensure your information remains protected during cross-border transfers, we implement Standard Contractual Clauses (SCCs) approved by the European Commission with our data processors, guaranteeing an equivalent level of data protection."
+      ]
+    },
+    {
+      title: "11. Automated Decision-Making & Profiling (Article 22)",
+      importantNote:
+        "IMPORTANT ARTICLE 22 NOTICE: PURELEARN.AI DOES NOT MAKE SOLELY AUTOMATED DECISIONS THAT PRODUCE LEGAL EFFECTS OR SIMILARLY SIGNIFICANT ACADEMIC EFFECTS (SUCH AS OFFICIAL GRADING, ADMISSIONS, OR DISCIPLINARY DECISIONS). ALL AI OUTPUTS ARE ADVISORY LEARNING AIDS.",
+      paragraphs: [
+        "Quiz scores, study streaks, and mastery indicators generated on the Platform are strictly for self-paced formative learning and educator visibility. Final academic evaluations remain entirely under human educator discretion."
+      ]
+    },
+    {
+      title: "12. Personal Data Breach Notification (Articles 33 & 34)",
+      importantNote:
+        "IMPORTANT BREACH NOTICE: IN THE EVENT OF A PERSONAL DATA BREACH LIKELY TO RESULT IN A RISK TO YOUR RIGHTS AND FREEDOMS, PURELEARN.AI WILL NOTIFY THE COMPETENT SUPERVISORY AUTHORITY WITHIN 72 HOURS AND INFORM AFFECTED USERS WITHOUT UNDUE DELAY.",
+      paragraphs: [
+        "We maintain continuous monitoring, Row Level Security (RLS) enforcement, and incident-response procedures to detect, contain, and remediate unauthorized access promptly."
+      ]
+    },
+    {
+      title: "13. Right to Withdraw Consent & Lodge a Complaint (Articles 7 & 77)",
+      importantNote:
+        "IMPORTANT RIGHTS NOTICE: YOU HAVE THE RIGHT TO WITHDRAW YOUR CONSENT AT ANY TIME WITHOUT AFFECTING THE LAWFULNESS OF PRIOR PROCESSING, AND THE RIGHT TO LODGE A COMPLAINT WITH YOUR LOCAL EU/EEA DATA PROTECTION SUPERVISORY AUTHORITY.",
+      paragraphs: [
+        "You can withdraw optional processing consents, export your study notes and flashcard decks in Excel (.xlsx) format, or erase your entire account directly in Settings, or by emailing our Data Protection Officer at gdpr@purelearn.ai."
+      ]
+    },
+    {
+      title: "14. Sub-Processors & Data Processing Agreements (Article 28)",
+      paragraphs: [
+        "All third-party sub-processors engaged by purelearn.ai (cloud database and authentication hosting, AI inference gateway, transactional email, and payment infrastructure) operate under binding Data Processing Agreements (DPAs) that enforce strict confidentiality, encryption, and purpose limitation."
       ]
     }
   ];
@@ -97,7 +127,7 @@ function GDPRPage() {
 
       {/* Main Content */}
       <main className="flex-1 max-w-3xl w-full mx-auto px-6 py-16">
-        <div className="text-center max-w-2xl mx-auto mb-16">
+        <div className="text-center max-w-2xl mx-auto mb-12">
           <h1 className="text-4xl font-black tracking-tight sm:text-5xl bg-gradient-to-r from-foreground via-foreground/90 to-primary bg-clip-text text-transparent">
             GDPR Compliance
           </h1>
@@ -106,12 +136,21 @@ function GDPRPage() {
           </p>
         </div>
 
+        <p className="mb-10 text-xs font-semibold tracking-wide text-foreground leading-relaxed uppercase">
+          IMPORTANT GDPR NOTICE: UNDER THE EU/UK GDPR, YOU HAVE THE RIGHT TO ACCESS, RECTIFY, EXPORT, RESTRICT, OR PERMANENTLY ERASE YOUR PERSONAL DATA AT ANY TIME, AND THE RIGHT TO LODGE A COMPLAINT WITH YOUR LOCAL DATA PROTECTION SUPERVISORY AUTHORITY.
+        </p>
+
         <div className="space-y-8">
           {sections.map((sec, idx) => (
             <Card key={idx} className="p-8 bg-elevated/10 border border-border/50 rounded-2xl space-y-4">
-              <h3 className="text-sm font-bold text-foreground">{sec.title}</h3>
+              <h3 className="text-base font-bold text-foreground">{sec.title}</h3>
+              {"importantNote" in sec && sec.importantNote && (
+                <p className="text-xs font-semibold tracking-wide text-foreground leading-relaxed uppercase">
+                  {sec.importantNote}
+                </p>
+              )}
               {sec.paragraphs.map((p, pIdx) => (
-                <p key={pIdx} className="text-xs text-muted-foreground leading-relaxed">
+                <p key={pIdx} className="text-sm text-muted-foreground leading-relaxed">
                   {p}
                 </p>
               ))}

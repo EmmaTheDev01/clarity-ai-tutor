@@ -10,10 +10,13 @@ export const Route = createFileRoute("/terms")({
 function TermsPage() {
   const sections = [
     {
-      title: "1. Agreement to Terms & Conditions",
+      title: "1. Agreement to Terms, Operator & Data Controller",
+      importantNote:
+        "IMPORTANT OPERATOR & DATA CONTROLLER NOTICE: PURELEARN.AI IS OWNED AND OPERATED BY VIGILANCE LTD, WHICH IS AUTHORIZED TO ACT AS DATA CONTROLLER UNDER THE SUPERVISION OF THE DATA PROTECTION OFFICER (DPO) IN ACCORDANCE WITH APPLICABLE DATA PROTECTION LAWS.",
       paragraphs: [
-        "Welcome to purelearn.ai (referred to as the 'Platform', 'we', 'us', or 'our'). By accessing our website, applications, or services, you agree to comply with and be bound by these comprehensive Terms of Service. These terms form a binding legal agreement between you and purelearn.ai. If you do not agree with any part of these terms, you are prohibited from using the Platform.",
-        "We reserve the right to review, update, or modify these Terms at any time without prior individual notice. Your continued utilization of our resources following the posting of modifications indicates your active acknowledgment and acceptance of the revised Terms. We encourage all users to check this page periodically for updates."
+        "Welcome to purelearn.ai (referred to as the 'Platform', 'we', 'us', or 'our'), a product owned and operated by Vigilance Ltd. By accessing our website, mobile applications, or services, you agree to comply with and be bound by these Terms of Service. These terms form a binding legal agreement between you and Vigilance Ltd. If you do not agree with any part of these terms, you are prohibited from using the Platform.",
+        "Vigilance Ltd is authorized to control and process personal and educational data under the oversight of its designated Data Protection Officer (DPO) and in compliance with Law No. 058/2021 of 13/10/2021 relating to the Protection of Personal Data and Privacy (Republic of Rwanda), overseen by the National Cyber Security Authority (NCSA) Data Protection and Privacy Office (DPO), as well as the EU General Data Protection Regulation (GDPR) where applicable.",
+        "We reserve the right to review, update, or modify these Terms at any time without prior individual notice. Your continued utilization of our resources following the posting of modifications indicates your active acknowledgment and acceptance of the revised Terms."
       ]
     },
     {
@@ -59,10 +62,11 @@ function TermsPage() {
       ]
     },
     {
-      title: "8. Limitation of Liability",
+      title: "8. Disclaimer of Warranties & Limitation of Liability",
+      importantNote:
+        "IMPORTANT NOTICE: THE PLATFORM AND ALL AI-GENERATED TUTORING, QUIZZES, FLASHCARDS, AUDIO NOTES, AND SCRATCHPAD HINTS ARE PROVIDED 'AS IS' AND 'AS AVAILABLE' WITHOUT WARRANTIES OF ANY KIND, EXPRESS OR IMPLIED. TO THE MAXIMUM EXTENT PERMITTED BY LAW, PURELEARN.AI SHALL NOT BE LIABLE FOR ANY INDIRECT, INCIDENTAL, SPECIAL, CONSEQUENTIAL, OR PUNITIVE DAMAGES, INCLUDING LOSS OF GRADES, ACADEMIC STANDING, OR DATA.",
       paragraphs: [
-        "To the maximum extent permitted by applicable law, purelearn.ai, its developers, and affiliates shall not be liable for any indirect, incidental, special, consequential, or punitive damages. This includes, without limitation, loss of grades, academic standing, data, goodwill, or other intangible losses resulting from your access to or use of the services.",
-        "We make no warranties or representations regarding the accuracy, completeness, or reliability of the AI-generated responses. Socratic interactions are experimental, and you assume full responsibility for verifying mathematical calculations or source materials prior to academic submission."
+        "We make no warranties or representations regarding the absolute accuracy, completeness, or reliability of AI-generated responses. Socratic interactions are educational aids, and you assume full responsibility for verifying mathematical calculations, code, and source citations prior to academic or professional submission."
       ]
     },
     {
@@ -73,10 +77,49 @@ function TermsPage() {
       ]
     },
     {
-      title: "10. Governing Law & Dispute Resolution",
+      title: "10. Governing Law, Data Protection Law & Dispute Resolution",
+      importantNote:
+        "IMPORTANT GOVERNING LAW & ARBITRATION NOTICE: THESE TERMS ARE GOVERNED BY THE LAWS OF THE REPUBLIC OF RWANDA, INCLUDING LAW NO. 058/2021 OF 13/10/2021 RELATING TO THE PROTECTION OF PERSONAL DATA AND PRIVACY. EXCEPT WHERE PROHIBITED BY APPLICABLE CONSUMER PROTECTION LAW, DISPUTES SHALL BE RESOLVED ON AN INDIVIDUAL BASIS AND NOT AS A CLASS-ACTION OR REPRESENTATIVE PROCEEDING.",
       paragraphs: [
-        "These Terms of Service shall be governed by and construed in accordance with the laws of your local jurisdiction, without regard to its conflict of law provisions. Any legal action or proceeding arising out of or related to these terms must be brought exclusively in courts located within our corporate headquarters region.",
-        "Any claim or dispute must be resolved through binding arbitration rather than in court, except where prohibited by consumer protection laws. By agreeing to these Terms, you waive your right to participate in class-action lawsuits or class-wide arbitrations."
+        "These Terms of Service shall be governed by and construed in accordance with the laws of the Republic of Rwanda, where Vigilance Ltd is registered and operates, without regard to conflict of law provisions. All personal data processing conducted by Vigilance Ltd on behalf of purelearn.ai complies with Law No. 058/2021 of 13/10/2021 relating to the Protection of Personal Data and Privacy under the authority of the Data Protection and Privacy Office (DPO / NCSA), alongside applicable international data protection frameworks.",
+        "Before initiating formal legal proceedings, you agree to contact Vigilance Ltd in good faith to attempt an informal resolution within thirty (30) days. Exclusive jurisdiction for unresolved disputes shall lie with the competent courts of Kigali, Republic of Rwanda, except where mandatory local consumer protection laws provide otherwise."
+      ]
+    },
+    {
+      title: "11. AI Outputs, Voice Input & Scratchpad Disclaimers",
+      importantNote:
+        "IMPORTANT ACADEMIC NOTICE: AI TUTORING RESPONSES, HANDWRITING RECOGNITION, VOICE TRANSCRIPTIONS, AND GENERATED QUIZZES MAY OCCASIONALLY CONTAIN ERRORS OR OMISSIONS. ALWAYS CROSS-CHECK CRITICAL FORMULAS, MEDICAL, LEGAL, OR ENGINEERING CALCULATIONS AGAINST AUTHORITATIVE TEXTBOOKS AND INSTRUCTORS.",
+      paragraphs: [
+        "PureLearn provides multimodal learning aids including Socratic chat, spoken audio breakdowns, voice prompting, and Tablet Scratchpad AI vision analysis. These features are designed strictly for educational guidance and must not be relied upon as professional medical, legal, financial, or safety-critical engineering advice."
+      ]
+    },
+    {
+      title: "12. Promotional Free Access, Local Currency & Exchange Rates",
+      importantNote:
+        "IMPORTANT PRICING NOTICE: PROMOTIONAL FREE ACCESS TO PRO FEATURES MAY BE MODIFIED OR CONCLUDED AT ANY TIME WITH REASONABLE ADVANCE NOTICE. LOCAL CURRENCY PRICES ARE DISPLAYED USING LIVE EXCHANGE RATES FOR CONVENIENCE; FINAL SETTLEMENT AMOUNTS MAY VARY SLIGHTLY BASED ON YOUR PAYMENT PROVIDER'S CONVERSION RATE.",
+      paragraphs: [
+        "From time to time, purelearn.ai may unlock Pro features at no charge without requiring an active subscription. When paid plans are active, prices may be presented in your local currency based on your approximate region and current foreign exchange rates. Applicable local taxes or bank conversion fees remain the responsibility of the subscriber."
+      ]
+    },
+    {
+      title: "13. Mobile Applications (iOS & Android)",
+      paragraphs: [
+        "When you access purelearn.ai via our iOS or Android mobile applications, you also agree to comply with the applicable terms of the Apple App Store or Google Play Store. Neither Apple Inc. nor Google LLC is responsible for providing maintenance, support, or warranty services for the purelearn.ai mobile applications."
+      ]
+    },
+    {
+      title: "14. Suspension, Termination & Survival",
+      importantNote:
+        "IMPORTANT TERMINATION NOTICE: VIOLATIONS OF ACCEPTABLE USE, ATTEMPTS TO INJECT MALICIOUS CODE, OR UNAUTHORIZED SCRAPING MAY RESULT IN IMMEDIATE ACCOUNT SUSPENSION OR PERMANENT TERMINATION WITHOUT PRIOR NOTICE.",
+      paragraphs: [
+        "You may terminate your account at any time from Settings → Danger Zone. Upon termination, your right to access the Platform ceases immediately, while provisions relating to intellectual property, disclaimers, indemnification, and limitation of liability remain in full force."
+      ]
+    },
+    {
+      title: "15. Severability, Entire Agreement & Contact",
+      paragraphs: [
+        "If any provision of these Terms is held invalid or unenforceable, the remaining provisions shall remain in full force and effect. These Terms, together with our Privacy Policy and GDPR Compliance Notice, constitute the entire agreement between you and purelearn.ai.",
+        "For legal notices or questions regarding these Terms, contact us through our Contact page or at legal@purelearn.ai."
       ]
     }
   ];
@@ -97,7 +140,7 @@ function TermsPage() {
 
       {/* Main Content */}
       <main className="flex-1 max-w-3xl w-full mx-auto px-6 py-16">
-        <div className="text-center max-w-2xl mx-auto mb-16">
+        <div className="text-center max-w-2xl mx-auto mb-12">
           <h1 className="text-4xl font-black tracking-tight sm:text-5xl bg-gradient-to-r from-foreground via-foreground/90 to-primary bg-clip-text text-transparent">
             Terms of Service
           </h1>
@@ -106,10 +149,19 @@ function TermsPage() {
           </p>
         </div>
 
+        <p className="mb-10 text-xs font-semibold tracking-wide text-foreground leading-relaxed uppercase">
+          IMPORTANT LEGAL NOTICE: PURELEARN.AI IS OPERATED UNDER VIGILANCE LTD, AN AUTHORIZED DATA CONTROLLER REGULATED BY THE DATA PROTECTION OFFICE (DPO) UNDER LAW NO. 058/2021 OF 13/10/2021 RELATING TO THE PROTECTION OF PERSONAL DATA AND PRIVACY. BY ACCESSING OR USING PURELEARN.AI (WEB, DESKTOP, OR MOBILE APPS), YOU AGREE TO BE BOUND BY THESE TERMS OF SERVICE. IF YOU DO NOT AGREE, PLEASE DO NOT USE THE PLATFORM.
+        </p>
+
         <div className="space-y-8">
           {sections.map((sec, idx) => (
             <Card key={idx} className="p-8 bg-elevated/10 border border-border/50 rounded-2xl space-y-4">
               <h3 className="text-base font-bold text-foreground">{sec.title}</h3>
+              {"importantNote" in sec && sec.importantNote && (
+                <p className="text-xs font-semibold tracking-wide text-foreground leading-relaxed uppercase">
+                  {sec.importantNote}
+                </p>
+              )}
               {sec.paragraphs.map((p, pIdx) => (
                 <p key={pIdx} className="text-sm text-muted-foreground leading-relaxed">
                   {p}

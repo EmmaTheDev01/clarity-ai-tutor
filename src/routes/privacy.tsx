@@ -75,8 +75,39 @@ function PrivacyPage() {
     {
       title: "10. Policy Changes & Updates",
       paragraphs: [
-        "We may revise this Privacy Policy periodically to reflect updates in privacy regulations or changes in our AI tutoring processes. The 'Last Updated' date at the top of this document indicates when changes were last integrated into the live workspace.",
+        "We may revise this Privacy Policy periodically to reflect updates in privacy regulations or changes in our AI tutoring processes. The 'Last Updated' date indicates when changes were last integrated into the live workspace.",
         "For material modifications that affect your data privacy rights, we will notify you through in-app alerts or emails prior to the changes taking effect. We encourage you to review this policy periodically to remain informed about our data protection standards."
+      ]
+    },
+    {
+      title: "11. Voice Prompts, Audio Notes & Scratchpad Processing",
+      importantNote:
+        "IMPORTANT BIOMETRIC & VOICE NOTICE: PURELEARN.AI DOES NOT COLLECT, STORE, OR BUILD BIOMETRIC VOICEPRINTS. VOICE PROMPTS ARE TRANSCRIBED SOLELY TO ANSWER YOUR STUDY QUESTION IN REAL TIME.",
+      paragraphs: [
+        "When you use voice prompting, your browser's speech recognition engine converts speech to text so it can be sent to your Socratic tutor. Handwritten diagrams and equations drawn on the Tablet Scratchpad are processed only when you explicitly request AI Vision analysis or save a scratchpad to your private workspace."
+      ]
+    },
+    {
+      title: "12. Approximate Location & Local Currency Detection",
+      importantNote:
+        "IMPORTANT LOCATION NOTICE: WE DO NOT REQUEST PRECISE GPS LOCATION FOR PRICING. APPROXIMATE REGION OR TIMEZONE INFORMATION IS USED EXCLUSIVELY TO DISPLAY PRICES IN YOUR LOCAL CURRENCY USING LIVE EXCHANGE RATES.",
+      paragraphs: [
+        "On our pricing and billing views, purelearn.ai may look up your approximate country and currency code via IP geolocation or browser timezone settings and fetch current USD exchange rates. This data is cached locally in your browser and is never used for behavioral advertising."
+      ]
+    },
+    {
+      title: "13. Data Retention & Permanent Deletion Schedule",
+      importantNote:
+        "IMPORTANT DELETION NOTICE: DELETING YOUR ACCOUNT PERMANENTLY ERASES YOUR PROFILE, UPLOADED MATERIALS, STUDY NOTES, FLASHCARDS, AND CHAT HISTORIES FROM ACTIVE DATABASES. THIS ACTION CANNOT BE UNDONE.",
+      paragraphs: [
+        "We retain your personal and academic records only for as long as your account remains active or as needed to provide the Platform. When you delete individual materials, notes, or your entire account, active database records are removed immediately and encrypted disaster-recovery backups cycle out within ninety (90) days."
+      ]
+    },
+    {
+      title: "14. International Transfers, Sub-Processors & Breach Response",
+      paragraphs: [
+        "To operate reliably worldwide, purelearn.ai relies on vetted infrastructure sub-processors for cloud database hosting, authentication, AI inference gateways, transactional email delivery, and payment processing. All sub-processors are bound by strict confidentiality and security obligations.",
+        "In the event of a confirmed security incident affecting personal data, we will isolate the affected systems, investigate root causes, and notify impacted users and relevant regulators without undue delay (and within 72 hours where required by law). Contact our privacy team anytime at privacy@purelearn.ai."
       ]
     }
   ];
@@ -97,7 +128,7 @@ function PrivacyPage() {
 
       {/* Main Content */}
       <main className="flex-1 max-w-3xl w-full mx-auto px-6 py-16">
-        <div className="text-center max-w-2xl mx-auto mb-16">
+        <div className="text-center max-w-2xl mx-auto mb-12">
           <h1 className="text-4xl font-black tracking-tight sm:text-5xl bg-gradient-to-r from-foreground via-foreground/90 to-primary bg-clip-text text-transparent">
             Privacy Policy
           </h1>
@@ -106,10 +137,19 @@ function PrivacyPage() {
           </p>
         </div>
 
+        <p className="mb-10 text-xs font-semibold tracking-wide text-foreground leading-relaxed uppercase">
+          IMPORTANT PRIVACY NOTICE: WE NEVER SELL YOUR PERSONAL DATA TO THIRD PARTIES AND WE NEVER TRAIN SHARED FOUNDATION AI MODELS ON YOUR PRIVATE UPLOADED STUDY MATERIALS, NOTES, OR CHAT HISTORIES.
+        </p>
+
         <div className="space-y-8">
           {sections.map((sec, idx) => (
             <Card key={idx} className="p-8 bg-elevated/10 border border-border/50 rounded-2xl space-y-4">
               <h3 className="text-base font-bold text-foreground">{sec.title}</h3>
+              {"importantNote" in sec && sec.importantNote && (
+                <p className="text-xs font-semibold tracking-wide text-foreground leading-relaxed uppercase">
+                  {sec.importantNote}
+                </p>
+              )}
               {sec.paragraphs.map((p, pIdx) => (
                 <p key={pIdx} className="text-sm text-muted-foreground leading-relaxed">
                   {p}
