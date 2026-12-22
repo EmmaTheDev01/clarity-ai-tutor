@@ -11,6 +11,34 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Social Media & Community Links**: Connected footer links to external profiles on Twitter / X ([@CybeReazon](https://x.com/CybeReazon)), GitHub ([@EmmaTheDev01](https://github.com/EmmaTheDev01)), and Discord ([EmmaTheDev](https://discord.com/users/939201208235741184)).
 - **Community Discord Integration**: Direct link to the official Discord server from the Community page.
 
+## [2.0.0] - 2026-12-22
+
+### Added
+- **AI Chat Response Feedback & Admin Review Hub (`ChatFeedbackControls.tsx`, `AdminChatFeedback.tsx`, `ai_response_feedback`)**:
+  - Added outline Thumbs Up and Thumbs Down controls on every AI chat response across `/app` and `/app/documents/$id`, with a thumbs-down feedback input popup and quick-reason chips persisted to `public.ai_response_feedback`.
+  - Added a dedicated **AI Feedback** tab (`/admin?tab=feedback`) in the Admin Portal with live Realtime updates, KPI summary strip, status filters (`Open`, `Reviewed`, `Resolved`), expandable prompt/response context, and Excel export.
+- **Dedicated Feature Detail Pages (`/features/$slug`, `feature-details.ts`)**:
+  - Created individual detail pages for all 7 platform capabilities (Tablet Scratchpad, Socratic Spoken Audio, In-Chat `@` Commands, Cognitive Diversity Modes, KaTeX STEM Formatting, Daily Streaks, and Spaced Repetition Decks) with live illustrations, specs, workflows, and Prev/Next navigation, linked directly from the homepage carousel and `/features`.
+- **Location-Based Live Local Currency Pricing (`use-local-currency.ts`)**:
+  - Automatically detects user region and converts Pro Learner ($5/mo) and Educator seat pricing into local currency using live hourly USD exchange rates across `/pricing` and `/app/settings?tab=billing`, with overflow-safe multi-digit formatting.
+- **Excel (`.xlsx`) Exports Across All Workspaces (`excel-export.ts`)**:
+  - Upgraded all exports (Admin tables, Email Broadcasts, AI Feedback, Documents, Flashcards, and Scratchpad) to styled, formula-injection-safe `.xlsx` Excel workbooks.
+- **Safe Markdown Preview in Chat Inputs (`SafeChatInputPreview.tsx`)**:
+  - Added an XSS-proof pure-React live Markdown preview (`###`, `**bold**`, `*italic*`, `` `code` ``, lists, quotes) inside material chat input boxes, backed by unit & XSS injection tests.
+- **Cookie Consent Popup & Legal Compliance Expansion (`CookieConsent.tsx`, `/cookies`, `/terms`, `/privacy`, `/gdpr`)**:
+  - Added a minimal, theme-aware Cookie Consent popup with granular preferences and a dedicated `/cookies` Cookie Policy page.
+  - Expanded Terms of Service, Privacy Policy, and GDPR Compliance pages with **Vigilance Ltd** Data Controller & **DPO (Law No. 058/2021)** provisions, AI/voice/currency notices, and uncontained uppercase important legal disclaimers.
+
+### Changed & Improved
+- **90% Faster Initial Page Load & Route-Level Code Splitting**:
+  - Enabled TanStack Router `autoCodeSplitting`, split vendor bundles (`recharts`, `katex`, `@supabase`, `@tanstack`, `@radix-ui`), compressed landing imagery (~90% smaller), and replaced the 60fps hero demo animation loop with a lightweight chapter timer (main entry bundle reduced from `2.33 MB` to `256 kB`).
+- **Materials Library, Uploads & Document Workspace**:
+  - Made storage uploads non-fatal with background flashcard generation, fixed library search/category filtering & sorting, added real document outlines and interactive flashcards in `/app/documents/$id`, and wired **Ask Tutor** in Notes to jump directly into the source material's chat while stripping legacy placeholder boilerplate.
+- **Minimalist UI Polish & Security Fixes**:
+  - Restyled Settings, Billing & Plan, Admin Email Broadcasts, Notes, Flashcards, Notifications, and Cognitive Profiles to unified monochrome app styles with borderless headers/footers and responsive mobile favicon headers.
+  - Fixed sidebar admin role isolation, strict per-user notification filtering with persistent "Mark read", materials-only global header search (`Cmd+K`), and free Pro access messaging on subscription prompts.
+  - Updated FAQ for the iOS/Android mobile app and $5/mo Pro Learner pricing, and expanded Vitest test suite to **47 passing tests**.
+
 ## [1.9.0] - 2026-12-17
 
 ### Added

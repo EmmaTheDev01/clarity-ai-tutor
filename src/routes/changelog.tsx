@@ -11,6 +11,21 @@ export const Route = createFileRoute("/changelog")({
 function ChangelogPage() {
   const releases = [
     {
+      version: "v2.0.0",
+      date: "December 2026",
+      title: "AI Feedback Hub, Local Currency Pricing, Excel Exports, Feature Pages & 90% Faster Loads",
+      changes: [
+        "Added outline Thumbs Up & Thumbs Down feedback controls on every AI chat response with a thumbs-down feedback popup saved to Supabase (`ai_response_feedback`), plus a live Admin AI Feedback review tab (`/admin?tab=feedback`) with status tracking and Excel export.",
+        "Created dedicated feature detail pages (`/features/$slug`) for all 7 core capabilities—including Tablet Scratchpad, Socratic Audio, In-Chat '@' Commands, Cognitive Modes, KaTeX STEM, Streaks, and Flashcards—linked directly from the homepage carousel.",
+        "Added automatic location-based local currency pricing with live hourly USD exchange rates across `/pricing` and Settings Billing, alongside updated $5/month Pro Learner pricing and free Pro access messaging.",
+        "Upgraded all platform exports (Admin tabs, Email Broadcasts, AI Feedback, Study Documents, Flashcard Decks, and Scratchpad) to styled, formula-injection-safe Excel (.xlsx) workbooks.",
+        "Added an XSS-proof, pure-React Markdown formatted preview inside material chat input boxes (`###`, `**bold**`, `*italic*`, inline code, and lists) verified with automated security tests.",
+        "Added a minimal Cookie Consent popup with granular preferences, a dedicated `/cookies` Cookie Policy page, and expanded Terms, Privacy, and GDPR legal pages with Vigilance Ltd / DPO / Law No. 058/2021 compliance and uppercase important notices.",
+        "Reduced initial JavaScript bundle size by ~90% (2.33 MB → 256 kB) via automatic route-level code splitting, vendor chunk splitting, compressed landing assets, and eliminating the 60fps hero re-render loop.",
+        "Fixed material uploads, library filtering/sorting, real document outlines, interactive document flashcards, direct Ask Tutor → original material chat routing, strict per-user notifications, materials-only global search, and monochrome minimalist styling across Settings, Billing, Admin Email, Notes, and Flashcards.",
+      ],
+    },
+    {
       version: "v1.9.0",
       date: "December 2026",
       title: "Dynamic Technical Quizzes, Docker/CI-CD Scaling, Security Hardening & Minimalist Pages",
