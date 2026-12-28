@@ -707,16 +707,25 @@ CREATE POLICY "Admins have full access on quiz_attempts" ON public.quiz_attempts
 DROP POLICY IF EXISTS "Authenticated users view flashcards" ON public.flashcard_decks;
 DROP POLICY IF EXISTS "Users view own flashcards" ON public.flashcard_decks;
 CREATE POLICY "Users view own flashcards" ON public.flashcard_decks
-    FOR SELECT USING (user_id = auth.uid() OR public.is_admin());
+    FOR SELECT TO authenticated USING (user_id = auth.uid() OR public.is_admin());
+
+DROP POLICY IF EXISTS "Users insert own flashcards" ON public.flashcard_decks;
+CREATE POLICY "Users insert own flashcards" ON public.flashcard_decks
+    FOR INSERT TO authenticated WITH CHECK (user_id = auth.uid() OR public.is_admin());
 
 DROP POLICY IF EXISTS "Users manage own flashcards" ON public.flashcard_decks;
 CREATE POLICY "Users manage own flashcards" ON public.flashcard_decks
-    FOR ALL USING (user_id = auth.uid())
+    FOR ALL TO authenticated
+    USING (user_id = auth.uid())
     WITH CHECK (user_id = auth.uid());
 
 DROP POLICY IF EXISTS "Admins manage all flashcards" ON public.flashcard_decks;
 CREATE POLICY "Admins manage all flashcards" ON public.flashcard_decks
-    FOR ALL USING (public.is_admin());
+    FOR ALL TO authenticated
+    USING (public.is_admin())
+    WITH CHECK (public.is_admin());
+
+GRANT ALL ON public.flashcard_decks TO authenticated, service_role;
 
 -- --- NOTES ---
 DROP POLICY IF EXISTS "Students manage own notes" ON public.notes;

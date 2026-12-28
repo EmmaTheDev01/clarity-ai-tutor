@@ -641,23 +641,27 @@ ${baseContent.slice(0, 3000)}`;
             }
           });
 
-          if (cards.length > 0 && uId) {
+          const { data: sessionAuth } = await supabase.auth.getUser();
+          const activeUid = sessionAuth?.user?.id || uId;
+          if (cards.length > 0 && activeUid) {
             const newDeck = {
               id: `ai_deck_mat_${savedId}`,
               title: savedTitle,
               subject: savedType,
               cards,
             };
-            await supabase.from("flashcard_decks").insert({
-              title: newDeck.title,
-              subject: newDeck.subject,
-              user_id: uId,
-              cards: newDeck.cards,
-            });
+            if (sessionAuth?.user?.id) {
+              await supabase.from("flashcard_decks").insert({
+                title: newDeck.title,
+                subject: newDeck.subject,
+                user_id: sessionAuth.user.id,
+                cards: newDeck.cards,
+              });
+            }
             if (typeof window !== "undefined" && window.localStorage) {
-              const rawAiDecks = localStorage.getItem(`purelearn_ai_custom_decks_${uId}`);
+              const rawAiDecks = localStorage.getItem(`purelearn_ai_custom_decks_${activeUid}`);
               const existing = rawAiDecks ? JSON.parse(rawAiDecks) : [];
-              localStorage.setItem(`purelearn_ai_custom_decks_${uId}`, JSON.stringify([newDeck, ...existing]));
+              localStorage.setItem(`purelearn_ai_custom_decks_${activeUid}`, JSON.stringify([newDeck, ...existing]));
             }
           }
         }
@@ -816,17 +820,20 @@ Q: [Question 4] | A: [Answer 4]`;
           subject: "AI Generated Guide",
           cards,
         };
-        const uId = data.uploaded_by;
+        const { data: sessionAuth } = await supabase.auth.getUser();
+        const uId = sessionAuth?.user?.id || data.uploaded_by;
         if (uId) {
-          supabase
-            .from("flashcard_decks")
-            .insert({
-              title: newDeck.title,
-              subject: newDeck.subject,
-              user_id: uId,
-              cards: newDeck.cards,
-            })
-            .then(() => {});
+          if (sessionAuth?.user?.id) {
+            supabase
+              .from("flashcard_decks")
+              .insert({
+                title: newDeck.title,
+                subject: newDeck.subject,
+                user_id: sessionAuth.user.id,
+                cards: newDeck.cards,
+              })
+              .then(() => {});
+          }
 
           if (typeof window !== "undefined" && window.localStorage) {
             const rawAiDecks = localStorage.getItem(`purelearn_ai_custom_decks_${uId}`);
