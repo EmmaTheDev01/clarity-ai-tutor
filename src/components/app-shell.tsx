@@ -619,63 +619,69 @@ export function AppShell({
 
     loadProfile();
 
-    // Subscribe to realtime updates on profiles & user_logs table safely
-    const channelId = `shell-realtime-${Math.random().toString(36).substring(2, 7)}`;
-    const channel = supabase
-      .channel(channelId)
-      .on(
-        "postgres_changes",
-        {
-          event: "UPDATE",
-          schema: "public",
-          table: "profiles",
-        },
-        (payload) => {
-          if (userId && payload.new && payload.new.id === userId) {
-            setProfile({
-              name: payload.new.name || "Student User",
-              avatarUrl: payload.new.avatar_url || null,
-            });
-            if (payload.new.role) {
-              setUserRole(payload.new.role);
-              CacheManager.invalidate(`user_shell_data_${userId}`);
+    // Defer Realtime subscription briefly to avoid StrictMode / fast-unmount premature WebSocket close errors
+    let channel: ReturnType<typeof supabase.channel> | null = null;
+    const subTimer = setTimeout(() => {
+      const channelId = `shell-realtime-${Math.random().toString(36).substring(2, 7)}`;
+      channel = supabase
+        .channel(channelId)
+        .on(
+          "postgres_changes",
+          {
+            event: "UPDATE",
+            schema: "public",
+            table: "profiles",
+          },
+          (payload) => {
+            if (userId && payload.new && payload.new.id === userId) {
+              setProfile({
+                name: payload.new.name || "Student User",
+                avatarUrl: payload.new.avatar_url || null,
+              });
+              if (payload.new.role) {
+                setUserRole(payload.new.role);
+                CacheManager.invalidate(`user_shell_data_${userId}`);
+              }
             }
-          }
-        },
-      )
-      .on(
-        "postgres_changes",
-        {
-          event: "INSERT",
-          schema: "public",
-          table: "user_logs",
-        },
-        (payload) => {
-          // Only reload if the new activity belongs to this signed-in user
-          if (userId && payload.new && payload.new.user_id === userId) {
-            CacheManager.invalidate(`user_shell_data_${userId}`);
-            void loadProfile();
-          }
-        },
-      )
-      .on(
-        "postgres_changes",
-        {
-          event: "INSERT",
-          schema: "public",
-          table: "notifications",
-        },
-        (payload) => {
-          if (userId && payload.new && payload.new.user_id === userId) {
-            CacheManager.invalidate(`user_shell_data_${userId}`);
-            void loadProfile();
-          }
-        },
-      )
-      .subscribe();
+          },
+        )
+        .on(
+          "postgres_changes",
+          {
+            event: "INSERT",
+            schema: "public",
+            table: "user_logs",
+          },
+          (payload) => {
+            // Only reload if the new activity belongs to this signed-in user
+            if (userId && payload.new && payload.new.user_id === userId) {
+              CacheManager.invalidate(`user_shell_data_${userId}`);
+              void loadProfile();
+            }
+          },
+        )
+        .on(
+          "postgres_changes",
+          {
+            event: "INSERT",
+            schema: "public",
+            table: "notifications",
+          },
+          (payload) => {
+            if (userId && payload.new && payload.new.user_id === userId) {
+              CacheManager.invalidate(`user_shell_data_${userId}`);
+              void loadProfile();
+            }
+          },
+        )
+        .subscribe();
+    }, 150);
 
     return () => {
-      void supabase.removeChannel(channel);
+      clearTimeout(subTimer);
+      if (channel) {
+        void supabase.removeChannel(channel);
+      }
     };
   }, []);
 

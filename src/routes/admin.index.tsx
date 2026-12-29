@@ -545,19 +545,25 @@ function AdminPortal() {
   }, [activeTab]);
 
   useEffect(() => {
-    const channel = supabase
-      .channel("admin-demo-requests-live")
-      .on(
-        "postgres_changes",
-        { event: "*", schema: "public", table: "demo_requests" },
-        () => {
-          void fetchDemoRequests();
-        },
-      )
-      .subscribe();
+    let channel: ReturnType<typeof supabase.channel> | null = null;
+    const subTimer = setTimeout(() => {
+      channel = supabase
+        .channel("admin-demo-requests-live")
+        .on(
+          "postgres_changes",
+          { event: "*", schema: "public", table: "demo_requests" },
+          () => {
+            void fetchDemoRequests();
+          },
+        )
+        .subscribe();
+    }, 150);
 
     return () => {
-      void supabase.removeChannel(channel);
+      clearTimeout(subTimer);
+      if (channel) {
+        void supabase.removeChannel(channel);
+      }
     };
   }, []);
 

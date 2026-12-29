@@ -387,6 +387,181 @@ function contactApiPlugin(env: Record<string, string>): Plugin {
           }
         });
       });
+
+      // Server-side Studio Neural TTS proxy (/api/tts) for realistic human-like podcast voices in local dev
+      server.middlewares.use("/api/tts", (req, res) => {
+        if (req.method === "OPTIONS") {
+          res.statusCode = 204;
+          res.end();
+          return;
+        }
+        if (req.method !== "POST") {
+          res.statusCode = 405;
+          res.setHeader("Content-Type", "application/json");
+          res.end(JSON.stringify({ error: "Method not allowed" }));
+          return;
+        }
+
+        let body = "";
+        req.on("data", (chunk) => {
+          body += chunk;
+        });
+
+        req.on("end", async () => {
+          try {
+            const parsed = JSON.parse(body || "{}");
+            const text = String(parsed?.text || "").trim().slice(0, 14000);
+            if (!text) {
+              res.statusCode = 400;
+              res.setHeader("Content-Type", "application/json");
+              res.end(JSON.stringify({ error: "Text is required for speech synthesis." }));
+              return;
+            }
+
+            const validVoices = new Set(["Kore", "Puck", "Fenrir", "Aoede", "Zephyr", "Charon", "Leda", "Orus"]);
+            const requestedVoice = String(parsed?.voiceName || "Aoede").trim();
+            const voiceName = validVoices.has(requestedVoice) ? requestedVoice : "Aoede";
+
+            const multiSpeakers = Array.isArray(parsed?.speakers)
+              ? parsed.speakers
+                  .filter((s: any) => s && typeof s.speaker === "string" && s.speaker.trim())
+                  .slice(0, 2)
+                  .map((s: any) => ({
+                    speaker: s.speaker.trim().slice(0, 32),
+                    voiceConfig: {
+                      prebuiltVoiceConfig: {
+                        voiceName: validVoices.has(String(s.voiceName || "").trim())
+                          ? String(s.voiceName).trim()
+                          : "Aoede",
+                      },
+                    },
+                  }))
+              : [];
+
+            const speechConfig =
+              multiSpeakers.length === 2
+                ? { multiSpeakerVoiceConfig: { speakerVoiceConfigs: multiSpeakers } }
+                : { voiceConfig: { prebuiltVoiceConfig: { voiceName } } };
+
+            const customKey = String(req.headers["x-custom-ai-key"] || "").trim();
+            const apiKey =
+              customKey ||
+              (env.GEMINI_API_KEY || env.VITE_GEMINI_API_KEY || process.env.GEMINI_API_KEY || "").trim();
+
+            if (!apiKey) {
+              res.statusCode = 500;
+              res.setHeader("Content-Type", "application/json");
+              res.end(JSON.stringify({ error: "TTS API key is not configured on server." }));
+              return;
+            }
+
+            const MODEL_RE = /^[a-zA-Z0-9._-]{3,64}$/;
+            const reqModel = typeof parsed?.model === "string" && MODEL_RE.test(parsed.model.trim()) ? parsed.model.trim() : "";
+            const envModel = (env.GEMINI_TTS_MODEL || env.VITE_GEMINI_TTS_MODEL || process.env.GEMINI_TTS_MODEL || "").trim();
+            const ttsModels = Array.from(
+              new Set(
+                [
+                  reqModel,
+                  MODEL_RE.test(envModel) ? envModel : "",
+                  "gemini-3.8-flash-tts",
+                  "gemini-2.5-flash-preview-tts",
+                  "gemini-2.5-pro-preview-tts",
+                ].filter(Boolean),
+              ),
+            );
+            let base64Audio: string | undefined;
+            let mimeType = "";
+            let winningModel = "";
+            let lastStatus = 502;
+            let lastDetail = "";
+
+            for (const ttsModel of ttsModels) {
+              const upstreamUrl = `https://generativelanguage.googleapis.com/v1beta/models/${ttsModel}:generateContent?key=${encodeURIComponent(apiKey)}`;
+              const upstreamRes = await fetch(upstreamUrl, {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({
+                  // Send ONLY the clean spoken text so the TTS model never reads instructions aloud
+                  contents: [{ role: "user", parts: [{ text }] }],
+                  generationConfig: {
+                    responseModalities: ["AUDIO"],
+                    speechConfig,
+                  },
+                }),
+              });
+
+              if (!upstreamRes.ok) {
+                lastStatus = upstreamRes.status;
+                lastDetail = (await upstreamRes.text().catch(() => "")).slice(0, 300);
+                continue;
+              }
+              const json: any = await upstreamRes.json();
+              const audioPart = json?.candidates?.[0]?.content?.parts?.find((p: any) => p?.inlineData?.data);
+              if (audioPart?.inlineData?.data) {
+                base64Audio = audioPart.inlineData.data;
+                mimeType = String(audioPart.inlineData.mimeType || "").toLowerCase();
+                winningModel = ttsModel;
+                break;
+              }
+            }
+
+            if (!base64Audio) {
+              res.statusCode = lastStatus;
+              res.setHeader("Content-Type", "application/json");
+              res.end(
+                JSON.stringify({
+                  error:
+                    lastStatus === 429
+                      ? "Daily neural voice quota reached on Gemini Free Tier."
+                      : "Neural TTS did not return audio.",
+                  detail: lastDetail,
+                }),
+              );
+              return;
+            }
+
+            const pcmBytes = Buffer.from(base64Audio, "base64");
+            let outBuffer: Buffer = pcmBytes;
+            let outContentType = "audio/wav";
+
+            if (mimeType.includes("mp3") || mimeType.includes("mpeg")) {
+              outContentType = "audio/mpeg";
+            } else if (mimeType.includes("ogg")) {
+              outContentType = "audio/ogg";
+            } else if (!mimeType.includes("wav")) {
+              const rateMatch = mimeType.match(/rate=(\d+)/);
+              const sampleRate = rateMatch ? Number(rateMatch[1]) || 24000 : 24000;
+              const header = Buffer.alloc(44);
+              const dataSize = pcmBytes.length;
+              header.write("RIFF", 0);
+              header.writeUInt32LE(36 + dataSize, 4);
+              header.write("WAVE", 8);
+              header.write("fmt ", 12);
+              header.writeUInt32LE(16, 16);
+              header.writeUInt16LE(1, 20);
+              header.writeUInt16LE(1, 22);
+              header.writeUInt32LE(sampleRate, 24);
+              header.writeUInt32LE(sampleRate * 2, 28);
+              header.writeUInt16LE(2, 32);
+              header.writeUInt16LE(16, 34);
+              header.write("data", 36);
+              header.writeUInt32LE(dataSize, 40);
+              outBuffer = Buffer.concat([header, pcmBytes]);
+            }
+
+            res.statusCode = 200;
+            res.setHeader("Content-Type", outContentType);
+            res.setHeader("Cache-Control", "private, max-age=3600");
+            res.setHeader("X-TTS-Model", winningModel);
+            res.setHeader("Access-Control-Expose-Headers", "X-TTS-Model");
+            res.end(outBuffer);
+          } catch (err: any) {
+            res.statusCode = 502;
+            res.setHeader("Content-Type", "application/json");
+            res.end(JSON.stringify({ error: err?.message || "Neural TTS gateway error." }));
+          }
+        });
+      });
     },
   };
 }

@@ -42,19 +42,25 @@ export function AdminChatFeedback() {
   useEffect(() => {
     void loadFeedback();
 
-    const channel = supabase
-      .channel(`admin-feedback-${Math.random().toString(36).slice(2, 7)}`)
-      .on(
-        "postgres_changes",
-        { event: "*", schema: "public", table: "ai_response_feedback" },
-        () => {
-          void loadFeedback();
-        },
-      )
-      .subscribe();
+    let channel: ReturnType<typeof supabase.channel> | null = null;
+    const subTimer = setTimeout(() => {
+      channel = supabase
+        .channel(`admin-feedback-${Math.random().toString(36).slice(2, 7)}`)
+        .on(
+          "postgres_changes",
+          { event: "*", schema: "public", table: "ai_response_feedback" },
+          () => {
+            void loadFeedback();
+          },
+        )
+        .subscribe();
+    }, 150);
 
     return () => {
-      void supabase.removeChannel(channel);
+      clearTimeout(subTimer);
+      if (channel) {
+        void supabase.removeChannel(channel);
+      }
     };
   }, []);
 

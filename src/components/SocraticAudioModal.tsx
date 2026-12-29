@@ -12,12 +12,15 @@ import {
   Loader2,
   User,
   GraduationCap,
-  SlidersHorizontal,
   Check,
   Maximize2,
 } from "lucide-react";
 import { toast } from "sonner";
-import { useSocraticAudio, type SocraticTurn, type SocraticAudioSession } from "@/hooks/use-socratic-audio";
+import {
+  useSocraticAudio,
+  type SocraticTurn,
+  type SocraticAudioSession,
+} from "@/hooks/use-socratic-audio";
 
 /**
  * Docked Mini Audio Popup that stays right on top of the text input
@@ -62,7 +65,13 @@ export function SocraticAudioMiniPopup({
             title={session.isPlaying ? "Pause" : "Play"}
             aria-label={session.isPlaying ? "Pause" : "Play"}
           >
-            {session.isPlaying ? <Pause className="h-3 w-3" /> : <Play className="h-3 w-3 ml-0.5" />}
+            {session.isSynthesizingAudio ? (
+              <Loader2 className="h-3 w-3 animate-spin" />
+            ) : session.isPlaying ? (
+              <Pause className="h-3 w-3" />
+            ) : (
+              <Play className="h-3 w-3 ml-0.5" />
+            )}
           </button>
           <button
             type="button"
@@ -94,7 +103,7 @@ export function SocraticAudioMiniPopup({
             ) : (
               <GraduationCap className="h-2.5 w-2.5 text-primary" />
             )}
-            {currentTurn.roleName || (currentTurn.speaker === "student" ? "Analyst" : "Guide")}
+            {currentTurn.roleName || (currentTurn.speaker === "student" ? "Expert" : "Host")}
           </span>
 
           <p className="text-xs text-muted-foreground truncate group-hover:text-foreground transition-colors flex-1">
@@ -174,8 +183,35 @@ export interface SocraticAudioModalProps {
   session?: SocraticAudioSession;
 }
 
+const PODCAST_LOADING_STAGES = [
+  {
+    title: "Hunting for a mind-blowing opening fact…",
+    subtitle: "Finding a surprising \"Did you know…\" real-world hook tied directly to your notes.",
+  },
+  {
+    title: "Mapping out every core concept…",
+    subtitle: "Extracting key mechanisms, formulas, and takeaways so nothing important is skipped.",
+  },
+  {
+    title: "Writing witty host & expert banter…",
+    subtitle: "Crafting relatable everyday analogies and fun, human back-and-forth.",
+  },
+  {
+    title: "Myth-busting classic student traps…",
+    subtitle: "Spotting common misconceptions and turning them into memorable moments.",
+  },
+  {
+    title: "Polishing natural spoken cadence…",
+    subtitle: "Tuning rhythm, pauses, and storytelling flow so it sounds like a real show.",
+  },
+  {
+    title: "Warming up host voices…",
+    subtitle: "Getting Host and Expert behind the mic and ready to hit record.",
+  },
+];
+
 /**
- * Full Socratic Audio Modal Dialog with full dialogue transcript and voice customization.
+ * Full Audio Podcast Modal Dialog with transcript and playback controls.
  */
 export function SocraticAudioModal({
   isOpen,
@@ -185,10 +221,23 @@ export function SocraticAudioModal({
   // If no external session is provided, instantiate local fallback session
   const fallbackSession = useSocraticAudio();
   const session = propSession || fallbackSession;
+  const [loadingStageIdx, setLoadingStageIdx] = useState(0);
+
+  useEffect(() => {
+    if (!session.isLoading) {
+      setLoadingStageIdx(0);
+      return;
+    }
+    const interval = setInterval(() => {
+      setLoadingStageIdx((prev) => (prev + 1) % PODCAST_LOADING_STAGES.length);
+    }, 2200);
+    return () => clearInterval(interval);
+  }, [session.isLoading]);
 
   if (!isOpen) return null;
 
   const currentTurn = session.turns[session.currentTurnIndex];
+  const activeStage = PODCAST_LOADING_STAGES[loadingStageIdx];
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-background/80 backdrop-blur-md animate-fade-in">
@@ -206,11 +255,8 @@ export function SocraticAudioModal({
             <div>
               <div className="flex items-center gap-2">
                 <h3 className="text-base font-bold text-foreground leading-tight">
-                  Audio Notes Overview
+                  Fact-First Audio Podcast
                 </h3>
-                <span className="px-2 py-0.5 rounded-full text-[10px] font-semibold bg-muted text-foreground border border-border">
-                  Concept Breakdown
-                </span>
               </div>
               <p className="text-xs text-muted-foreground truncate max-w-sm sm:max-w-md mt-0.5 font-medium">
                 {session.materialTitle || "Active Study Material"}
@@ -218,18 +264,6 @@ export function SocraticAudioModal({
             </div>
           </div>
           <div className="flex items-center gap-1">
-            <button
-              onClick={() => session.setShowVoiceSettings(!session.showVoiceSettings)}
-              className={`p-2 rounded-full border transition cursor-pointer ${
-                session.showVoiceSettings
-                  ? "bg-primary text-primary-foreground border-primary"
-                  : "bg-background border-border text-muted-foreground hover:text-foreground hover:bg-muted"
-              }`}
-              title="Voice Settings"
-              aria-label="Voice Settings"
-            >
-              <SlidersHorizontal className="h-4 w-4" />
-            </button>
             <button
               onClick={onClose}
               className="p-2 rounded-full text-muted-foreground hover:text-foreground hover:bg-muted transition cursor-pointer"
@@ -241,97 +275,32 @@ export function SocraticAudioModal({
           </div>
         </div>
 
-        {/* Voice Selection Drawer */}
-        {session.showVoiceSettings && (
-          <div className="border-b border-border bg-muted/40 p-4 space-y-3 animate-in fade-in duration-200">
-            <div className="flex items-center justify-between">
-              <span className="text-xs font-bold uppercase tracking-wider text-foreground">
-                Natural Voice Customization
-              </span>
-              <span className="text-[10px] text-muted-foreground">
-                Natural neural voices prioritized
-              </span>
-            </div>
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-              {/* Mentor Voice */}
-              <div className="space-y-1">
-                <label className="text-[11px] font-semibold text-muted-foreground flex items-center gap-1.5">
-                  <GraduationCap className="h-3.5 w-3.5 text-primary" /> Lead Explainer Voice (Guide)
-                </label>
-                <div className="flex items-center gap-1.5">
-                  <select
-                    value={session.mentorVoiceURI}
-                    onChange={(e) => {
-                      session.setMentorVoiceURI(e.target.value);
-                      localStorage.setItem("socratic_mentor_voice", e.target.value);
-                      session.testVoice(e.target.value, false);
-                    }}
-                    className="w-full text-xs rounded-lg border border-border bg-background px-2.5 py-1.5 text-foreground focus:ring-1 focus:ring-primary focus:outline-none"
-                  >
-                    {session.filteredVoices.map((v) => (
-                      <option key={v.voiceURI} value={v.voiceURI}>
-                        {v.name} ({v.lang})
-                      </option>
-                    ))}
-                  </select>
-                  <button
-                    type="button"
-                    onClick={() => session.testVoice(session.mentorVoiceURI, false)}
-                    className="p-1.5 rounded-lg border border-border bg-background hover:bg-muted text-foreground text-xs shrink-0 cursor-pointer"
-                    title="Test Guide Voice"
-                  >
-                    <Volume2 className="h-3.5 w-3.5" />
-                  </button>
-                </div>
-              </div>
-
-              {/* Inquirer (Student) Voice */}
-              <div className="space-y-1">
-                <label className="text-[11px] font-semibold text-muted-foreground flex items-center gap-1.5">
-                  <User className="h-3.5 w-3.5 text-primary" /> Deep Dive Voice (Analyst)
-                </label>
-                <div className="flex items-center gap-1.5">
-                  <select
-                    value={session.studentVoiceURI}
-                    onChange={(e) => {
-                      session.setStudentVoiceURI(e.target.value);
-                      localStorage.setItem("socratic_student_voice", e.target.value);
-                      session.testVoice(e.target.value, true);
-                    }}
-                    className="w-full text-xs rounded-lg border border-border bg-background px-2.5 py-1.5 text-foreground focus:ring-1 focus:ring-primary focus:outline-none"
-                  >
-                    {session.filteredVoices.map((v) => (
-                      <option key={v.voiceURI} value={v.voiceURI}>
-                        {v.name} ({v.lang})
-                      </option>
-                    ))}
-                  </select>
-                  <button
-                    type="button"
-                    onClick={() => session.testVoice(session.studentVoiceURI, true)}
-                    className="p-1.5 rounded-lg border border-border bg-background hover:bg-muted text-foreground text-xs shrink-0 cursor-pointer"
-                    title="Test Analyst Voice"
-                  >
-                    <Volume2 className="h-3.5 w-3.5" />
-                  </button>
-                </div>
-              </div>
-            </div>
-          </div>
-        )}
-
         {/* Body Content */}
         <div className="flex-1 overflow-y-auto p-4 sm:p-6 space-y-4">
           {session.isLoading ? (
-            <div className="flex flex-col items-center justify-center py-16 text-center space-y-3">
-              <div className="p-3 rounded-full bg-primary/10 text-primary animate-spin">
-                <Loader2 className="h-8 w-8" />
+            <div className="flex flex-col items-center justify-center py-16 text-center space-y-4">
+              <div className="p-3 rounded-full bg-primary/10 text-primary">
+                <Loader2 className="h-8 w-8 animate-spin" />
               </div>
-              <div className="space-y-1">
-                <h4 className="text-sm font-bold text-foreground">Composing Concept Explanation...</h4>
-                <p className="text-xs text-muted-foreground max-w-xs">
-                  Transforming study notes and chat responses into an insightful spoken breakdown of all key concepts.
+              <div key={loadingStageIdx} className="space-y-1.5 animate-in fade-in duration-300">
+                <h4 className="text-sm font-bold text-foreground">{activeStage.title}</h4>
+                <p className="text-xs text-muted-foreground max-w-sm mx-auto">
+                  {activeStage.subtitle}
                 </p>
+              </div>
+              <div className="flex items-center gap-1.5 pt-1">
+                {PODCAST_LOADING_STAGES.map((_, idx) => (
+                  <span
+                    key={idx}
+                    className={`h-1.5 rounded-full transition-all duration-300 ${
+                      idx === loadingStageIdx
+                        ? "w-5 bg-primary"
+                        : idx < loadingStageIdx
+                          ? "w-1.5 bg-primary/40"
+                          : "w-1.5 bg-muted-foreground/25"
+                    }`}
+                  />
+                ))}
               </div>
             </div>
           ) : session.turns.length === 0 ? (
