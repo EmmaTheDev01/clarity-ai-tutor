@@ -38,10 +38,10 @@ let cachedServerDbKey: string | null = null;
 let cachedServerDbKeyAt = 0;
 const SERVER_KEY_TTL_MS = 60_000;
 
-async function resolveServerGeminiKey(): Promise<string> {
+async function resolveServerGeminiKey(): Promise<{ key: string; source: "db" | "env" | "none" }> {
   const now = Date.now();
   if (cachedServerDbKey && now - cachedServerDbKeyAt < SERVER_KEY_TTL_MS) {
-    return cachedServerDbKey;
+    return { key: cachedServerDbKey, source: "db" };
   }
 
   const sbUrl = (process.env.SUPABASE_URL || process.env.VITE_SUPABASE_URL || "").trim();
@@ -71,7 +71,7 @@ async function resolveServerGeminiKey(): Promise<string> {
         if (found?.value) {
           cachedServerDbKey = String(found.value).trim();
           cachedServerDbKeyAt = now;
-          return cachedServerDbKey;
+          return { key: cachedServerDbKey, source: "db" };
         }
       }
     } catch {
@@ -79,7 +79,8 @@ async function resolveServerGeminiKey(): Promise<string> {
     }
   }
 
-  return (process.env.GEMINI_API_KEY || process.env.VITE_GEMINI_API_KEY || "").trim();
+  const envKey = (process.env.GEMINI_API_KEY || process.env.VITE_GEMINI_API_KEY || "").trim();
+  return envKey ? { key: envKey, source: "env" } : { key: "", source: "none" };
 }
 
 function base64ToBytes(base64: string): Uint8Array {
@@ -194,12 +195,12 @@ export default async function handler(req: Request) {
         : { voiceConfig: { prebuiltVoiceConfig: { voiceName } } };
 
     // Always resolve Gemini API key strictly on the server (DB system_settings first, then server env)
-    const apiKey = await resolveServerGeminiKey();
+    const { key: apiKey, source: keySource } = await resolveServerGeminiKey();
 
     if (!apiKey) {
-      return new Response(JSON.stringify({ error: "TTS API key is not configured on server." }), {
+      return new Response(JSON.stringify({ error: "TTS API key is not configured on server.", keySource }), {
         status: 500,
-        headers: { ...cors, "Content-Type": "application/json" },
+        headers: { ...cors, "Content-Type": "application/json", "X-Key-Source": keySource },
       });
     }
 
@@ -222,6 +223,7 @@ export default async function handler(req: Request) {
     let winningModel = "";
     let lastStatus = 502;
     let lastDetail = "";
+    const attempts: Array<{ model: string; status: number; reason: string }> = [];
 
     for (const ttsModel of ttsModels) {
       const upstreamUrl = `https://generativelanguage.googleapis.com/v1beta/models/${ttsModel}:generateContent?key=${encodeURIComponent(apiKey)}`;
@@ -255,7 +257,16 @@ export default async function handler(req: Request) {
 
       if (!upstreamRes.ok) {
         lastStatus = upstreamRes.status;
-        lastDetail = (await upstreamRes.text().catch(() => "")).slice(0, 300);
+        const errText = await upstreamRes.text().catch(() => "");
+        lastDetail = errText.slice(0, 600);
+        let reason = errText.slice(0, 220);
+        try {
+          const parsed = JSON.parse(errText) as { error?: { message?: string } };
+          if (parsed?.error?.message) reason = parsed.error.message.slice(0, 320);
+        } catch {
+          // keep raw snippet
+        }
+        attempts.push({ model: ttsModel, status: upstreamRes.status, reason });
         continue;
       }
 
@@ -280,10 +291,10 @@ export default async function handler(req: Request) {
 
     if (!base64Audio) {
       return new Response(
-        JSON.stringify({ error: "Neural TTS generation failed.", detail: lastDetail }),
+        JSON.stringify({ error: "Neural TTS generation failed.", keySource, attempts, detail: lastDetail }),
         {
           status: lastStatus,
-          headers: { ...cors, "Content-Type": "application/json" },
+          headers: { ...cors, "Content-Type": "application/json", "X-Key-Source": keySource },
         },
       );
     }
@@ -319,7 +330,8 @@ export default async function handler(req: Request) {
         "Content-Type": outContentType,
         "Cache-Control": "private, max-age=3600",
         "X-TTS-Model": winningModel,
-        "Access-Control-Expose-Headers": "X-TTS-Model",
+        "X-Key-Source": keySource,
+        "Access-Control-Expose-Headers": "X-TTS-Model, X-Key-Source",
       },
     });
   } catch {
