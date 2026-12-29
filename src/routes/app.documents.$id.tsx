@@ -27,6 +27,7 @@ import { toast } from "sonner";
 import { MarkdownRenderer } from "@/components/markdown";
 import { SafeChatInputPreview } from "@/components/SafeChatInputPreview";
 import { ChatFeedbackControls } from "@/components/ChatFeedbackControls";
+import { pregeneratePodcastInBackground } from "@/hooks/use-socratic-audio";
 import { cleanMaterialText, sampleContent, extractMaterialHeadings } from "@/components/MaterialQuizModal";
 import { useCognitiveMode } from "@/hooks/use-cognitive-mode";
 import { useSpeechRecognition } from "@/hooks/use-speech-recognition";
@@ -147,6 +148,19 @@ function DocumentWorkspace() {
       window.removeEventListener("materials:enriched", onEnriched);
     };
   }, [id]);
+
+  // Silently pre-generate podcast script + studio audio in background when viewing a material
+  useEffect(() => {
+    if (!material?.id || !material?.content) return;
+    const timer = setTimeout(() => {
+      pregeneratePodcastInBackground({
+        id: material.id,
+        title: material.title,
+        content: material.content,
+      });
+    }, 1200);
+    return () => clearTimeout(timer);
+  }, [material?.id, material?.title, material?.content]);
 
   const handleExport = async () => {
     if (!material) return;
@@ -690,7 +704,7 @@ function ChatPanel({ material }: { material: LearningMaterial | null }) {
       } else if (voiceCmd.type === "flashcards") {
         voiceCmdDirective = `\n\n[USER COMMAND: GENERATE FLASHCARD DECK]: The student requested "${voiceCmd.actionLabel}"${voiceCmd.cleanedText ? ` on topic: "${voiceCmd.cleanedText}"` : ""}. Generate a high-yield study flashcard deck (5-8 Q&A cards) covering essential formulas, core concepts, and definitions from this document.`;
       } else if (voiceCmd.type === "audio") {
-        voiceCmdDirective = `\n\n[USER COMMAND: FACT-FIRST PODCAST BREAKDOWN]: The student requested "${voiceCmd.actionLabel}"${voiceCmd.cleanedText ? ` on topic: "${voiceCmd.cleanedText}"` : ""}. Generate a full-length, laugh-out-loud, deeply teachable podcast conversation (14–18 rich turns, 4–6 sentences per turn) with relatable humor, playful banter, and myth-busting between two charismatic hosts ("Host" and "Expert"). MUST start immediately with a striking, concrete "Did you know..." real-world fact connected to this document (e.g., "Did you know that a Tesla processes video streams in under two seconds, allowing it to react in real time?"), then unpack the real mechanisms, numbers, and takeaways from the material conversationally and vividly.`;
+        voiceCmdDirective = `\n\n[USER COMMAND: FACT-FIRST PODCAST BREAKDOWN]: The student requested "${voiceCmd.actionLabel}"${voiceCmd.cleanedText ? ` on topic: "${voiceCmd.cleanedText}"` : ""}. Generate a full-length, laugh-out-loud, deeply teachable podcast conversation (14–18 rich turns, 4–6 sentences per turn) with relatable humor, playful banter, and myth-busting between two charismatic hosts ("Host" and "Expert"). MUST start immediately with a surprising, concrete real-world fun fact connected to this document using a varied, natural opener (e.g., "Picture this...", "Here's something wild...", "Wait until you hear this...", or occasionally "Did you know..." — do NOT always start with "Did you know"), then unpack the real mechanisms, numbers, and takeaways from the material conversationally and vividly.`;
       } else if (voiceCmd.type === "all") {
         voiceCmdDirective = `\n\n[USER COMMAND: ALL-IN-ONE STUDY PACK]: The student requested "${voiceCmd.actionLabel}". Provide a complete study pack: 1) Executive Summary, 2) Key Revision Flashcards, 3) 5-Question Socratic Practice Quiz with answers, and 4) Podcast Audio Dialogue Script.`;
       } else if (voiceCmd.type === "tone") {
@@ -958,7 +972,7 @@ You write responses that read like **award-winning university lecture notes** �
         ...nextMessages,
         {
           from: "ai",
-          text: `Connection failed: ${err instanceof Error ? err.message : "AI request failed."}\n\nPlease check your VITE_GEMINI_API_KEY environment variable.`,
+          text: `Connection failed: ${err instanceof Error ? err.message : "AI request failed."}\n\nPlease try again in a moment.`,
           citation: material?.title,
         },
       ]);

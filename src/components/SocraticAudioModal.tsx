@@ -22,6 +22,14 @@ import {
   type SocraticAudioSession,
 } from "@/hooks/use-socratic-audio";
 
+function formatPlayTime(seconds: number): string {
+  if (!Number.isFinite(seconds) || seconds < 0) return "0:00";
+  const total = Math.floor(seconds);
+  const mins = Math.floor(total / 60);
+  const secs = total % 60;
+  return `${mins}:${secs.toString().padStart(2, "0")}`;
+}
+
 /**
  * Docked Mini Audio Popup that stays right on top of the text input
  * when the audio modal is closed, featuring a button on the top right to close it.
@@ -37,6 +45,13 @@ export function SocraticAudioMiniPopup({
 }) {
   const currentTurn = session.turns[session.currentTurnIndex];
   if (!currentTurn) return null;
+
+  const hasExactDuration = session.durationSec > 0;
+  const progressPct = hasExactDuration
+    ? Math.min(100, (session.currentTimeSec / session.durationSec) * 100)
+    : session.turns.length > 1
+      ? (session.currentTurnIndex / (session.turns.length - 1)) * 100
+      : 100;
 
   return (
     <div
@@ -85,36 +100,46 @@ export function SocraticAudioMiniPopup({
           </button>
         </div>
 
-        {/* Center: Active Speaker Badge & Truncated Note Snippet (Clickable to Expand) */}
+        {/* Center: Active Speaker Badge & Truncated Note Snippet (only after speaking starts) */}
         <div
           className="flex-1 min-w-0 flex items-center gap-2 cursor-pointer group"
           onClick={onExpand}
           title="Click to expand audio notes breakdown"
         >
-          <span
-            className={`inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-[10px] font-bold border shrink-0 ${
-              currentTurn.speaker === "student"
-                ? "bg-primary/10 text-primary border-primary/20"
-                : "bg-muted text-foreground border-border"
-            }`}
-          >
-            {currentTurn.speaker === "student" ? (
-              <User className="h-2.5 w-2.5" />
-            ) : (
-              <GraduationCap className="h-2.5 w-2.5 text-primary" />
-            )}
-            {currentTurn.roleName || (currentTurn.speaker === "student" ? "Expert" : "Host")}
-          </span>
+          {session.hasStartedSpeaking ? (
+            <>
+              <span
+                className={`inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-[10px] font-bold border shrink-0 ${
+                  currentTurn.speaker === "student"
+                    ? "bg-primary/10 text-primary border-primary/20"
+                    : "bg-muted text-foreground border-border"
+                }`}
+              >
+                {currentTurn.speaker === "student" ? (
+                  <User className="h-2.5 w-2.5" />
+                ) : (
+                  <GraduationCap className="h-2.5 w-2.5 text-primary" />
+                )}
+                {currentTurn.roleName || (currentTurn.speaker === "student" ? "Expert" : "Host")}
+              </span>
 
-          <p className="text-xs text-muted-foreground truncate group-hover:text-foreground transition-colors flex-1">
-            &ldquo;{currentTurn.text}&rdquo;
-          </p>
+              <p className="text-xs text-muted-foreground truncate group-hover:text-foreground transition-colors flex-1">
+                &ldquo;{currentTurn.text}&rdquo;
+              </p>
+            </>
+          ) : (
+            <p className="text-xs text-muted-foreground truncate flex items-center gap-1.5 flex-1">
+              <Loader2 className="h-3 w-3 animate-spin shrink-0" />
+              <span>Preparing podcast audio…</span>
+            </p>
+          )}
         </div>
 
-        {/* Right Action Items: Counter, Expand, Close */}
+        {/* Right Action Items: Play Time, Speed, Expand, Close */}
         <div className="flex items-center gap-1.5 shrink-0 text-xs">
-          <span className="text-[10px] font-mono text-muted-foreground hidden sm:inline px-1">
-            {session.currentTurnIndex + 1}/{session.turns.length}
+          <span className="text-[10px] font-mono text-muted-foreground tabular-nums px-1">
+            {formatPlayTime(session.currentTimeSec)}
+            {hasExactDuration ? ` / ${formatPlayTime(session.durationSec)}` : ""}
           </span>
           <span className="text-[10px] font-mono px-1 py-0.5 rounded bg-muted text-muted-foreground border border-border hidden md:inline">
             {session.playbackSpeed}x
@@ -145,19 +170,21 @@ export function SocraticAudioMiniPopup({
         <div className="w-full bg-muted rounded-full h-1 overflow-hidden border border-border/40">
           <div
             className="bg-primary h-full transition-all duration-150 rounded-full"
-            style={{
-              width: `${session.turns.length > 1 ? (session.currentTurnIndex / (session.turns.length - 1)) * 100 : 100}%`,
-            }}
+            style={{ width: `${progressPct}%` }}
           />
         </div>
 
         <input
           type="range"
           min={0}
-          max={Math.max(0, session.turns.length - 1)}
-          step={1}
-          value={session.currentTurnIndex}
-          onChange={(e) => session.jumpToTurn(Number(e.target.value))}
+          max={hasExactDuration ? session.durationSec : Math.max(0, session.turns.length - 1)}
+          step={hasExactDuration ? 0.25 : 1}
+          value={hasExactDuration ? Math.min(session.durationSec, session.currentTimeSec) : session.currentTurnIndex}
+          onChange={(e) =>
+            hasExactDuration
+              ? session.seekToTime(Number(e.target.value))
+              : session.jumpToTurn(Number(e.target.value))
+          }
           className="absolute inset-0 w-full h-full opacity-0 cursor-pointer z-10"
           title="Drag or click to seek timeline"
           aria-label="Seek timeline"
@@ -165,9 +192,7 @@ export function SocraticAudioMiniPopup({
 
         <div
           className="absolute top-1/2 -translate-y-1/2 -translate-x-1/2 h-2.5 w-2.5 rounded-full bg-primary border-2 border-background shadow-xs pointer-events-none opacity-0 group-hover:opacity-100 transition-opacity"
-          style={{
-            left: `${session.turns.length > 1 ? (session.currentTurnIndex / (session.turns.length - 1)) * 100 : 100}%`,
-          }}
+          style={{ left: `${progressPct}%` }}
         />
       </div>
     </div>
@@ -185,8 +210,8 @@ export interface SocraticAudioModalProps {
 
 const PODCAST_LOADING_STAGES = [
   {
-    title: "Hunting for a mind-blowing opening fact…",
-    subtitle: "Finding a surprising \"Did you know…\" real-world hook tied directly to your notes.",
+    title: "Hunting for a surprising opening fun fact…",
+    subtitle: "Finding a vivid real-world hook tied directly to your study notes.",
   },
   {
     title: "Mapping out every core concept…",
@@ -218,13 +243,34 @@ export function SocraticAudioModal({
   onClose,
   session: propSession,
 }: SocraticAudioModalProps) {
-  // If no external session is provided, instantiate local fallback session
+  if (!isOpen) return null;
+  if (propSession) {
+    return <SocraticAudioModalContent onClose={onClose} session={propSession} />;
+  }
+  return <SocraticAudioModalWithFallback onClose={onClose} />;
+}
+
+function SocraticAudioModalWithFallback({ onClose }: { onClose: () => void }) {
   const fallbackSession = useSocraticAudio();
-  const session = propSession || fallbackSession;
+  return <SocraticAudioModalContent onClose={onClose} session={fallbackSession} />;
+}
+
+function SocraticAudioModalContent({
+  onClose,
+  session,
+}: {
+  onClose: () => void;
+  session: SocraticAudioSession;
+}) {
   const [loadingStageIdx, setLoadingStageIdx] = useState(0);
 
+  const isPreparingAudio =
+    session.isLoading ||
+    session.isSynthesizingAudio ||
+    (session.turns.length > 0 && !session.hasStartedSpeaking);
+
   useEffect(() => {
-    if (!session.isLoading) {
+    if (!isPreparingAudio) {
       setLoadingStageIdx(0);
       return;
     }
@@ -232,9 +278,7 @@ export function SocraticAudioModal({
       setLoadingStageIdx((prev) => (prev + 1) % PODCAST_LOADING_STAGES.length);
     }, 2200);
     return () => clearInterval(interval);
-  }, [session.isLoading]);
-
-  if (!isOpen) return null;
+  }, [isPreparingAudio]);
 
   const currentTurn = session.turns[session.currentTurnIndex];
   const activeStage = PODCAST_LOADING_STAGES[loadingStageIdx];
@@ -277,7 +321,7 @@ export function SocraticAudioModal({
 
         {/* Body Content */}
         <div className="flex-1 overflow-y-auto p-4 sm:p-6 space-y-4">
-          {session.isLoading ? (
+          {isPreparingAudio ? (
             <div className="flex flex-col items-center justify-center py-16 text-center space-y-4">
               <div className="p-3 rounded-full bg-primary/10 text-primary">
                 <Loader2 className="h-8 w-8 animate-spin" />
@@ -287,20 +331,6 @@ export function SocraticAudioModal({
                 <p className="text-xs text-muted-foreground max-w-sm mx-auto">
                   {activeStage.subtitle}
                 </p>
-              </div>
-              <div className="flex items-center gap-1.5 pt-1">
-                {PODCAST_LOADING_STAGES.map((_, idx) => (
-                  <span
-                    key={idx}
-                    className={`h-1.5 rounded-full transition-all duration-300 ${
-                      idx === loadingStageIdx
-                        ? "w-5 bg-primary"
-                        : idx < loadingStageIdx
-                          ? "w-1.5 bg-primary/40"
-                          : "w-1.5 bg-muted-foreground/25"
-                    }`}
-                  />
-                ))}
               </div>
             </div>
           ) : session.turns.length === 0 ? (
@@ -425,51 +455,65 @@ export function SocraticAudioModal({
 
         {/* Footer Playback Controls */}
         <div className="border-t border-border p-4 bg-muted/20 space-y-3">
-          {/* Interactive Seekable Timeline Scrubber */}
-          <div className="space-y-1.5">
-            <div className="flex items-center justify-between text-[11px] text-muted-foreground font-medium">
-              <div className="flex items-center gap-1.5">
-                <span className="font-bold text-foreground">Section {session.currentTurnIndex + 1}</span>
-                <span className="text-[10px] text-muted-foreground">of {session.turns.length}</span>
-              </div>
-              <div className="flex items-center gap-1 text-[10px] text-muted-foreground font-mono">
-                <span>Click or drag to seek</span>
-              </div>
-            </div>
+          {/* Interactive Seekable Timeline Scrubber with Live Play Time */}
+          {(() => {
+            const hasExactDuration = session.durationSec > 0;
+            const progressPct = hasExactDuration
+              ? Math.min(100, (session.currentTimeSec / session.durationSec) * 100)
+              : session.turns.length > 1
+                ? (session.currentTurnIndex / (session.turns.length - 1)) * 100
+                : 100;
+            return (
+              <div className="space-y-1.5">
+                <div className="flex items-center justify-between text-[11px] text-muted-foreground font-medium">
+                  <div className="flex items-center gap-2">
+                    <span className="font-mono font-semibold text-foreground tabular-nums">
+                      {formatPlayTime(session.currentTimeSec)}
+                    </span>
+                    <span className="text-[10px] text-muted-foreground">
+                      • Section {session.currentTurnIndex + 1} of {session.turns.length}
+                    </span>
+                  </div>
+                  <div className="font-mono text-[11px] text-muted-foreground tabular-nums">
+                    {hasExactDuration ? formatPlayTime(session.durationSec) : "--:--"}
+                  </div>
+                </div>
 
-            <div className="relative flex items-center group py-1.5">
-              {/* Background Visual Track */}
-              <div className="w-full h-2 bg-muted rounded-full overflow-hidden border border-border/60 relative">
-                <div
-                  className="h-full bg-primary transition-all duration-150 rounded-full"
-                  style={{
-                    width: `${session.turns.length > 1 ? (session.currentTurnIndex / (session.turns.length - 1)) * 100 : 100}%`,
-                  }}
-                />
+                <div className="relative flex items-center group py-1.5">
+                  {/* Background Visual Track */}
+                  <div className="w-full h-2 bg-muted rounded-full overflow-hidden border border-border/60 relative">
+                    <div
+                      className="h-full bg-primary transition-all duration-150 rounded-full"
+                      style={{ width: `${progressPct}%` }}
+                    />
+                  </div>
+
+                  {/* Accessible Range Input layered directly on top for smooth scrubbing & seeking */}
+                  <input
+                    type="range"
+                    min={0}
+                    max={hasExactDuration ? session.durationSec : Math.max(0, session.turns.length - 1)}
+                    step={hasExactDuration ? 0.25 : 1}
+                    value={hasExactDuration ? Math.min(session.durationSec, session.currentTimeSec) : session.currentTurnIndex}
+                    onChange={(e) =>
+                      hasExactDuration
+                        ? session.seekToTime(Number(e.target.value))
+                        : session.jumpToTurn(Number(e.target.value))
+                    }
+                    className="absolute inset-0 w-full h-full opacity-0 cursor-pointer z-10"
+                    title="Drag or click anywhere to seek timeline"
+                    aria-label="Seek Audio Notes timeline"
+                  />
+
+                  {/* Scrubber Thumb Indicator that expands on hover */}
+                  <div
+                    className="absolute top-1/2 -translate-y-1/2 -translate-x-1/2 h-4 w-4 rounded-full bg-background border-2 border-primary shadow-md pointer-events-none transition-transform group-hover:scale-125"
+                    style={{ left: `${progressPct}%` }}
+                  />
+                </div>
               </div>
-
-              {/* Accessible Range Input layered directly on top for smooth scrubbing & seeking */}
-              <input
-                type="range"
-                min={0}
-                max={Math.max(0, session.turns.length - 1)}
-                step={1}
-                value={session.currentTurnIndex}
-                onChange={(e) => session.jumpToTurn(Number(e.target.value))}
-                className="absolute inset-0 w-full h-full opacity-0 cursor-pointer z-10"
-                title="Drag or click anywhere to seek timeline"
-                aria-label="Seek Audio Notes timeline"
-              />
-
-              {/* Scrubber Thumb Indicator that expands on hover */}
-              <div
-                className="absolute top-1/2 -translate-y-1/2 -translate-x-1/2 h-4 w-4 rounded-full bg-background border-2 border-primary shadow-md pointer-events-none transition-transform group-hover:scale-125"
-                style={{
-                  left: `${session.turns.length > 1 ? (session.currentTurnIndex / (session.turns.length - 1)) * 100 : 100}%`,
-                }}
-              />
-            </div>
-          </div>
+            );
+          })()}
 
           <div className="flex items-center justify-between">
             {/* Speed selection */}

@@ -7,7 +7,7 @@ import { Card, Textarea, Label } from "@/components/ui-kit";
 import { MaterialQuizModal } from "@/components/MaterialQuizModal";
 import { MaterialContextModal } from "@/components/MaterialContextModal";
 import { SocraticAudioModal, SocraticAudioMiniPopup } from "@/components/SocraticAudioModal";
-import { useSocraticAudio } from "@/hooks/use-socratic-audio";
+import { useSocraticAudio, pregeneratePodcastInBackground } from "@/hooks/use-socratic-audio";
 import { useSpeechRecognition } from "@/hooks/use-speech-recognition";
 import { SvgBadge, getUnderstandingCategory, getBadgeTypeFromName, computeUnlockedBadges, ALL_PLATFORM_BADGES } from "@/components/ui/svg-badges";
 import { calculateDailyStreak, syncStreakWithDatabase } from "@/lib/streak";
@@ -459,6 +459,19 @@ function Dashboard() {
     setXp(Number.isFinite(storedXp) ? storedXp : 0);
     setIsHydrated(true);
   }, []);
+
+  // Silently pre-generate podcast script + studio audio in background for the active material
+  useEffect(() => {
+    if (!activeDoc?.id || !activeDoc?.content || activeDoc.id.startsWith("temp_")) return;
+    const timer = setTimeout(() => {
+      pregeneratePodcastInBackground({
+        id: activeDoc.id,
+        title: activeDoc.title,
+        content: activeDoc.content,
+      });
+    }, 1200);
+    return () => clearTimeout(timer);
+  }, [activeDoc?.id, activeDoc?.title, activeDoc?.content]);
 
   // Live-update active document & library list when background AI note enrichment completes
   useEffect(() => {
@@ -2094,17 +2107,33 @@ ${baseContent || "None provided."}
 
       setIsTyping(false);
       setTypingStatus("");
+      const aiTimestamp = new Date().toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
       const aiMessage: Message = {
         from: "ai",
         text: coachText,
         citation: activeDocForResponse ? `p. 1 · ${activeDocForResponse.title}` : `Gemini ${respondingModel}`,
-        timestamp: new Date().toLocaleTimeString([], { hour: "numeric", minute: "2-digit" }),
+        timestamp: aiTimestamp,
       };
 
       setChatHistories((prev) => ({
         ...prev,
         [activeDocIdForResponse]: [...updatedHistory, aiMessage],
       }));
+
+      // Silently pre-generate podcast audio for this AI response in background so "Listen to Notes" is instant
+      if (coachText && coachText.length > 60) {
+        const respAudioTitle = activeDocForResponse?.title
+          ? `${activeDocForResponse.title} • Explanation`
+          : "Tutor Response Explanation";
+        const respAudioId = `chat_resp_${aiTimestamp.replace(/[^a-zA-Z0-9]/g, "_")}`;
+        setTimeout(() => {
+          pregeneratePodcastInBackground({
+            id: respAudioId,
+            title: respAudioTitle,
+            content: coachText,
+          });
+        }, 800);
+      }
     } catch (err) {
       const fallbackMessage: Message = {
         from: "ai",

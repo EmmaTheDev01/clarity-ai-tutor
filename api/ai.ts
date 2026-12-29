@@ -19,9 +19,57 @@ function corsHeadersFor(req: Request): Record<string, string> {
   return {
     "Access-Control-Allow-Origin": allowedOrigin,
     "Access-Control-Allow-Methods": "POST, OPTIONS",
-    "Access-Control-Allow-Headers": "Content-Type, Authorization, X-Custom-AI-Key",
+    "Access-Control-Allow-Headers": "Content-Type, Authorization",
     Vary: "Origin",
   };
+}
+
+let cachedServerDbKey: string | null = null;
+let cachedServerDbKeyAt = 0;
+const SERVER_KEY_TTL_MS = 60_000;
+
+async function resolveServerGeminiKey(): Promise<string> {
+  const now = Date.now();
+  if (cachedServerDbKey && now - cachedServerDbKeyAt < SERVER_KEY_TTL_MS) {
+    return cachedServerDbKey;
+  }
+
+  const sbUrl = (process.env.SUPABASE_URL || process.env.VITE_SUPABASE_URL || "").trim();
+  const sbKey = (
+    process.env.SUPABASE_SERVICE_ROLE_KEY ||
+    process.env.SUPABASE_ANON_KEY ||
+    process.env.VITE_SUPABASE_ANON_KEY ||
+    ""
+  ).trim();
+
+  if (sbUrl && sbKey) {
+    try {
+      const r = await fetch(
+        `${sbUrl.replace(/\/$/, "")}/rest/v1/system_settings?select=key,value&key=in.(gemini_api_key,system_api_key)`,
+        {
+          headers: {
+            apikey: sbKey,
+            Authorization: `Bearer ${sbKey}`,
+          },
+        },
+      );
+      if (r.ok) {
+        const rows = (await r.json()) as Array<{ key?: string; value?: string }>;
+        const found = Array.isArray(rows)
+          ? rows.find((row) => row?.value && String(row.value).trim())
+          : null;
+        if (found?.value) {
+          cachedServerDbKey = String(found.value).trim();
+          cachedServerDbKeyAt = now;
+          return cachedServerDbKey;
+        }
+      }
+    } catch {
+      // Fall back to server env key
+    }
+  }
+
+  return (process.env.GEMINI_API_KEY || process.env.VITE_GEMINI_API_KEY || "").trim();
 }
 
 export default async function handler(req: Request) {
@@ -51,10 +99,8 @@ export default async function handler(req: Request) {
       });
     }
 
-    const customKey = (req.headers.get("x-custom-ai-key") || "").trim();
-    const apiKey =
-      customKey ||
-      (process.env.GEMINI_API_KEY || process.env.VITE_GEMINI_API_KEY || "").trim();
+    // Always resolve Gemini API key strictly on the server (DB system_settings first, then server env)
+    const apiKey = await resolveServerGeminiKey();
 
     if (!apiKey) {
       return new Response(JSON.stringify({ error: "AI service API key is not configured on server." }), {
@@ -63,30 +109,63 @@ export default async function handler(req: Request) {
       });
     }
 
-    const upstreamUrl = stream
-      ? `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:streamGenerateContent?alt=sse&key=${encodeURIComponent(apiKey)}`
-      : `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent?key=${encodeURIComponent(apiKey)}`;
+    const fallbackChain = Array.from(
+      new Set([
+        model,
+        "gemini-3.5-flash",
+        "gemini-3.5-flash-lite",
+        "gemini-2.5-flash",
+        "gemini-flash-lite-latest",
+      ]),
+    );
 
-    const upstreamRes = await fetch(upstreamUrl, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(payload),
-    });
+    let lastRes: Response | null = null;
 
-    if (stream && upstreamRes.ok && upstreamRes.body) {
-      return new Response(upstreamRes.body, {
-        status: upstreamRes.status,
-        headers: {
-          ...cors,
-          "Content-Type": "text/event-stream; charset=utf-8",
-          "Cache-Control": "no-cache, no-transform",
-        },
+    for (const candidate of fallbackChain) {
+      const upstreamUrl = stream
+        ? `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(candidate)}:streamGenerateContent?alt=sse&key=${encodeURIComponent(apiKey)}`
+        : `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(candidate)}:generateContent?key=${encodeURIComponent(apiKey)}`;
+
+      const upstreamRes = await fetch(upstreamUrl, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(payload),
       });
+
+      if (upstreamRes.ok) {
+        if (stream && upstreamRes.body) {
+          return new Response(upstreamRes.body, {
+            status: upstreamRes.status,
+            headers: {
+              ...cors,
+              "Content-Type": "text/event-stream; charset=utf-8",
+              "Cache-Control": "no-cache, no-transform",
+              "X-AI-Model": candidate,
+            },
+          });
+        }
+
+        const responseText = await upstreamRes.text();
+        return new Response(responseText, {
+          status: upstreamRes.status,
+          headers: {
+            ...cors,
+            "Content-Type": "application/json; charset=utf-8",
+            "X-AI-Model": candidate,
+          },
+        });
+      }
+
+      lastRes = upstreamRes;
+      // Fail over seamlessly on overloaded (503), rate-limited (429), or unavailable (404) models
+      if (upstreamRes.status !== 503 && upstreamRes.status !== 429 && upstreamRes.status !== 404) {
+        break;
+      }
     }
 
-    const responseText = await upstreamRes.text();
+    const responseText = lastRes ? await lastRes.text() : JSON.stringify({ error: "AI gateway unavailable." });
     return new Response(responseText, {
-      status: upstreamRes.status,
+      status: lastRes?.status || 503,
       headers: {
         ...cors,
         "Content-Type": "application/json; charset=utf-8",

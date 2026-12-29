@@ -1,7 +1,6 @@
 import { defineConfig, loadEnv, type Plugin } from "vite";
 import { TanStackRouterVite } from "@tanstack/router-plugin/vite";
 import viteReact from "@vitejs/plugin-react";
-import tsConfigPaths from "vite-tsconfig-paths";
 import tailwindcss from "@tailwindcss/vite";
 import { fileURLToPath } from "node:url";
 import { dirname, resolve } from "node:path";
@@ -307,6 +306,43 @@ function contactApiPlugin(env: Record<string, string>): Plugin {
         });
       });
 
+      let cachedDevDbKey: string | null = null;
+      let cachedDevDbKeyAt = 0;
+      const resolveDevGeminiKey = async (): Promise<string> => {
+        const now = Date.now();
+        if (cachedDevDbKey && now - cachedDevDbKeyAt < 60_000) {
+          return cachedDevDbKey;
+        }
+        const sbUrl = (env.SUPABASE_URL || env.VITE_SUPABASE_URL || process.env.SUPABASE_URL || "").trim();
+        const sbKey = (
+          env.SUPABASE_SERVICE_ROLE_KEY ||
+          process.env.SUPABASE_SERVICE_ROLE_KEY ||
+          env.SUPABASE_ANON_KEY ||
+          env.VITE_SUPABASE_ANON_KEY ||
+          ""
+        ).trim();
+        if (sbUrl && sbKey) {
+          try {
+            const r = await fetch(
+              `${sbUrl.replace(/\/$/, "")}/rest/v1/system_settings?select=key,value&key=in.(gemini_api_key,system_api_key)`,
+              { headers: { apikey: sbKey, Authorization: `Bearer ${sbKey}` } },
+            );
+            if (r.ok) {
+              const rows: any = await r.json();
+              const found = Array.isArray(rows) ? rows.find((row: any) => row?.value && String(row.value).trim()) : null;
+              if (found?.value) {
+                cachedDevDbKey = String(found.value).trim();
+                cachedDevDbKeyAt = now;
+                return cachedDevDbKey;
+              }
+            }
+          } catch {
+            // fall back to env
+          }
+        }
+        return (env.GEMINI_API_KEY || env.VITE_GEMINI_API_KEY || process.env.GEMINI_API_KEY || "").trim();
+      };
+
       // Server-side AI proxy (/api/ai) so browser Network tab never sees generativelanguage.googleapis.com or API keys
       server.middlewares.use("/api/ai", (req, res) => {
         if (req.method === "OPTIONS") {
@@ -340,10 +376,7 @@ function contactApiPlugin(env: Record<string, string>): Plugin {
               return;
             }
 
-            const customKey = String(req.headers["x-custom-ai-key"] || "").trim();
-            const apiKey =
-              customKey ||
-              (env.GEMINI_API_KEY || env.VITE_GEMINI_API_KEY || process.env.GEMINI_API_KEY || "").trim();
+            const apiKey = await resolveDevGeminiKey();
 
             if (!apiKey) {
               res.statusCode = 500;
@@ -352,32 +385,61 @@ function contactApiPlugin(env: Record<string, string>): Plugin {
               return;
             }
 
-            const upstreamUrl = stream
-              ? `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:streamGenerateContent?alt=sse&key=${encodeURIComponent(apiKey)}`
-              : `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent?key=${encodeURIComponent(apiKey)}`;
+            const fallbackChain = Array.from(
+              new Set([
+                model,
+                "gemini-3.5-flash",
+                "gemini-3.5-flash-lite",
+                "gemini-2.5-flash",
+                "gemini-flash-lite-latest",
+              ]),
+            );
 
-            const upstreamRes = await fetch(upstreamUrl, {
-              method: "POST",
-              headers: { "Content-Type": "application/json" },
-              body: JSON.stringify(payload),
-            });
+            let lastRes: Response | null = null;
 
-            if (stream && upstreamRes.ok && upstreamRes.body) {
-              res.statusCode = upstreamRes.status;
-              res.setHeader("Content-Type", "text/event-stream; charset=utf-8");
-              res.setHeader("Cache-Control", "no-cache, no-transform");
-              const reader = upstreamRes.body.getReader();
-              while (true) {
-                const { value, done } = await reader.read();
-                if (done) break;
-                if (value) res.write(Buffer.from(value));
+            for (const candidate of fallbackChain) {
+              const upstreamUrl = stream
+                ? `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(candidate)}:streamGenerateContent?alt=sse&key=${encodeURIComponent(apiKey)}`
+                : `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(candidate)}:generateContent?key=${encodeURIComponent(apiKey)}`;
+
+              const upstreamRes = await fetch(upstreamUrl, {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify(payload),
+              });
+
+              if (upstreamRes.ok) {
+                if (stream && upstreamRes.body) {
+                  res.statusCode = upstreamRes.status;
+                  res.setHeader("Content-Type", "text/event-stream; charset=utf-8");
+                  res.setHeader("Cache-Control", "no-cache, no-transform");
+                  res.setHeader("X-AI-Model", candidate);
+                  const reader = upstreamRes.body.getReader();
+                  while (true) {
+                    const { value, done } = await reader.read();
+                    if (done) break;
+                    if (value) res.write(Buffer.from(value));
+                  }
+                  res.end();
+                  return;
+                }
+
+                const text = await upstreamRes.text();
+                res.statusCode = upstreamRes.status;
+                res.setHeader("Content-Type", "application/json; charset=utf-8");
+                res.setHeader("X-AI-Model", candidate);
+                res.end(text);
+                return;
               }
-              res.end();
-              return;
+
+              lastRes = upstreamRes;
+              if (upstreamRes.status !== 503 && upstreamRes.status !== 429 && upstreamRes.status !== 404) {
+                break;
+              }
             }
 
-            const text = await upstreamRes.text();
-            res.statusCode = upstreamRes.status;
+            const text = lastRes ? await lastRes.text() : JSON.stringify({ error: "AI gateway unavailable." });
+            res.statusCode = lastRes?.status || 503;
             res.setHeader("Content-Type", "application/json; charset=utf-8");
             res.end(text);
           } catch (err: any) {
@@ -410,7 +472,16 @@ function contactApiPlugin(env: Record<string, string>): Plugin {
         req.on("end", async () => {
           try {
             const parsed = JSON.parse(body || "{}");
-            const text = String(parsed?.text || "").trim().slice(0, 14000);
+            const rawTurns = Array.isArray(parsed?.turns)
+              ? parsed.turns
+                  .filter((t: any) => t && typeof t.text === "string" && t.text.trim())
+                  .map((t: any) => ({
+                    speaker: String(t.speaker || "Host").trim().slice(0, 32),
+                    text: String(t.text).trim().slice(0, 2000),
+                  }))
+              : [];
+            const rawText = String(parsed?.text || "").trim();
+            const text = (rawText || rawTurns.map((t: any) => `${t.speaker}: ${t.text}`).join("\n")).slice(0, 14000);
             if (!text) {
               res.statusCode = 400;
               res.setHeader("Content-Type", "application/json");
@@ -443,10 +514,7 @@ function contactApiPlugin(env: Record<string, string>): Plugin {
                 ? { multiSpeakerVoiceConfig: { speakerVoiceConfigs: multiSpeakers } }
                 : { voiceConfig: { prebuiltVoiceConfig: { voiceName } } };
 
-            const customKey = String(req.headers["x-custom-ai-key"] || "").trim();
-            const apiKey =
-              customKey ||
-              (env.GEMINI_API_KEY || env.VITE_GEMINI_API_KEY || process.env.GEMINI_API_KEY || "").trim();
+            const apiKey = await resolveDevGeminiKey();
 
             if (!apiKey) {
               res.statusCode = 500;
@@ -477,12 +545,20 @@ function contactApiPlugin(env: Record<string, string>): Plugin {
 
             for (const ttsModel of ttsModels) {
               const upstreamUrl = `https://generativelanguage.googleapis.com/v1beta/models/${ttsModel}:generateContent?key=${encodeURIComponent(apiKey)}`;
+              const isGemini3Tts = /^gemini-3/i.test(ttsModel);
+              const partsPayload =
+                multiSpeakers.length === 2 && isGemini3Tts && rawTurns.length > 0
+                  ? rawTurns.map((t: any) => ({
+                      text: t.text,
+                      speech_metadata: { speaker: t.speaker },
+                    }))
+                  : [{ text }];
+
               const upstreamRes = await fetch(upstreamUrl, {
                 method: "POST",
                 headers: { "Content-Type": "application/json" },
                 body: JSON.stringify({
-                  // Send ONLY the clean spoken text so the TTS model never reads instructions aloud
-                  contents: [{ role: "user", parts: [{ text }] }],
+                  contents: [{ role: "user", parts: partsPayload }],
                   generationConfig: {
                     responseModalities: ["AUDIO"],
                     speechConfig,
@@ -572,7 +648,6 @@ export default defineConfig(({ mode }) => {
   return {
     base: "/",
     plugins: [
-      tsConfigPaths({ projects: ["./tsconfig.json"] }),
       tailwindcss(),
       TanStackRouterVite({ autoCodeSplitting: true }),
       viteReact(),
@@ -582,6 +657,7 @@ export default defineConfig(({ mode }) => {
       transformer: "lightningcss",
     },
     resolve: {
+      tsconfigPaths: true,
       alias: {
         "@": resolve(__dirname, "./src"),
       },

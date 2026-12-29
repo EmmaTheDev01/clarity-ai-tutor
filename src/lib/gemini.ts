@@ -23,11 +23,12 @@ let lastWorkingModel: string | null =
   typeof sessionStorage !== "undefined" ? sessionStorage.getItem("purelearn_working_ai_model") : null;
 let systemSettingsFetchedAt = 0;
 let systemSettingsPromise: Promise<string | null> | null = null;
-const SYSTEM_SETTINGS_TTL_MS = 5 * 60 * 1000;
+const SYSTEM_SETTINGS_TTL_MS = 60 * 1000;
 
 export const fallbackModels = [
   "gemini-3.5-flash",
   "gemini-3.5-flash-lite",
+  "gemini-2.5-flash",
   "gemini-flash-lite-latest",
   "gemini-3.1-flash-lite",
 ];
@@ -51,15 +52,32 @@ function getCandidateModels(): string[] {
   return Array.from(new Set(candidates.filter(Boolean)));
 }
 
-function warmSystemSettingsNonBlocking() {
+// Scrub any legacy browser-stored API keys so secrets never persist in localStorage
+if (typeof window !== "undefined" && typeof localStorage !== "undefined") {
+  try {
+    localStorage.removeItem("system_gemini_api_key");
+    localStorage.removeItem("custom_gemini_api_key");
+  } catch {
+    // ignore
+  }
+}
+
+export async function ensureSystemApiKeyFromDb(): Promise<string | null> {
   const now = Date.now();
-  if (now - systemSettingsFetchedAt < SYSTEM_SETTINGS_TTL_MS) return;
+  if (systemSettingsFetchedAt > 0 && now - systemSettingsFetchedAt < SYSTEM_SETTINGS_TTL_MS) {
+    return null;
+  }
   if (!systemSettingsPromise) {
     systemSettingsPromise = fetchSystemApiKeyFromDb().finally(() => {
       systemSettingsFetchedAt = Date.now();
       systemSettingsPromise = null;
     });
   }
+  return systemSettingsPromise;
+}
+
+function warmSystemSettingsNonBlocking() {
+  void ensureSystemApiKeyFromDb();
 }
 
 export function getActiveGeminiModel(): string {
@@ -160,23 +178,18 @@ export function getStoredApiTelemetry(): ApiTelemetryRecord[] {
 }
 
 /**
- * Fetches the system API key and configured model asynchronously from Supabase `system_settings` table.
+ * Fetches non-secret AI model configuration from Supabase `system_settings`.
+ * API keys are NEVER fetched into or stored in the browser — they are resolved strictly server-side.
  */
 export async function fetchSystemApiKeyFromDb(): Promise<string | null> {
   try {
     const { data, error } = await supabase
       .from("system_settings")
       .select("key, value")
-      .in("key", ["gemini_api_key", "system_api_key", "ai_model"]);
+      .eq("key", "ai_model");
 
     if (!error && data) {
       for (const row of data) {
-        if ((row.key === "gemini_api_key" || row.key === "system_api_key") && row.value) {
-          cachedDbApiKey = row.value.trim();
-          if (typeof localStorage !== "undefined" && cachedDbApiKey) {
-            localStorage.setItem("system_gemini_api_key", cachedDbApiKey);
-          }
-        }
         if (row.key === "ai_model" && row.value) {
           const val = row.value.trim();
           if (isValidWorkingModel(val)) {
@@ -192,15 +205,16 @@ export async function fetchSystemApiKeyFromDb(): Promise<string | null> {
           }
         }
       }
-      return cachedDbApiKey;
     }
-  } catch (err) {
+  } catch {
+    // ignore
   }
   return null;
 }
 
 /**
  * Saves/upserts the system API key in Supabase `system_settings` (Admin only).
+ * Never stores the key in browser localStorage.
  */
 export async function saveSystemApiKeyToDb(apiKey: string): Promise<{ success: boolean; error?: string }> {
   try {
@@ -212,11 +226,6 @@ export async function saveSystemApiKeyToDb(apiKey: string): Promise<{ success: b
         .eq("key", "gemini_api_key");
 
       if (error) return { success: false, error: error.message };
-      cachedDbApiKey = null;
-      if (typeof localStorage !== "undefined") {
-        localStorage.removeItem("system_gemini_api_key");
-        localStorage.removeItem("custom_gemini_api_key");
-      }
       return { success: true };
     }
 
@@ -233,10 +242,6 @@ export async function saveSystemApiKeyToDb(apiKey: string): Promise<{ success: b
       return { success: false, error: error.message };
     }
 
-    cachedDbApiKey = trimmed;
-    if (typeof localStorage !== "undefined") {
-      localStorage.setItem("system_gemini_api_key", trimmed);
-    }
     return { success: true };
   } catch (err) {
     return {
@@ -247,19 +252,8 @@ export async function saveSystemApiKeyToDb(apiKey: string): Promise<{ success: b
 }
 
 export function getGeminiApiKey(): string {
-  // 1. Check in-memory cached database key or localStorage
-  const dbKey = cachedDbApiKey || (typeof localStorage !== "undefined" ? localStorage.getItem("system_gemini_api_key") || localStorage.getItem("custom_gemini_api_key") : null);
-  if (dbKey && dbKey.trim()) {
-    return dbKey.trim();
-  }
-
-  // 2. Check environment variables (.env)
-  const envKey = import.meta.env.VITE_GEMINI_API_KEY;
-  const windowKey = typeof window !== "undefined"
-    ? (window as any).__ENV?.VITE_GEMINI_API_KEY || (window as any).VITE_GEMINI_API_KEY
-    : null;
-
-  return (envKey || windowKey || "").trim();
+  // Never expose API keys to client-side code; keys are resolved strictly on the server proxy.
+  return "";
 }
 
 const getGeminiError = (payload: unknown, status: number, fallback: string) => {
@@ -419,20 +413,14 @@ export function getAiProxyEndpoint(): string {
   return configured || "/api/ai";
 }
 
-function getCustomOverrideKey(): string {
-  const dbKey =
-    cachedDbApiKey ||
-    (typeof localStorage !== "undefined"
-      ? localStorage.getItem("system_gemini_api_key") || localStorage.getItem("custom_gemini_api_key")
-      : null);
-  return (dbKey || "").trim();
+export function getDbGeminiApiKey(): string {
+  return "";
 }
 
 export async function generateGeminiText(
   promptOrOptions: string | GeminiOptions,
   maxTokens = 2048,
 ): Promise<{ text: string; model: string }> {
-  // Warm DB settings in background without blocking every request on a Supabase round-trip
   warmSystemSettingsNonBlocking();
 
   const options: GeminiOptions =
@@ -445,9 +433,7 @@ export async function generateGeminiText(
 
   const bodyPayload = buildPayload(options);
   const proxyUrl = getAiProxyEndpoint();
-  const customKey = getCustomOverrideKey();
   const headers: Record<string, string> = { "Content-Type": "application/json" };
-  if (customKey) headers["X-Custom-AI-Key"] = customKey;
 
   const isMultimodal = Boolean(options.images || options.mimeType);
   const requestTimeout = isMultimodal ? 45000 : 15000;
@@ -558,7 +544,6 @@ export async function streamGeminiText(
   options: GeminiOptions,
   onChunk: (textChunk: string) => void,
 ): Promise<{ text: string; model: string }> {
-  // Warm DB settings in background without blocking first token on a Supabase round-trip
   warmSystemSettingsNonBlocking();
 
   const models = getCandidateModels();
@@ -566,9 +551,7 @@ export async function streamGeminiText(
 
   const bodyPayload = buildPayload(options);
   const proxyUrl = getAiProxyEndpoint();
-  const customKey = getCustomOverrideKey();
   const headers: Record<string, string> = { "Content-Type": "application/json" };
-  if (customKey) headers["X-Custom-AI-Key"] = customKey;
 
   for (const model of models) {
     const startTime = performance.now();

@@ -468,7 +468,7 @@ function AdminPortal() {
 
       // 9. Fetch Global System Gemini API Key & App Settings from Supabase system_settings
       const dbKey = await fetchSystemApiKeyFromDb();
-      setSystemApiKey(dbKey || import.meta.env.VITE_GEMINI_API_KEY || "");
+      setSystemApiKey("");
 
       const { data: settingsData } = await supabase.from("system_settings").select("key, value");
       if (settingsData) {

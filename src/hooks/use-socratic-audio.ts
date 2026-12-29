@@ -2,8 +2,6 @@ import { useState, useEffect, useRef, useMemo, useCallback } from "react";
 import {
   generateGeminiStructured,
   getAiProxyEndpoint,
-  fetchSystemApiKeyFromDb,
-  getGeminiApiKey,
 } from "@/lib/gemini";
 import { toast } from "sonner";
 
@@ -153,17 +151,9 @@ function getTtsEndpoint(): string {
   return "/api/tts";
 }
 
-function getCustomAiKeyHeader(): Record<string, string> {
-  const headers: Record<string, string> = { "Content-Type": "application/json" };
-  try {
-    const key = getGeminiApiKey();
-    if (key?.trim()) {
-      headers["X-Custom-AI-Key"] = key.trim();
-    }
-  } catch {
-    // ignore
-  }
-  return headers;
+function getTtsHeaders(): Record<string, string> {
+  // API keys are resolved strictly server-side in /api/tts — never sent from the browser
+  return { "Content-Type": "application/json" };
 }
 
 function buildTurnProgressOffsets(turns: SocraticTurn[]): number[] {
@@ -177,11 +167,296 @@ function buildTurnProgressOffsets(turns: SocraticTurn[]): number[] {
   });
 }
 
+const SEGMENT_SIZE = 5;
+
+// Module-level shared caches so silent background pre-generation makes "Listen to Notes" instant (<50ms)
+const SHARED_AUDIO_BLOB_CACHE = new Map<string, string>();
+const SHARED_IN_FLIGHT_TTS = new Map<string, Promise<string | null>>();
+const PREGEN_COMPLETED_KEYS = new Set<string>();
+const PREGEN_IN_FLIGHT_KEYS = new Set<string>();
+let pregenActive = false;
+let pregenPendingTask: (() => Promise<void>) | null = null;
+let pregenCooldownUntil = 0;
+
+function buildPodcastCacheKey(title: string, content: string, id?: string | null): string {
+  const resolvedTitle = title || "Active Study Material";
+  const contentSig = (content || "").slice(0, 60).replace(/[^a-zA-Z0-9]/g, "");
+  return `notes_audio_v7_funfact_${id || encodeURIComponent(resolvedTitle.slice(0, 30))}_${contentSig}`;
+}
+
+function getSegmentSliceShared(allTurns: SocraticTurn[], segmentIndex: number) {
+  const startTurn = segmentIndex * SEGMENT_SIZE;
+  const endTurn = Math.min(allTurns.length, startTurn + SEGMENT_SIZE);
+  return { startTurn, endTurn, slice: allTurns.slice(startTurn, endTurn) };
+}
+
+function getDefaultTtsModel(): string {
+  return (import.meta.env.VITE_GEMINI_TTS_MODEL as string | undefined)?.trim() || "gemini-3.8-flash-tts";
+}
+
+async function generatePodcastTurnsScript(
+  resolvedTitle: string,
+  content: string,
+): Promise<SocraticTurn[]> {
+  const schema = {
+    type: "OBJECT",
+    properties: {
+      title: { type: "STRING" },
+      turns: {
+        type: "ARRAY",
+        items: {
+          type: "OBJECT",
+          properties: {
+            speaker: { type: "STRING", enum: ["mentor", "student"] },
+            roleName: { type: "STRING" },
+            text: { type: "STRING" },
+          },
+          required: ["speaker", "roleName", "text"],
+        },
+      },
+    },
+    required: ["title", "turns"],
+  };
+
+  const cleanContent = (content || "").slice(0, 6500);
+  const prompt = `You are writing a full-length, laugh-out-loud, deeply teachable, studio-quality podcast episode (~5 to 8 minutes spoken) between two charismatic, witty human co-hosts who make complex topics feel effortless, vivid, and genuinely fun to listen to.
+
+CRITICAL RULES:
+1. START IMMEDIATELY WITH A SURPRISING, FUN REAL-WORLD FACT — VARY THE OPENING PHRASING:
+   - Turn 1 MUST open straight into a concrete, surprising, unforgettable real-world fun fact tied directly to "${resolvedTitle}" — ZERO boring intros like "Welcome to our breakdown today!"
+   - IMPORTANT: Do NOT always start with "Did you know...". Vary your opening hook naturally across episodes! Examples of fresh, human openers:
+     * "Picture this: right now, a Tesla is processing multi-camera video streams in under two seconds so it can react to traffic in real time."
+     * "Here's something wild..."
+     * "Most people never stop to think about this, but..."
+     * "Wait until you hear this..."
+     * "Quick reality check..."
+     * "So here's a fun fact to kick things off..."
+     * "Did you know..." (use only occasionally, NOT as a default!)
+   - Craft a vivid, true, specific fun fact directly connected to "${resolvedTitle}" using whichever natural opener fits best.
+
+2. FULL-LENGTH, RICH EPISODE (DO NOT MAKE IT SHORT!):
+   - Generate **14 to 20 substantial conversational turns** so the episode feels like a real, complete podcast — NOT a rushed 30-second summary!
+   - Each turn should be **4 to 6 natural, flowing spoken sentences** (~75 to 120 words per turn), giving concepts room to breathe with stories, analogies, humor, and crystal-clear explanations.
+
+3. GENUINE HUMAN HUMOR, WIT & REAL CONVERSATIONAL BANTER:
+   - Make it feel like two smart, funny friends recording a hit show (think Radiolab meets Ologies meets Veritasium):
+     * **Host (speaker: "mentor", roleName: "Host")**: Brings wild real-world facts, relatable funny analogies (coffee shop queues, chaotic group projects, overconfident GPS, midnight cramming, etc.), playful reactions ("Wait—hold on, are you serious right now?", "Honestly, whoever named this concept woke up and chose chaos", "Okay, I'm never unseeing that image"), and keeps the energy electric.
+     * **Expert (speaker: "student", roleName: "Expert")**: Riffing right back with dry wit, warm humor, vivid mental models, and crystal-clear breakdowns of the actual science, formulas, and mechanisms so the listener learns deeply without ever feeling lectured.
+   - Use contractions ("don't", "it's", "that's", "here's"), natural spoken interjections, rhetorical pauses, and playful callbacks to earlier jokes or analogies in the episode!
+
+4. FIVE-ACT EPISODE ARC (COVER EVERYTHING IN THE MATERIAL):
+   - **Act 1 — The Fact Hook (Turns 1–2)**: Drop the mind-blowing fun fact and reveal why this topic secretly runs the world around us.
+   - **Act 2 — The Big Idea & Funny Analogy (Turns 3–6)**: Explain the foundational principles using an unforgettable, humorous everyday analogy.
+   - **Act 3 — Under the Hood (Turns 7–12)**: Walk through ALL core mechanisms, technical details, formulas, or step-by-step logic from the material in plain, vivid spoken English.
+   - **Act 4 — Myth-Busting & Classic Traps (Turns 13–15)**: Lightheartedly roast the classic mistakes and misconceptions students always fall for, and show how to dodge them effortlessly.
+   - **Act 5 — Mic-Drop Takeaways (Final 2–3 Turns)**: Tie everything back to the opening fact with punchy, memorable exam & real-world takeaways that stick in the listener's head.
+
+5. WRITTEN STRICTLY FOR THE EAR:
+   - ABSOLUTELY NO MARKDOWN formatting, asterisks, hashes, bullet points, or stage directions in brackets/parentheses.
+   - Translate symbols and formulas into natural spoken words (e.g., "squared", "divided by", "approaches zero").
+
+Material Title: "${resolvedTitle}"
+Study Material Content:
+${cleanContent || "Foundational academic overview of " + resolvedTitle}`;
+
+  const res = await generateGeminiStructured<{
+    title: string;
+    turns: SocraticTurn[];
+  }>({
+    systemInstruction:
+      "You produce full-length (14-20 turns), witty, warm, deeply human and fact-first educational podcast conversations in valid JSON schema starting with a surprising real-world fun fact using varied, natural opening hooks (not always 'Did you know').",
+    prompt,
+    responseSchema: schema,
+    maxOutputTokens: 6144,
+    temperature: 0.85,
+  });
+
+  if (res.data.turns && res.data.turns.length > 0) {
+    return res.data.turns;
+  }
+  throw new Error("No conversation turns returned");
+}
+
+async function synthesizeSegmentAudioShared(
+  allTurns: SocraticTurn[],
+  segmentIndex: number,
+  options?: { model?: string; hostVoice?: string; expertVoice?: string; onModelUsed?: (m: string) => void },
+): Promise<string | null> {
+  const { slice } = getSegmentSliceShared(allTurns, segmentIndex);
+  if (slice.length === 0) return null;
+
+  const structuredTurns = slice
+    .map((t) => ({
+      speaker: t.speaker === "mentor" ? "Host" : "Expert",
+      text: cleanSpokenText(t.text),
+    }))
+    .filter((t) => Boolean(t.text));
+  const transcript = structuredTurns.map((t) => `${t.speaker}: ${t.text}`).join("\n").trim();
+  if (!transcript) return null;
+
+  const requestedModel = options?.model || getDefaultTtsModel();
+  const hostVoice = options?.hostVoice || "Aoede";
+  const expertVoice = options?.expertVoice || "Puck";
+  const cacheKey = `seg${segmentIndex}::${requestedModel}::${hostVoice}::${expertVoice}::${transcript.slice(0, 100)}::${transcript.length}`;
+
+  const cached = SHARED_AUDIO_BLOB_CACHE.get(cacheKey);
+  if (cached) return cached;
+
+  const inFlight = SHARED_IN_FLIGHT_TTS.get(cacheKey);
+  if (inFlight) return inFlight;
+
+  const promise = (async () => {
+    for (let attempt = 0; attempt < 2; attempt++) {
+      try {
+        const controller = new AbortController();
+        const timer = setTimeout(() => controller.abort(), 45000);
+        const res = await fetch(getTtsEndpoint(), {
+          method: "POST",
+          headers: getTtsHeaders(),
+          body: JSON.stringify({
+            text: transcript,
+            turns: structuredTurns,
+            model: requestedModel,
+            speakers: [
+              { speaker: "Host", voiceName: hostVoice },
+              { speaker: "Expert", voiceName: expertVoice },
+            ],
+          }),
+          signal: controller.signal,
+        });
+        clearTimeout(timer);
+
+        if (!res.ok) {
+          if (res.status === 429) {
+            // Pause silent background pre-generation for 60s on 429 so we never spam the API or console
+            pregenCooldownUntil = Date.now() + 60_000;
+            return null;
+          }
+          if (attempt === 0 && res.status >= 500) {
+            await new Promise((r) => setTimeout(r, 700));
+            continue;
+          }
+          return null;
+        }
+
+        const contentType = res.headers.get("content-type") || "";
+        if (!contentType.startsWith("audio/")) return null;
+
+        const usedModel = res.headers.get("x-tts-model");
+        if (usedModel) options?.onModelUsed?.(usedModel);
+
+        const blob = await res.blob();
+        if (!blob || blob.size < 100) return null;
+
+        const objectUrl = URL.createObjectURL(blob);
+        SHARED_AUDIO_BLOB_CACHE.set(cacheKey, objectUrl);
+        return objectUrl;
+      } catch {
+        if (attempt === 0) {
+          await new Promise((r) => setTimeout(r, 700));
+          continue;
+        }
+        return null;
+      }
+    }
+    return null;
+  })().finally(() => {
+    SHARED_IN_FLIGHT_TTS.delete(cacheKey);
+  });
+
+  SHARED_IN_FLIGHT_TTS.set(cacheKey, promise);
+  return promise;
+}
+
+/**
+ * Silently pre-generates the podcast script + first studio audio segment (Turns 1–5)
+ * in the background so that when the user clicks "Listen to Notes" or asks for a podcast,
+ * playback starts instantaneously with zero waiting.
+ */
+export function pregeneratePodcastInBackground(material: {
+  title?: string | null;
+  content?: string | null;
+  id?: string | null;
+}) {
+  if (typeof window === "undefined") return;
+  if (Date.now() < pregenCooldownUntil) return;
+  const content = (material.content || "").trim();
+  const title = (material.title || "").trim();
+  // Skip empty/placeholder workspaces
+  if (!title || content.length < 40 || content === "General chat workspace") return;
+
+  const cacheKey = buildPodcastCacheKey(title, content, material.id);
+  if (PREGEN_COMPLETED_KEYS.has(cacheKey) || PREGEN_IN_FLIGHT_KEYS.has(cacheKey)) {
+    return;
+  }
+
+  const runTask = async () => {
+    if (PREGEN_COMPLETED_KEYS.has(cacheKey) || PREGEN_IN_FLIGHT_KEYS.has(cacheKey)) return;
+    PREGEN_IN_FLIGHT_KEYS.add(cacheKey);
+    try {
+      let turns: SocraticTurn[] | null = null;
+      try {
+        const cachedRaw = localStorage.getItem(cacheKey);
+        if (cachedRaw) {
+          const parsed = JSON.parse(cachedRaw);
+          if (Array.isArray(parsed) && parsed.length > 0) {
+            turns = parsed;
+          }
+        }
+      } catch {
+        // ignore bad cache
+      }
+
+      if (!turns) {
+        turns = await generatePodcastTurnsScript(title, content);
+        try {
+          localStorage.setItem(cacheKey, JSON.stringify(turns));
+        } catch {
+          // ignore storage quota
+        }
+      }
+
+      // Pre-synthesize Segment 0 (first 5 turns) silently so clicking Play is instant
+      if (turns && turns.length > 0) {
+        const url = await synthesizeSegmentAudioShared(turns, 0);
+        if (url) {
+          PREGEN_COMPLETED_KEYS.add(cacheKey);
+        }
+      }
+    } catch {
+      // Completely silent — never disturb the user
+    } finally {
+      PREGEN_IN_FLIGHT_KEYS.delete(cacheKey);
+    }
+  };
+
+  if (pregenActive) {
+    // Keep only the latest material/chat queued so rapid switching never piles up requests
+    pregenPendingTask = runTask;
+    return;
+  }
+
+  const drain = async (task: () => Promise<void>) => {
+    pregenActive = true;
+    try {
+      await task();
+    } finally {
+      pregenActive = false;
+      if (pregenPendingTask) {
+        const next = pregenPendingTask;
+        pregenPendingTask = null;
+        void drain(next);
+      }
+    }
+  };
+
+  void drain(runTask);
+}
+
 /**
  * Custom Hook that manages an active Fact-First Podcast Audio session across both
  * the full-screen modal and the persistent mini popup docked on top of text input.
- * Uses studio-quality Gemini Neural TTS (/api/tts) with seamless prefetching and
- * automatic fallback to browser Web Speech when offline.
+ * Uses studio-quality Gemini Neural TTS (/api/tts) with background pre-generation.
  */
 export function useSocraticAudio() {
   const [isModalOpen, setIsModalOpen] = useState(false);
@@ -193,10 +468,13 @@ export function useSocraticAudio() {
 
   const [isLoading, setIsLoading] = useState(false);
   const [isSynthesizingAudio, setIsSynthesizingAudio] = useState(false);
+  const [hasStartedSpeaking, setHasStartedSpeaking] = useState(false);
   const [audioEngine, setAudioEngine] = useState<"neural" | "browser">("neural");
   const [turns, setTurns] = useState<SocraticTurn[]>([]);
   const [currentTurnIndex, setCurrentTurnIndex] = useState(0);
   const [isPlaying, setIsPlaying] = useState(false);
+  const [currentTimeSec, setCurrentTimeSec] = useState(0);
+  const [durationSec, setDurationSec] = useState(0);
   const [playbackSpeed, setPlaybackSpeed] = useState<number>(1.0);
   const [availableVoices, setAvailableVoices] = useState<SpeechSynthesisVoice[]>([]);
   const [isMuted, setIsMuted] = useState(false);
@@ -223,13 +501,15 @@ export function useSocraticAudio() {
   const studentNeuralRef = useRef(studentNeuralVoice);
   const ttsModelRef = useRef(ttsModel);
 
-  // Audio playback & full-episode cache refs
+  // Audio playback & segmented multi-speaker neural cache refs
   const audioElRef = useRef<HTMLAudioElement | null>(null);
   const audioBlobCacheRef = useRef<Map<string, string>>(new Map());
   const inFlightTtsRef = useRef<Map<string, Promise<string | null>>>(new Map());
   const playbackSessionIdRef = useRef<number>(0);
-  const fullEpisodeUrlRef = useRef<string | null>(null);
-  const fullEpisodeQuotaExceededRef = useRef<boolean>(false);
+  const segmentUrlsRef = useRef<Map<number, string>>(new Map());
+  const segmentDurationsRef = useRef<Map<number, number>>(new Map());
+  const activeSegmentIdxRef = useRef<number>(0);
+  const segmentTimeOffsetRef = useRef<number>(0);
 
   isPlayingRef.current = isPlaying;
   currentTurnRef.current = currentTurnIndex;
@@ -254,6 +534,18 @@ export function useSocraticAudio() {
     }
   }, [isMuted]);
 
+  // Keep live elapsed time strictly gated on speaking having actually started
+  useEffect(() => {
+    if (!isPlaying || !hasStartedSpeaking) return;
+    const timer = setInterval(() => {
+      const el = audioElRef.current;
+      if (el && Number.isFinite(el.duration) && el.duration > 0) {
+        setCurrentTimeSec(segmentTimeOffsetRef.current + el.currentTime);
+      }
+    }, 200);
+    return () => clearInterval(timer);
+  }, [isPlaying, hasStartedSpeaking]);
+
   const stopAllAudio = useCallback(() => {
     playbackSessionIdRef.current += 1;
     if (audioElRef.current) {
@@ -273,12 +565,10 @@ export function useSocraticAudio() {
     setIsSynthesizingAudio(false);
   }, []);
 
-  // Cleanup blob URLs on unmount
+  // Cleanup active playback on unmount (preserve shared pre-generated audio blob cache across views)
   useEffect(() => {
     return () => {
       stopAllAudio();
-      audioBlobCacheRef.current.forEach((url) => URL.revokeObjectURL(url));
-      audioBlobCacheRef.current.clear();
     };
   }, [stopAllAudio]);
 
@@ -321,73 +611,24 @@ export function useSocraticAudio() {
     window.speechSynthesis.onvoiceschanged = updateVoices;
   }, []);
 
+  const getSegmentSlice = getSegmentSliceShared;
+
   /**
-   * Synthesizes the ENTIRE 2-speaker podcast (Female Host + Male Expert) in ONE single
-   * `gemini-3.8-flash-tts` multi-speaker API request (18x fewer quota calls & much more natural
-   * human back-and-forth!). Returns Blob URL or null if quota/network unavailable.
+   * Synthesizes a 5-turn multi-speaker segment (Female Host + Male Expert) via `gemini-3.8-flash-tts`,
+   * reusing the shared module-level pre-generation cache for instant startup.
    */
-  const fetchFullEpisodeNeuralAudioUrl = useCallback(
-    async (episodeTurns: SocraticTurn[]): Promise<{ url: string | null; quotaExceeded?: boolean }> => {
-      if (!episodeTurns || episodeTurns.length === 0) return { url: null };
-
-      const scriptLines = episodeTurns.map((t) => {
-        const speakerLabel = t.speaker === "mentor" ? "Host" : "Expert";
-        return `${speakerLabel}: ${cleanSpokenText(t.text)}`;
+  const fetchSegmentNeuralAudioUrl = useCallback(
+    async (allTurns: SocraticTurn[], segmentIndex: number): Promise<string | null> => {
+      const url = await synthesizeSegmentAudioShared(allTurns, segmentIndex, {
+        model: ttsModelRef.current,
+        hostVoice: mentorNeuralRef.current,
+        expertVoice: studentNeuralRef.current,
+        onModelUsed: (m) => setActiveTtsModel(m),
       });
-      const fullTranscript = scriptLines.join("\n").trim();
-      if (!fullTranscript) return { url: null };
-
-      const requestedModel = ttsModelRef.current;
-      const hostVoice = mentorNeuralRef.current;
-      const expertVoice = studentNeuralRef.current;
-      const cacheKey = `full::${requestedModel}::${hostVoice}::${expertVoice}::${fullTranscript.slice(0, 120)}::${fullTranscript.length}`;
-
-      const cached = audioBlobCacheRef.current.get(cacheKey);
-      if (cached) return { url: cached };
-
-      // Ensure DB-stored admin Gemini key (if any) is warmed before calling /api/tts
-      if (!getGeminiApiKey()) {
-        await fetchSystemApiKeyFromDb().catch(() => null);
+      if (url) {
+        segmentUrlsRef.current.set(segmentIndex, url);
       }
-
-      try {
-        const controller = new AbortController();
-        const timer = setTimeout(() => controller.abort(), 55000);
-        const res = await fetch(getTtsEndpoint(), {
-          method: "POST",
-          headers: getCustomAiKeyHeader(),
-          body: JSON.stringify({
-            text: fullTranscript,
-            model: requestedModel,
-            speakers: [
-              { speaker: "Host", voiceName: hostVoice },
-              { speaker: "Expert", voiceName: expertVoice },
-            ],
-          }),
-          signal: controller.signal,
-        });
-        clearTimeout(timer);
-
-        if (res.status === 429) {
-          return { url: null, quotaExceeded: true };
-        }
-        if (!res.ok) return { url: null };
-
-        const contentType = res.headers.get("content-type") || "";
-        if (!contentType.startsWith("audio/")) return { url: null };
-
-        const usedModel = res.headers.get("x-tts-model");
-        if (usedModel) setActiveTtsModel(usedModel);
-
-        const blob = await res.blob();
-        if (!blob || blob.size < 100) return { url: null };
-
-        const objectUrl = URL.createObjectURL(blob);
-        audioBlobCacheRef.current.set(cacheKey, objectUrl);
-        return { url: objectUrl };
-      } catch {
-        return { url: null };
-      }
+      return url;
     },
     [],
   );
@@ -414,7 +655,7 @@ export function useSocraticAudio() {
           const timer = setTimeout(() => controller.abort(), 25000);
           const res = await fetch(getTtsEndpoint(), {
             method: "POST",
-            headers: getCustomAiKeyHeader(),
+            headers: getTtsHeaders(),
             body: JSON.stringify({
               text: cleaned,
               voiceName,
@@ -490,6 +731,11 @@ export function useSocraticAudio() {
           null;
       }
 
+      utterance.onstart = () => {
+        if (playbackSessionIdRef.current !== sessionId) return;
+        setHasStartedSpeaking(true);
+      };
+
       utterance.onend = () => {
         if (playbackSessionIdRef.current !== sessionId || !isPlayingRef.current) return;
         onAdvance(index + 1);
@@ -505,14 +751,51 @@ export function useSocraticAudio() {
     [availableVoices, mentorVoiceURI, studentVoiceURI],
   );
 
+  const computeTotalEstimatedDuration = useCallback((allTurns: SocraticTurn[]) => {
+    const totalSegments = Math.ceil(allTurns.length / SEGMENT_SIZE);
+    let total = 0;
+    for (let s = 0; s < totalSegments; s++) {
+      const known = segmentDurationsRef.current.get(s);
+      if (known && known > 0) {
+        total += known;
+      } else {
+        const { slice } = getSegmentSlice(allTurns, s);
+        const words = slice.reduce((sum, t) => sum + cleanSpokenText(t.text).split(/\s+/).length, 0);
+        total += Math.max(8, Math.round(words / 2.5));
+      }
+    }
+    return total;
+  }, []);
+
+  const computeSegmentOffsetSec = useCallback((allTurns: SocraticTurn[], segmentIndex: number) => {
+    let offset = 0;
+    for (let s = 0; s < segmentIndex; s++) {
+      const known = segmentDurationsRef.current.get(s);
+      if (known && known > 0) {
+        offset += known;
+      } else {
+        const { slice } = getSegmentSlice(allTurns, s);
+        const words = slice.reduce((sum, t) => sum + cleanSpokenText(t.text).split(/\s+/).length, 0);
+        offset += Math.max(8, Math.round(words / 2.5));
+      }
+    }
+    return offset;
+  }, []);
+
   const speakTurn = useCallback(
     async (index: number) => {
       const currentTurns = turnsRef.current;
       if (index >= currentTurns.length) {
         setIsPlaying(false);
         setCurrentTurnIndex(0);
+        setCurrentTimeSec(0);
         return;
       }
+
+      const targetSegmentIdx = Math.floor(index / SEGMENT_SIZE);
+      const { startTurn, slice } = getSegmentSlice(currentTurns, targetSegmentIdx);
+      const localTurnIdx = index - startTurn;
+      const totalSegments = Math.ceil(currentTurns.length / SEGMENT_SIZE);
 
       // Auto-scroll transcript to active turn
       setTimeout(() => {
@@ -522,136 +805,143 @@ export function useSocraticAudio() {
         }
       }, 50);
 
-      // If full-episode neural audio is already loaded in our HTMLAudioElement, seek directly!
-      if (audioElRef.current && fullEpisodeUrlRef.current && audioElRef.current.duration > 0) {
-        const offsets = buildTurnProgressOffsets(currentTurns);
-        const targetRatio = offsets[index] ?? 0;
-        audioElRef.current.currentTime = targetRatio * audioElRef.current.duration;
+      // If this exact segment is already loaded in our HTMLAudioElement, seek directly!
+      if (
+        audioElRef.current &&
+        activeSegmentIdxRef.current === targetSegmentIdx &&
+        Number.isFinite(audioElRef.current.duration) &&
+        audioElRef.current.duration > 0
+      ) {
+        const offsets = buildTurnProgressOffsets(slice);
+        const targetSec = (offsets[localTurnIdx] ?? 0) * audioElRef.current.duration;
+        audioElRef.current.currentTime = targetSec;
         audioElRef.current.playbackRate = speedRef.current;
         audioElRef.current.muted = mutedRef.current;
+        setCurrentTimeSec(segmentTimeOffsetRef.current + targetSec);
         try {
           await audioElRef.current.play();
+          setHasStartedSpeaking(true);
           return;
         } catch {
-          // fall through to fresh play
+          // fall through to reload segment
         }
       }
 
       stopAllAudio();
       const sessionId = playbackSessionIdRef.current;
+      activeSegmentIdxRef.current = targetSegmentIdx;
 
-      const advanceBrowserFallback = (nextIdx: number) => {
-        if (playbackSessionIdRef.current !== sessionId || !isPlayingRef.current) return;
-        if (nextIdx < turnsRef.current.length) {
-          setCurrentTurnIndex(nextIdx);
-          setTimeout(() => {
-            if (playbackSessionIdRef.current === sessionId && isPlayingRef.current) {
-              speakTurnBrowserFallback(nextIdx, sessionId, advanceBrowserFallback);
-            }
-          }, 300);
-        } else {
-          setIsPlaying(false);
-          setCurrentTurnIndex(0);
-          toast.success("Podcast episode completed!");
-        }
-      };
-
-      // Try single-request full-episode multi-speaker Gemini neural audio first
-      if (!fullEpisodeQuotaExceededRef.current) {
-        setIsSynthesizingAudio(true);
-        let episodeUrl = fullEpisodeUrlRef.current;
-        let quotaHit = false;
-
-        if (!episodeUrl) {
-          const result = await fetchFullEpisodeNeuralAudioUrl(currentTurns);
-          episodeUrl = result.url;
-          quotaHit = Boolean(result.quotaExceeded);
-          if (episodeUrl) {
-            fullEpisodeUrlRef.current = episodeUrl;
-          } else if (quotaHit) {
-            fullEpisodeQuotaExceededRef.current = true;
-            toast.warning(
-              "Gemini Free Tier daily voice limit reached (10/day). Enable billing on your Gemini API key for unlimited studio human voices.",
-              { duration: 6000 },
-            );
-          }
-        }
-
-        if (playbackSessionIdRef.current !== sessionId || !isPlayingRef.current) {
-          setIsSynthesizingAudio(false);
-          return;
-        }
-        setIsSynthesizingAudio(false);
-
-        if (episodeUrl) {
-          setAudioEngine("neural");
-          try {
-            const audio = new Audio(episodeUrl);
-            audio.playbackRate = speedRef.current;
-            audio.muted = mutedRef.current;
-            audioElRef.current = audio;
-
-            const offsets = buildTurnProgressOffsets(currentTurns);
-
-            audio.onloadedmetadata = () => {
-              if (index > 0 && audio.duration > 0) {
-                audio.currentTime = (offsets[index] ?? 0) * audio.duration;
-              }
-            };
-
-            audio.ontimeupdate = () => {
-              if (!audio.duration || !isPlayingRef.current) return;
-              const ratio = audio.currentTime / audio.duration;
-              let activeIdx = 0;
-              for (let i = 0; i < offsets.length; i++) {
-                if (ratio >= offsets[i]) activeIdx = i;
-              }
-              if (activeIdx !== currentTurnRef.current) {
-                setCurrentTurnIndex(activeIdx);
-                const el = document.getElementById(`audio-turn-${activeIdx}`);
-                el?.scrollIntoView({ behavior: "smooth", block: "nearest" });
-              }
-            };
-
-            audio.onended = () => {
-              if (playbackSessionIdRef.current !== sessionId) return;
-              setIsPlaying(false);
-              setCurrentTurnIndex(0);
-              toast.success("Podcast episode completed!");
-            };
-
-            audio.onerror = () => {
-              if (playbackSessionIdRef.current !== sessionId || !isPlayingRef.current) return;
-              speakTurnBrowserFallback(index, sessionId, advanceBrowserFallback);
-            };
-
-            await audio.play();
-            return;
-          } catch {
-            // Fall through cleanly if browser blocks playback
-          }
-        }
+      // Prefetch NEXT segment in background so speaker handoffs across segments are seamless
+      if (targetSegmentIdx + 1 < totalSegments) {
+        void fetchSegmentNeuralAudioUrl(currentTurns, targetSegmentIdx + 1);
       }
 
-      speakTurnBrowserFallback(index, sessionId, advanceBrowserFallback);
+      setIsSynthesizingAudio(true);
+      const segmentUrl = await fetchSegmentNeuralAudioUrl(currentTurns, targetSegmentIdx);
+      if (playbackSessionIdRef.current !== sessionId || !isPlayingRef.current) {
+        setIsSynthesizingAudio(false);
+        return;
+      }
+      setIsSynthesizingAudio(false);
+
+      if (!segmentUrl) {
+        // Never fall back to robotic browser speech — stop cleanly so user can retry
+        setIsPlaying(false);
+        toast.error("Could not load natural studio voice right now. Please tap Play to retry.");
+        return;
+      }
+
+      setAudioEngine("neural");
+      try {
+        const audio = new Audio(segmentUrl);
+        audio.playbackRate = speedRef.current;
+        audio.muted = mutedRef.current;
+        audioElRef.current = audio;
+
+        const offsets = buildTurnProgressOffsets(slice);
+        const baseOffsetSec = computeSegmentOffsetSec(currentTurns, targetSegmentIdx);
+        segmentTimeOffsetRef.current = baseOffsetSec;
+
+        audio.onloadedmetadata = () => {
+          if (Number.isFinite(audio.duration) && audio.duration > 0) {
+            segmentDurationsRef.current.set(targetSegmentIdx, audio.duration);
+            setDurationSec(computeTotalEstimatedDuration(currentTurns));
+            if (localTurnIdx > 0) {
+              const targetSec = (offsets[localTurnIdx] ?? 0) * audio.duration;
+              audio.currentTime = targetSec;
+              setCurrentTimeSec(baseOffsetSec + targetSec);
+            }
+          }
+        };
+
+        audio.onplaying = () => {
+          if (playbackSessionIdRef.current !== sessionId) return;
+          setHasStartedSpeaking(true);
+        };
+
+        audio.ontimeupdate = () => {
+          if (!audio.duration || !isPlayingRef.current) return;
+          setCurrentTimeSec(baseOffsetSec + audio.currentTime);
+          const ratio = audio.currentTime / audio.duration;
+          let localActive = 0;
+          for (let i = 0; i < offsets.length; i++) {
+            if (ratio >= offsets[i]) localActive = i;
+          }
+          const globalActive = startTurn + localActive;
+          if (globalActive !== currentTurnRef.current) {
+            setCurrentTurnIndex(globalActive);
+            const el = document.getElementById(`audio-turn-${globalActive}`);
+            el?.scrollIntoView({ behavior: "smooth", block: "nearest" });
+          }
+        };
+
+        audio.onended = () => {
+          if (playbackSessionIdRef.current !== sessionId) return;
+          const nextSegmentIdx = targetSegmentIdx + 1;
+          if (nextSegmentIdx < totalSegments && isPlayingRef.current) {
+            const nextStartTurn = nextSegmentIdx * SEGMENT_SIZE;
+            setCurrentTurnIndex(nextStartTurn);
+            void speakTurn(nextStartTurn);
+          } else {
+            setIsPlaying(false);
+            setCurrentTurnIndex(0);
+            setCurrentTimeSec(0);
+            toast.success("Podcast episode completed!");
+          }
+        };
+
+        audio.onerror = () => {
+          if (playbackSessionIdRef.current !== sessionId) return;
+          setIsPlaying(false);
+        };
+
+        await audio.play();
+        setHasStartedSpeaking(true);
+      } catch {
+        setIsPlaying(false);
+      }
     },
-    [fetchFullEpisodeNeuralAudioUrl, speakTurnBrowserFallback, stopAllAudio],
+    [computeSegmentOffsetSec, computeTotalEstimatedDuration, fetchSegmentNeuralAudioUrl, stopAllAudio],
   );
 
   // Generate or load fact-first teachable conversation from cache
   const generateDialogue = useCallback(
     async (title: string, content: string, id?: string | null) => {
       setIsLoading(true);
+      setHasStartedSpeaking(false);
       setTurns([]);
       setCurrentTurnIndex(0);
+      setCurrentTimeSec(0);
+      setDurationSec(0);
       setIsPlaying(false);
-      fullEpisodeUrlRef.current = null;
-      fullEpisodeQuotaExceededRef.current = false;
+      segmentUrlsRef.current.clear();
+      segmentDurationsRef.current.clear();
+      activeSegmentIdxRef.current = 0;
+      segmentTimeOffsetRef.current = 0;
       stopAllAudio();
 
       const resolvedTitle = title || "Active Study Material";
-      const contentSig = (content || "").slice(0, 60).replace(/[^a-zA-Z0-9]/g, "");
-      const cacheKey = `notes_audio_v6_long_fun_${id || encodeURIComponent(resolvedTitle.slice(0, 30))}_${contentSig}`;
+      const cacheKey = buildPodcastCacheKey(resolvedTitle, content, id);
       const cached = localStorage.getItem(cacheKey);
 
       if (cached) {
@@ -664,7 +954,7 @@ export function useSocraticAudio() {
             setIsLoading(false);
             setIsPlaying(true);
             isPlayingRef.current = true;
-            setTimeout(() => void speakTurn(0), 80);
+            setTimeout(() => void speakTurn(0), 20);
             return;
           }
         } catch {
@@ -673,78 +963,15 @@ export function useSocraticAudio() {
       }
 
       try {
-        const schema = {
-          type: "OBJECT",
-          properties: {
-            title: { type: "STRING" },
-            turns: {
-              type: "ARRAY",
-              items: {
-                type: "OBJECT",
-                properties: {
-                  speaker: { type: "STRING", enum: ["mentor", "student"] },
-                  roleName: { type: "STRING" },
-                  text: { type: "STRING" },
-                },
-                required: ["speaker", "roleName", "text"],
-              },
-            },
-          },
-          required: ["title", "turns"],
-        };
+        const generatedTurns = await generatePodcastTurnsScript(resolvedTitle, content);
 
-        const cleanContent = (content || "").slice(0, 6500);
-        const prompt = `You are writing a full-length, laugh-out-loud, deeply teachable, studio-quality podcast episode (~5 to 8 minutes spoken) between two charismatic, witty human co-hosts who make complex topics feel effortless, vivid, and genuinely fun to listen to.
-
-CRITICAL RULES:
-1. START IMMEDIATELY WITH A JAW-DROPPING REAL-WORLD FACT ("Did you know..."):
-   - Turn 1 MUST open straight into a striking, concrete, unforgettable real-world fact tied directly to "${resolvedTitle}" — ZERO boring intros like "Welcome to our breakdown today!"
-   - Example vibe: "Did you know that a Tesla processes multi-camera video streams in under two seconds, allowing the car to react to traffic in real time?" — craft an equally punchy, true, specific "Did you know..." hook directly connected to "${resolvedTitle}".
-
-2. FULL-LENGTH, RICH EPISODE (DO NOT MAKE IT SHORT!):
-   - Generate **14 to 20 substantial conversational turns** so the episode feels like a real, complete podcast — NOT a rushed 30-second summary!
-   - Each turn should be **4 to 6 natural, flowing spoken sentences** (~75 to 120 words per turn), giving concepts room to breathe with stories, analogies, humor, and crystal-clear explanations.
-
-3. GENUINE HUMAN HUMOR, WIT & REAL CONVERSATIONAL BANTER:
-   - Make it feel like two smart, funny friends recording a hit show (think Radiolab meets Ologies meets Veritasium):
-     * **Host (speaker: "mentor", roleName: "Host")**: Brings wild real-world facts, relatable funny analogies (coffee shop queues, chaotic group projects, overconfident GPS, midnight cramming, etc.), playful reactions ("Wait—hold on, are you serious right now?", "Honestly, whoever named this concept woke up and chose chaos", "Okay, I'm never unseeing that image"), and keeps the energy electric.
-     * **Expert (speaker: "student", roleName: "Expert")**: Riffing right back with dry wit, warm humor, vivid mental models, and crystal-clear breakdowns of the actual science, formulas, and mechanisms so the listener learns deeply without ever feeling lectured.
-   - Use contractions ("don't", "it's", "that's", "here's"), natural spoken interjections, rhetorical pauses, and playful callbacks to earlier jokes or analogies in the episode!
-
-4. FIVE-ACT EPISODE ARC (COVER EVERYTHING IN THE MATERIAL):
-   - **Act 1 — The Fact Hook (Turns 1–2)**: Drop the mind-blowing "Did you know..." fact and reveal why this topic secretly runs the world around us.
-   - **Act 2 — The Big Idea & Funny Analogy (Turns 3–6)**: Explain the foundational principles using an unforgettable, humorous everyday analogy.
-   - **Act 3 — Under the Hood (Turns 7–12)**: Walk through ALL core mechanisms, technical details, formulas, or step-by-step logic from the material in plain, vivid spoken English.
-   - **Act 4 — Myth-Busting & Classic Traps (Turns 13–15)**: Lightheartedly roast the classic mistakes and misconceptions students always fall for, and show how to dodge them effortlessly.
-   - **Act 5 — Mic-Drop Takeaways (Final 2–3 Turns)**: Tie everything back to the opening fact with punchy, memorable exam & real-world takeaways that stick in the listener's head.
-
-5. WRITTEN STRICTLY FOR THE EAR:
-   - ABSOLUTELY NO MARKDOWN formatting, asterisks, hashes, bullet points, or stage directions in brackets/parentheses.
-   - Translate symbols and formulas into natural spoken words (e.g., "squared", "divided by", "approaches zero").
-
-Material Title: "${resolvedTitle}"
-Study Material Content:
-${cleanContent || "Foundational academic overview of " + resolvedTitle}`;
-
-        const res = await generateGeminiStructured<{
-          title: string;
-          turns: SocraticTurn[];
-        }>({
-          systemInstruction:
-            "You produce full-length (14-20 turns), witty, warm, deeply human and fact-first educational podcast conversations in valid JSON schema starting with a 'Did you know...' real-world fact.",
-          prompt,
-          responseSchema: schema,
-          maxOutputTokens: 6144,
-          temperature: 0.85,
-        });
-
-        if (res.data.turns && res.data.turns.length > 0) {
-          setTurns(res.data.turns);
-          turnsRef.current = res.data.turns;
-          localStorage.setItem(cacheKey, JSON.stringify(res.data.turns));
+        if (generatedTurns && generatedTurns.length > 0) {
+          setTurns(generatedTurns);
+          turnsRef.current = generatedTurns;
+          localStorage.setItem(cacheKey, JSON.stringify(generatedTurns));
           setIsPlaying(true);
           isPlayingRef.current = true;
-          setTimeout(() => void speakTurn(0), 80);
+          setTimeout(() => void speakTurn(0), 20);
         } else {
           throw new Error("No conversation turns returned");
         }
@@ -753,7 +980,7 @@ ${cleanContent || "Foundational academic overview of " + resolvedTitle}`;
           {
             speaker: "mentor",
             roleName: "Host",
-            text: `Did you know that the core ideas behind ${resolvedTitle} power real-world systems that make split-second decisions every single day? Once you see the mechanism underneath, the entire subject clicks into place.`,
+            text: `Here's something wild: the core ideas behind ${resolvedTitle} quietly power real-world systems making split-second decisions every single day. Once you see the mechanism underneath, the entire subject clicks into place.`,
           },
           {
             speaker: "student",
@@ -812,15 +1039,70 @@ ${cleanContent || "Foundational academic overview of " + resolvedTitle}`;
   }, []);
 
   const togglePlay = useCallback(() => {
+    const el = audioElRef.current;
     if (isPlaying) {
-      stopAllAudio();
+      if (el && el.src && !el.ended) {
+        el.pause();
+      } else {
+        stopAllAudio();
+      }
       setIsPlaying(false);
     } else {
       setIsPlaying(true);
       isPlayingRef.current = true;
-      void speakTurn(currentTurnIndex);
+      if (el && el.src && !el.ended && hasStartedSpeaking) {
+        el.playbackRate = speedRef.current;
+        el.muted = mutedRef.current;
+        void el.play().catch(() => void speakTurn(currentTurnIndex));
+      } else {
+        void speakTurn(currentTurnIndex);
+      }
     }
-  }, [isPlaying, currentTurnIndex, speakTurn, stopAllAudio]);
+  }, [isPlaying, hasStartedSpeaking, currentTurnIndex, speakTurn, stopAllAudio]);
+
+  const seekToTime = useCallback((seconds: number) => {
+    const currentTurns = turnsRef.current;
+    const totalDur = durationSec > 0 ? durationSec : computeTotalEstimatedDuration(currentTurns);
+    if (totalDur <= 0 || currentTurns.length === 0) return;
+
+    const clamped = Math.max(0, Math.min(totalDur, seconds));
+    const totalSegments = Math.ceil(currentTurns.length / SEGMENT_SIZE);
+    let targetSeg = 0;
+    let segStartSec = 0;
+    for (let s = 0; s < totalSegments; s++) {
+      const segDur = segmentDurationsRef.current.get(s) || Math.max(8, Math.round(
+        getSegmentSlice(currentTurns, s).slice.reduce((sum, t) => sum + cleanSpokenText(t.text).split(/\s+/).length, 0) / 2.5,
+      ));
+      if (clamped < segStartSec + segDur || s === totalSegments - 1) {
+        targetSeg = s;
+        break;
+      }
+      segStartSec += segDur;
+    }
+
+    const el = audioElRef.current;
+    if (el && activeSegmentIdxRef.current === targetSeg && Number.isFinite(el.duration) && el.duration > 0) {
+      const localSec = Math.max(0, Math.min(el.duration, clamped - segStartSec));
+      el.currentTime = localSec;
+      setCurrentTimeSec(segStartSec + localSec);
+      const { startTurn, slice } = getSegmentSlice(currentTurns, targetSeg);
+      const offsets = buildTurnProgressOffsets(slice);
+      const ratio = localSec / el.duration;
+      let localActive = 0;
+      for (let i = 0; i < offsets.length; i++) {
+        if (ratio >= offsets[i]) localActive = i;
+      }
+      setCurrentTurnIndex(startTurn + localActive);
+    } else {
+      const ratio = clamped / totalDur;
+      const idx = Math.min(currentTurns.length - 1, Math.floor(ratio * currentTurns.length));
+      setCurrentTimeSec(clamped);
+      setCurrentTurnIndex(idx);
+      setIsPlaying(true);
+      isPlayingRef.current = true;
+      void speakTurn(idx);
+    }
+  }, [computeTotalEstimatedDuration, durationSec, speakTurn]);
 
   const nextTurn = useCallback(() => {
     if (currentTurnIndex < turns.length - 1) {
@@ -844,8 +1126,11 @@ ${cleanContent || "Foundational academic overview of " + resolvedTitle}`;
 
   const restart = useCallback(() => {
     setCurrentTurnIndex(0);
+    setCurrentTimeSec(0);
     if (isPlaying) {
       void speakTurn(0);
+    } else if (audioElRef.current) {
+      audioElRef.current.currentTime = 0;
     }
   }, [isPlaying, speakTurn]);
 
@@ -935,9 +1220,12 @@ ${cleanContent || "Foundational academic overview of " + resolvedTitle}`;
     materialId,
     isLoading,
     isSynthesizingAudio,
+    hasStartedSpeaking,
     audioEngine,
     turns,
     currentTurnIndex,
+    currentTimeSec,
+    durationSec,
     isPlaying,
     playbackSpeed,
     isMuted,
@@ -966,6 +1254,7 @@ ${cleanContent || "Foundational academic overview of " + resolvedTitle}`;
     prevTurn,
     restart,
     jumpToTurn,
+    seekToTime,
     toggleMute,
     testNeuralVoice,
     testVoice,

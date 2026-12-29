@@ -29,9 +29,57 @@ function corsHeadersFor(req: Request): Record<string, string> {
   return {
     "Access-Control-Allow-Origin": allowedOrigin,
     "Access-Control-Allow-Methods": "POST, OPTIONS",
-    "Access-Control-Allow-Headers": "Content-Type, Authorization, X-Custom-AI-Key",
+    "Access-Control-Allow-Headers": "Content-Type, Authorization",
     Vary: "Origin",
   };
+}
+
+let cachedServerDbKey: string | null = null;
+let cachedServerDbKeyAt = 0;
+const SERVER_KEY_TTL_MS = 60_000;
+
+async function resolveServerGeminiKey(): Promise<string> {
+  const now = Date.now();
+  if (cachedServerDbKey && now - cachedServerDbKeyAt < SERVER_KEY_TTL_MS) {
+    return cachedServerDbKey;
+  }
+
+  const sbUrl = (process.env.SUPABASE_URL || process.env.VITE_SUPABASE_URL || "").trim();
+  const sbKey = (
+    process.env.SUPABASE_SERVICE_ROLE_KEY ||
+    process.env.SUPABASE_ANON_KEY ||
+    process.env.VITE_SUPABASE_ANON_KEY ||
+    ""
+  ).trim();
+
+  if (sbUrl && sbKey) {
+    try {
+      const r = await fetch(
+        `${sbUrl.replace(/\/$/, "")}/rest/v1/system_settings?select=key,value&key=in.(gemini_api_key,system_api_key)`,
+        {
+          headers: {
+            apikey: sbKey,
+            Authorization: `Bearer ${sbKey}`,
+          },
+        },
+      );
+      if (r.ok) {
+        const rows = (await r.json()) as Array<{ key?: string; value?: string }>;
+        const found = Array.isArray(rows)
+          ? rows.find((row) => row?.value && String(row.value).trim())
+          : null;
+        if (found?.value) {
+          cachedServerDbKey = String(found.value).trim();
+          cachedServerDbKeyAt = now;
+          return cachedServerDbKey;
+        }
+      }
+    } catch {
+      // Fall back to server env key
+    }
+  }
+
+  return (process.env.GEMINI_API_KEY || process.env.VITE_GEMINI_API_KEY || "").trim();
 }
 
 function base64ToBytes(base64: string): Uint8Array {
@@ -99,18 +147,28 @@ export default async function handler(req: Request) {
       stylePrompt?: string;
       model?: string;
       speakers?: Array<{ speaker: string; voiceName: string }>;
+      turns?: Array<{ speaker: string; text: string }>;
     };
 
     const rawText = String(body?.text || "").trim();
-    if (!rawText) {
+    const rawTurns = Array.isArray(body?.turns)
+      ? body.turns
+          .filter((t) => t && typeof t.text === "string" && t.text.trim())
+          .map((t) => ({
+            speaker: String(t.speaker || "Host").trim().slice(0, 32),
+            text: String(t.text).trim().slice(0, 2000),
+          }))
+      : [];
+
+    if (!rawText && rawTurns.length === 0) {
       return new Response(JSON.stringify({ error: "Text is required for speech synthesis." }), {
         status: 400,
         headers: { ...cors, "Content-Type": "application/json" },
       });
     }
 
-    // Allow full multi-speaker podcast transcript in a single API call (18x fewer quota requests!)
-    const text = rawText.slice(0, 14000);
+    // Allow full multi-speaker podcast transcript in a single API call
+    const text = (rawText || rawTurns.map((t) => `${t.speaker}: ${t.text}`).join("\n")).slice(0, 14000);
     const requestedVoice = String(body?.voiceName || "Aoede").trim();
     const voiceName = VALID_VOICES.has(requestedVoice) ? requestedVoice : "Aoede";
 
@@ -135,10 +193,8 @@ export default async function handler(req: Request) {
         ? { multiSpeakerVoiceConfig: { speakerVoiceConfigs: multiSpeakers } }
         : { voiceConfig: { prebuiltVoiceConfig: { voiceName } } };
 
-    const customKey = (req.headers.get("x-custom-ai-key") || "").trim();
-    const apiKey =
-      customKey ||
-      (process.env.GEMINI_API_KEY || process.env.VITE_GEMINI_API_KEY || "").trim();
+    // Always resolve Gemini API key strictly on the server (DB system_settings first, then server env)
+    const apiKey = await resolveServerGeminiKey();
 
     if (!apiKey) {
       return new Response(JSON.stringify({ error: "TTS API key is not configured on server." }), {
@@ -170,15 +226,24 @@ export default async function handler(req: Request) {
     for (const ttsModel of ttsModels) {
       const upstreamUrl = `https://generativelanguage.googleapis.com/v1beta/models/${ttsModel}:generateContent?key=${encodeURIComponent(apiKey)}`;
 
+      // gemini-3.* TTS models require speech_metadata.speaker on each part for multi-speaker audio
+      const isGemini3Tts = /^gemini-3/i.test(ttsModel);
+      const partsPayload =
+        multiSpeakers.length === 2 && isGemini3Tts && rawTurns.length > 0
+          ? rawTurns.map((t) => ({
+              text: t.text,
+              speech_metadata: { speaker: t.speaker },
+            }))
+          : [{ text }];
+
       const upstreamRes = await fetch(upstreamUrl, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
-          // Send ONLY the clean spoken text so the TTS model never reads instructions aloud
           contents: [
             {
               role: "user",
-              parts: [{ text }],
+              parts: partsPayload,
             },
           ],
           generationConfig: {

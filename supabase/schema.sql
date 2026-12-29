@@ -800,10 +800,12 @@ DROP POLICY IF EXISTS "Users and system can insert notifications" ON public.noti
 CREATE POLICY "Users and system can insert notifications" ON public.notifications
     FOR INSERT WITH CHECK (auth.uid() = user_id OR public.is_admin());
 
--- --- SYSTEM SETTINGS ---
+-- --- SYSTEM SETTINGS (Secrets strictly restricted to Admins & service_role!) ---
 DROP POLICY IF EXISTS "Allow public read access to system_settings" ON public.system_settings;
-CREATE POLICY "Allow public read access to system_settings" ON public.system_settings
-    FOR SELECT TO public USING (true);
+DROP POLICY IF EXISTS "Allow public read of non-secret system_settings" ON public.system_settings;
+CREATE POLICY "Allow public read of non-secret system_settings" ON public.system_settings
+    FOR SELECT TO public
+    USING (key NOT ILIKE '%key%' AND key NOT ILIKE '%secret%' AND key NOT ILIKE '%token%');
 
 DROP POLICY IF EXISTS "Allow admins to manage system_settings" ON public.system_settings;
 CREATE POLICY "Allow admins to manage system_settings" ON public.system_settings
