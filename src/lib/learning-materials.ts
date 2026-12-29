@@ -169,15 +169,30 @@ export async function togglePinMaterial(id: string, pinned: boolean) {
   }
 }
 
-export async function createGeneralChatMaterial() {
+/**
+ * Fast local session lookup (0ms network latency when a valid JWT is cached),
+ * falling back to `getUser()` only if no local session is present.
+ */
+async function getAuthenticatedUserId(): Promise<string> {
+  const { data: sessionData } = await supabase.auth.getSession();
+  if (sessionData?.session?.user?.id) {
+    return sessionData.session.user.id;
+  }
   const { data: authData, error: authError } = await supabase.auth.getUser();
-  if (authError || !authData?.user) throw new Error("Please sign in before chatting.");
+  if (authError || !authData?.user?.id) {
+    throw new Error("Please sign in before continuing.");
+  }
+  return authData.user.id;
+}
+
+export async function createGeneralChatMaterial() {
+  const userId = await getAuthenticatedUserId();
 
   const { data: existing } = await supabase
     .from("materials")
     .select("*")
     .eq("title", "General Chat")
-    .eq("uploaded_by", authData.user.id)
+    .eq("uploaded_by", userId)
     .order("created_at", { ascending: false })
     .limit(1)
     .maybeSingle();
@@ -190,7 +205,7 @@ export async function createGeneralChatMaterial() {
       title: "General Chat",
       type: "Text",
       content: "General chat workspace",
-      uploaded_by: authData.user.id,
+      uploaded_by: userId,
       source_kind: "text",
     })
     .select("*")
@@ -208,8 +223,7 @@ export async function createGeneralChatMaterial() {
 }
 
 export async function createNewChatSession(title?: string) {
-  const { data: authData, error: authError } = await supabase.auth.getUser();
-  if (authError || !authData?.user) throw new Error("Please sign in before starting a new chat.");
+  const userId = await getAuthenticatedUserId();
 
   const finalTitle = title?.trim() || `General Chat (${new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })})`;
 
@@ -219,7 +233,7 @@ export async function createNewChatSession(title?: string) {
       title: finalTitle,
       type: "Text",
       content: "General chat workspace",
-      uploaded_by: authData.user.id,
+      uploaded_by: userId,
       source_kind: "text",
     })
     .select("*")
@@ -434,10 +448,15 @@ export function getBaseMaterialContent(content?: string | null): string {
   return content.trim();
 }
 
+export type UploadProgressEvent = {
+  stage: "uploading" | "saving" | "ready" | "enriching";
+  percent: number;
+  label: string;
+};
+
 /**
  * Appends an uploaded file to an existing learning material without escalating to a new material.
- * Preserves the file in cloud storage, ingests its content, updates the database record,
- * and keeps the student within their current material.
+ * Runs storage preservation and content extraction in parallel for minimal latency.
  */
 export async function appendFileToCurrentMaterial({
   file,
@@ -450,29 +469,29 @@ export async function appendFileToCurrentMaterial({
   currentContent?: string | null;
   currentTitle?: string;
 }): Promise<{ updatedContent: string; extractedText: string }> {
-  const { data: authData, error: authError } = await supabase.auth.getUser();
-  if (authError || !authData?.user) throw new Error("Please sign in before attaching files.");
+  const userId = await getAuthenticatedUserId();
 
-  // 1. Upload the file to storage for preservation
-  try {
-    const storagePath = `${authData.user.id}/${Date.now()}-${cleanFileName(file.name)}`;
-    await supabase.storage.from("study-files").upload(storagePath, file, {
-      cacheControl: "3600",
-      upsert: false,
-      contentType: file.type || undefined,
-    });
-  } catch (storageErr) {
-  }
+  const storagePath = `${userId}/${Date.now()}-${cleanFileName(file.name)}`;
 
-  // 2. Ingest the file content
-  const extractedText = await extractContentFromFile(file);
+  // Run cloud storage upload and content extraction in parallel
+  const [, extractedText] = await Promise.all([
+    supabase.storage
+      .from("study-files")
+      .upload(storagePath, file, {
+        cacheControl: "3600",
+        upsert: false,
+        contentType: file.type || undefined,
+      })
+      .catch(() => null),
+    extractContentFromFile(file),
+  ]);
 
-  // 3. Append to existing material content
+  // Append to existing material content
   const appendix = `\n\n---\n\n### Supplemental Attachment: ${file.name}\n\n${extractedText}`;
   const updatedContent = `${(currentContent || "").trim()}${appendix}`.trim();
 
-  // 4. Update the material record in Supabase (WITHOUT creating a new row)
-  const { error: updateError } = await supabase
+  // Update the material record in Supabase (WITHOUT creating a new row)
+  await supabase
     .from("materials")
     .update({
       content: updatedContent,
@@ -480,10 +499,7 @@ export async function appendFileToCurrentMaterial({
     })
     .eq("id", materialId);
 
-  if (updateError) {
-  }
-
-  // 5. Invalidate caches
+  // Invalidate caches
   try {
     CacheManager.invalidate("materials_");
     CacheManager.invalidate("index_dashboard_");
@@ -492,90 +508,235 @@ export async function appendFileToCurrentMaterial({
   return { updatedContent, extractedText };
 }
 
+function isPlainTextFile(file: File): boolean {
+  return (
+    file.type.startsWith("text/") ||
+    file.name.toLowerCase().endsWith(".txt") ||
+    file.name.toLowerCase().endsWith(".md")
+  );
+}
+
+async function enrichMaterialInBackground({
+  savedId,
+  savedTitle,
+  savedType,
+  userId,
+  file,
+  link,
+  initialContent,
+}: {
+  savedId: string;
+  savedTitle: string;
+  savedType: string;
+  userId: string;
+  file?: File | null;
+  link?: string;
+  initialContent: string | null;
+}) {
+  try {
+    let baseContent = initialContent;
+
+    // Step 1: Extract full AI study notes for binary files (PDF, Image, Audio, Video) or links
+    if (file && !isPlainTextFile(file)) {
+      try {
+        const extracted = await extractContentFromFile(file);
+        if (extracted && extracted.trim()) {
+          baseContent = extracted.trim();
+          await supabase
+            .from("materials")
+            .update({ content: baseContent, updated_at: new Date().toISOString() })
+            .eq("id", savedId);
+
+          CacheManager.invalidate("materials_");
+          CacheManager.invalidate(`material_${savedId}`);
+          if (typeof window !== "undefined") {
+            window.dispatchEvent(
+              new CustomEvent("materials:enriched", {
+                detail: { id: savedId, content: baseContent },
+              }),
+            );
+          }
+        }
+      } catch {
+        // Keep the instant stub content if multimodal extraction fails
+      }
+    } else if (link) {
+      try {
+        const prompt = `You are a world-class professor creating comprehensive study notes from a web resource.
+
+**Resource URL:** ${link}
+**Resource Title:** ${savedTitle}
+
+## YOUR TASK:
+Produce **extensive, richly formatted study notes** that a university student can use to deeply understand the content at this link.
+
+## STRUCTURE YOUR OUTPUT AS FOLLOWS:
+### 1. Overview & Big Picture
+### 2. Core Theory & Concepts
+### 3. Formulas, Equations & Definitions
+### 4. Examples & Applications
+### 5. Summary & Takeaways
+
+Use clean markdown formatting throughout. Be thorough.`;
+        const result = await generateGeminiText(prompt, 3000);
+        if (result?.text?.trim()) {
+          baseContent = result.text.trim();
+          await supabase
+            .from("materials")
+            .update({ content: baseContent, updated_at: new Date().toISOString() })
+            .eq("id", savedId);
+
+          CacheManager.invalidate("materials_");
+          CacheManager.invalidate(`material_${savedId}`);
+          if (typeof window !== "undefined") {
+            window.dispatchEvent(
+              new CustomEvent("materials:enriched", {
+                detail: { id: savedId, content: baseContent },
+              }),
+            );
+          }
+        }
+      } catch {
+        // Keep instant link stub if enrichment fails
+      }
+    }
+
+    // Step 2: Generate flashcards asynchronously in background
+    if (baseContent && !baseContent.includes("[FLASHCARDS]")) {
+      const flashcardPrompt = `You are an expert AI professor. Generate 4-8 precision key-point Q&A flashcards for mastering this study material ("${savedTitle}").
+Format each line strictly as:
+Q: [Question] | A: [Concise Answer]
+
+Material Content:
+${baseContent.slice(0, 3000)}`;
+
+      const fcResult = await generateGeminiText(flashcardPrompt, 1200);
+      if (fcResult?.text && fcResult.text.includes("Q:")) {
+        const enrichedContent = `${baseContent}\n\n[FLASHCARDS]\n${fcResult.text}`;
+        await supabase
+          .from("materials")
+          .update({ content: enrichedContent, updated_at: new Date().toISOString() })
+          .eq("id", savedId);
+
+        CacheManager.invalidate(`material_${savedId}`);
+        if (typeof window !== "undefined") {
+          window.dispatchEvent(
+            new CustomEvent("materials:enriched", {
+              detail: { id: savedId, content: enrichedContent },
+            }),
+          );
+        }
+
+        const cards: Array<{ q: string; a: string }> = [];
+        fcResult.text.split("\n").forEach((line) => {
+          const match = line.match(/^Q:\s*([^|]+)\|\s*A:\s*(.+)$/i);
+          if (match) {
+            cards.push({
+              q: match[1].trim().replace(/\*\*/g, ""),
+              a: match[2].trim().replace(/\*\*/g, ""),
+            });
+          }
+        });
+
+        if (cards.length > 0 && userId) {
+          const newDeck = {
+            id: `ai_deck_mat_${savedId}`,
+            title: savedTitle,
+            subject: savedType,
+            cards,
+          };
+          await supabase.from("flashcard_decks").insert({
+            title: newDeck.title,
+            subject: newDeck.subject,
+            user_id: userId,
+            cards: newDeck.cards,
+          });
+          if (typeof window !== "undefined" && window.localStorage) {
+            const rawAiDecks = localStorage.getItem(`purelearn_ai_custom_decks_${userId}`);
+            const existing = rawAiDecks ? JSON.parse(rawAiDecks) : [];
+            localStorage.setItem(`purelearn_ai_custom_decks_${userId}`, JSON.stringify([newDeck, ...existing]));
+          }
+        }
+      }
+    }
+  } catch {
+    // Background enrichment is best-effort
+  }
+}
+
 export async function uploadLearningMaterial({
   file,
   link,
   title,
   content,
+  onProgress,
 }: {
   file?: File | null;
   link?: string;
   title?: string;
   content?: string;
+  onProgress?: (event: UploadProgressEvent) => void;
 }) {
-  const { data: authData, error: authError } = await supabase.auth.getUser();
-  if (authError || !authData?.user) throw new Error("Please sign in before adding study material.");
+  const userId = await getAuthenticatedUserId();
 
   const type = detectMaterialType({ file: file || undefined, link, content });
   const normalizedTitle = title?.trim() || file?.name || link?.trim() || "Untitled study material";
   let storagePath: string | null = null;
   let publicUrl: string | null = link?.trim() || null;
 
-  if (file) {
-    const candidatePath = `${authData.user.id}/${Date.now()}-${cleanFileName(file.name)}`;
-    try {
-      const { error: uploadError } = await supabase.storage
-        .from("study-files")
-        .upload(candidatePath, file, {
-          cacheControl: "3600",
-          upsert: false,
-          contentType: file.type || undefined,
-        });
-      if (!uploadError) {
-        storagePath = candidatePath;
-        const { data } = supabase.storage.from("study-files").getPublicUrl(candidatePath);
-        publicUrl = data.publicUrl;
-      }
-    } catch {
-      // Storage upload is best-effort; continue extracting text and saving material row
-      storagePath = null;
-    }
+  onProgress?.({
+    stage: "uploading",
+    percent: 25,
+    label: file ? `Uploading ${file.name}…` : "Preparing link…",
+  });
+
+  // For plain-text files, read text locally (~2ms) IN PARALLEL with cloud storage upload
+  const storagePromise = file
+    ? (async () => {
+        const candidatePath = `${userId}/${Date.now()}-${cleanFileName(file.name)}`;
+        try {
+          const { error: uploadError } = await supabase.storage
+            .from("study-files")
+            .upload(candidatePath, file, {
+              cacheControl: "3600",
+              upsert: false,
+              contentType: file.type || undefined,
+            });
+          if (!uploadError) {
+            const { data } = supabase.storage.from("study-files").getPublicUrl(candidatePath);
+            return { storagePath: candidatePath, publicUrl: data.publicUrl };
+          }
+        } catch {
+          // Storage upload is best-effort
+        }
+        return { storagePath: null, publicUrl: null };
+      })()
+    : Promise.resolve({ storagePath: null, publicUrl });
+
+  const fastTextPromise =
+    file && isPlainTextFile(file)
+      ? file.text().catch(() => null)
+      : Promise.resolve(content?.trim() || null);
+
+  const [storageResult, fastText] = await Promise.all([storagePromise, fastTextPromise]);
+  storagePath = storageResult.storagePath;
+  if (storageResult.publicUrl) {
+    publicUrl = storageResult.publicUrl;
   }
 
-  // AI-assisted study guide/notes extraction
-  let extractedContent = content?.trim() || null;
+  onProgress?.({
+    stage: "saving",
+    percent: 75,
+    label: "Saving to library…",
+  });
 
-  try {
-    if (file) {
-      extractedContent = await extractContentFromFile(file);
-    } else if (link) {
-      const prompt = `You are a world-class professor creating comprehensive study notes from a web resource.
-
-**Resource URL:** ${link}
-**Resource Title:** ${normalizedTitle}
-
-## YOUR TASK:
-Produce **extensive, richly formatted study notes** that a university student can use to deeply understand the content at this link.
-
-## STRUCTURE YOUR OUTPUT AS FOLLOWS:
-
-### 1. Overview & Big Picture
-What is this resource about? Why does it matter? Use **bold** for core topics and *italics* for emphasis.
-
-### 2. Core Theory & Concepts
-For each major idea from the resource:
-- Explain the **theory and underlying principles** — *why* before *how*.
-- Define key terms in **bold** when first introduced.
-- Use markdown headings to organize sections clearly.
-
-### 3. Formulas, Equations & Definitions
-Present any relevant formulas or definitions clearly with full symbol explanations.
-
-### 4. Examples & Applications
-Walk through key examples or use cases from the resource.
-
-### 5. Summary & Takeaways
-A bulleted list of the most important things to remember.
-
-Use clean, beautiful markdown formatting throughout. Be thorough.`;
-      const result = await generateGeminiText(prompt, 3000);
-      extractedContent = result.text;
-    }
-  } catch {
-    if (!extractedContent && file) {
-      const sizeKb = Math.max(1, Math.round(file.size / 1024));
-      extractedContent = `# ${normalizedTitle}\n\nUploaded file: **${file.name}** (${sizeKb} KB).`;
-    }
+  // Build instant initial content so the material is immediately usable without blocking 15–45s on Gemini
+  let initialContent = fastText;
+  if (!initialContent && file) {
+    const sizeLabel = readableBytes(file.size);
+    initialContent = `# ${normalizedTitle}\n\nUploaded **${file.name}** (${sizeLabel}).\n\n*AI study notes and flashcards are being generated in the background — you can start asking questions right away.*`;
+  } else if (!initialContent && link) {
+    initialContent = `# ${normalizedTitle}\n\nSource: ${link}\n\n*AI study notes and flashcards are being generated in the background — you can start asking questions right away.*`;
   }
 
   const { data, error } = await supabase
@@ -584,11 +745,11 @@ Use clean, beautiful markdown formatting throughout. Be thorough.`;
       title: normalizedTitle,
       type,
       url: publicUrl,
-      content: extractedContent,
+      content: initialContent,
       storage_path: storagePath,
       mime_type: file?.type || null,
       file_size: file?.size || null,
-      uploaded_by: authData.user.id,
+      uploaded_by: userId,
       source_kind: file ? "file" : link?.trim() ? "link" : "text",
     })
     .select("*")
@@ -596,7 +757,13 @@ Use clean, beautiful markdown formatting throughout. Be thorough.`;
 
   if (error) throw error;
 
-  // Notify UI that materials changed
+  onProgress?.({
+    stage: "ready",
+    percent: 100,
+    label: "Ready! AI notes enriching in background.",
+  });
+
+  // Notify UI that materials changed immediately
   try {
     CacheManager.invalidate("materials_");
     notifyMaterialsUpdated();
@@ -604,72 +771,16 @@ Use clean, beautiful markdown formatting throughout. Be thorough.`;
     // best-effort cache invalidation
   }
 
-  // Enrich with AI flashcards asynchronously in the background so uploads finish immediately
-  if (extractedContent && !extractedContent.includes("[FLASHCARDS]")) {
-    const baseContent = extractedContent;
-    const savedId = data.id;
-    const savedTitle = data.title;
-    const savedType = data.type || "Learning Material";
-    const uId = data.uploaded_by;
-    void (async () => {
-      try {
-        const flashcardPrompt = `You are an expert AI professor. Generate 4-8 precision key-point Q&A flashcards for mastering this study material ("${normalizedTitle}").
-Format each line strictly as:
-Q: [Question] | A: [Concise Answer]
-
-Material Content:
-${baseContent.slice(0, 3000)}`;
-
-        const fcResult = await generateGeminiText(flashcardPrompt, 1200);
-        if (fcResult?.text && fcResult.text.includes("Q:")) {
-          const enrichedContent = `${baseContent}\n\n[FLASHCARDS]\n${fcResult.text}`;
-          await supabase
-            .from("materials")
-            .update({ content: enrichedContent, updated_at: new Date().toISOString() })
-            .eq("id", savedId);
-
-          CacheManager.invalidate(`material_${savedId}`);
-
-          const cards: Array<{ q: string; a: string }> = [];
-          fcResult.text.split("\n").forEach((line) => {
-            const match = line.match(/^Q:\s*([^|]+)\|\s*A:\s*(.+)$/i);
-            if (match) {
-              cards.push({
-                q: match[1].trim().replace(/\*\*/g, ""),
-                a: match[2].trim().replace(/\*\*/g, ""),
-              });
-            }
-          });
-
-          const { data: sessionAuth } = await supabase.auth.getUser();
-          const activeUid = sessionAuth?.user?.id || uId;
-          if (cards.length > 0 && activeUid) {
-            const newDeck = {
-              id: `ai_deck_mat_${savedId}`,
-              title: savedTitle,
-              subject: savedType,
-              cards,
-            };
-            if (sessionAuth?.user?.id) {
-              await supabase.from("flashcard_decks").insert({
-                title: newDeck.title,
-                subject: newDeck.subject,
-                user_id: sessionAuth.user.id,
-                cards: newDeck.cards,
-              });
-            }
-            if (typeof window !== "undefined" && window.localStorage) {
-              const rawAiDecks = localStorage.getItem(`purelearn_ai_custom_decks_${activeUid}`);
-              const existing = rawAiDecks ? JSON.parse(rawAiDecks) : [];
-              localStorage.setItem(`purelearn_ai_custom_decks_${activeUid}`, JSON.stringify([newDeck, ...existing]));
-            }
-          }
-        }
-      } catch {
-        // Background flashcard enrichment is best-effort
-      }
-    })();
-  }
+  // Kick off full AI note extraction + flashcard generation non-blockingly in the background
+  void enrichMaterialInBackground({
+    savedId: data.id,
+    savedTitle: data.title,
+    savedType: data.type || "Learning Material",
+    userId,
+    file,
+    link: link?.trim(),
+    initialContent,
+  });
 
   return mapMaterialRow(data);
 }
@@ -677,6 +788,9 @@ ${baseContent.slice(0, 3000)}`;
 export const notifyMaterialsUpdated = () => {
   try {
     CacheManager.invalidate("materials_");
+    if (typeof window !== "undefined") {
+      window.dispatchEvent(new CustomEvent("materials:updated"));
+    }
   } catch {}
 };
 

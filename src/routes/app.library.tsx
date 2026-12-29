@@ -69,13 +69,23 @@ function LibraryPage() {
     if (files.length === 0) return;
     setIsDropUploading(true);
     try {
-      for (let i = 0; i < files.length; i++) {
-        const file = files[i];
-        const material = await uploadLearningMaterial({ file });
-        setItems((prev) => [material, ...prev]);
+      const results = await Promise.allSettled(
+        Array.from(files).map((file) => uploadLearningMaterial({ file })),
+      );
+      const uploaded: LearningMaterial[] = [];
+      results.forEach((res) => {
+        if (res.status === "fulfilled") uploaded.push(res.value);
+      });
+      if (uploaded.length > 0) {
+        setItems((prev) => [...uploaded, ...prev]);
+        CacheManager.invalidate("materials_");
+        toast.success(
+          `${uploaded.length} file(s) uploaded — AI study notes enriching in background.`,
+        );
       }
-      CacheManager.invalidate("materials_");
-      toast.success(`${files.length} file(s) uploaded to library.`);
+      if (uploaded.length < files.length) {
+        toast.error(`${files.length - uploaded.length} file(s) failed to upload.`);
+      }
     } catch (err) {
       toast.error("Failed to upload dropped files.");
     } finally {
@@ -108,8 +118,19 @@ function LibraryPage() {
   useEffect(() => {
     loadMaterials();
     const handler = () => loadMaterials();
+    const enrichedHandler = (event: Event) => {
+      const detail = (event as CustomEvent<{ id?: string; content?: string }>).detail;
+      if (!detail?.id || !detail?.content) return;
+      setItems((prev) =>
+        prev.map((item) => (item.id === detail.id ? { ...item, content: detail.content } : item)),
+      );
+    };
     window.addEventListener("materials:updated", handler);
-    return () => window.removeEventListener("materials:updated", handler);
+    window.addEventListener("materials:enriched", enrichedHandler);
+    return () => {
+      window.removeEventListener("materials:updated", handler);
+      window.removeEventListener("materials:enriched", enrichedHandler);
+    };
   }, []);
 
 

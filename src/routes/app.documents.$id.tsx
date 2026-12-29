@@ -136,8 +136,15 @@ function DocumentWorkspace() {
       }
     };
     loadMaterial();
+    const onEnriched = (event: Event) => {
+      const detail = (event as CustomEvent<{ id?: string; content?: string }>).detail;
+      if (!detail?.id || detail.id !== id || !detail.content) return;
+      setMaterial((prev) => (prev ? { ...prev, content: detail.content } : prev));
+    };
+    window.addEventListener("materials:enriched", onEnriched);
     return () => {
       active = false;
+      window.removeEventListener("materials:enriched", onEnriched);
     };
   }, [id]);
 

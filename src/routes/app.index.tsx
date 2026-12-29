@@ -502,6 +502,22 @@ function Dashboard() {
     setIsHydrated(true);
   }, []);
 
+  // Live-update active document & library list when background AI note enrichment completes
+  useEffect(() => {
+    const onEnriched = (event: Event) => {
+      const detail = (event as CustomEvent<{ id?: string; content?: string }>).detail;
+      if (!detail?.id || !detail?.content) return;
+      setMaterials((prev) =>
+        prev.map((m) => (m.id === detail.id ? { ...m, content: detail.content } : m)),
+      );
+      setActiveDoc((prev) =>
+        prev && prev.id === detail.id ? { ...prev, content: detail.content } : prev,
+      );
+    };
+    window.addEventListener("materials:enriched", onEnriched);
+    return () => window.removeEventListener("materials:enriched", onEnriched);
+  }, []);
+
   useEffect(() => {
     const storedContext = localStorage.getItem("escalated_note_context");
     if (storedContext) {
@@ -1476,34 +1492,27 @@ ${(targetDoc.content || "").slice(0, 4000)}`;
     }
 
     if (!resolvedDoc || resolvedDoc.title === "General Academic Workspace") {
-      const { data: authData } = await supabase.auth.getUser();
-      const currentUserId = authData?.user?.id;
-      // If student has no specific uploaded material, synthesize an AI study guide to ground learning
-      if (currentUserId && trimmed.length > 5) {
-        try {
-          const toastId = toast.loading("Synthesizing grounded learning material for this topic...");
-          const aiMat = await generateAiLearningMaterial({
-            topic: trimmed.slice(0, 60),
-            studentId: currentUserId,
-            academicFocus: studentProfile.educationLevel,
-          });
-          resolvedDoc = aiMat;
-          setActiveDoc(aiMat);
-          setMaterials((prev) => [aiMat, ...prev.filter((m) => m.id !== "general" && m.id !== aiMat.id)]);
-          toast.success(`Grounded on new material: "${aiMat.title}"`, { id: toastId });
-        } catch (genErr) {
-          const generalDoc = await createGeneralChatMaterial();
-          resolvedDoc = generalDoc;
-          if (!activeDoc) {
-            setMaterials((prev) => (prev.some((item) => item.id === generalDoc.id) ? prev : [generalDoc, ...prev]));
-            setActiveDoc(generalDoc);
-          }
-        }
-      } else {
+      // Create a lightweight chat workspace immediately (~150ms) instead of blocking 15-25s on a separate LLM call
+      const chatTitle = trimmed.length > 5
+        ? (trimmed.length > 52 ? `${trimmed.slice(0, 49)}...` : trimmed)
+        : undefined;
+      try {
+        const fastDoc = chatTitle
+          ? await createNewChatSession(chatTitle)
+          : await createGeneralChatMaterial();
+        resolvedDoc = fastDoc;
+        setMaterials((prev) => [
+          fastDoc,
+          ...prev.filter((m) => m.id !== "general" && m.id !== fastDoc.id),
+        ]);
+        setActiveDoc(fastDoc);
+      } catch {
         const generalDoc = await createGeneralChatMaterial();
         resolvedDoc = generalDoc;
         if (!activeDoc) {
-          setMaterials((prev) => (prev.some((item) => item.id === generalDoc.id) ? prev : [generalDoc, ...prev]));
+          setMaterials((prev) =>
+            prev.some((item) => item.id === generalDoc.id) ? prev : [generalDoc, ...prev],
+          );
           setActiveDoc(generalDoc);
         }
       }
@@ -1551,31 +1560,36 @@ ${(targetDoc.content || "").slice(0, 4000)}`;
     setXp(newXp);
     setStoredItem("student_xp", String(newXp));
 
-    // Log the user action and update XP in DB
-    (async () => {
+    // Log the user action and update XP in DB (non-blocking, fast local session lookup)
+    void (async () => {
       try {
-        const { data } = await supabase.auth.getUser();
-        if (data?.user) {
-          await supabase.from("student_profiles").update({ xp: newXp }).eq("student_id", data.user.id);
-          await supabase.from("user_logs").insert({
-            user_id: data.user.id,
-            action_type: "chat_query_submitted",
-            details: `Asked: "${userMessageText.substring(0, 40)}..." (Encrypted: ${encryptedPayload.cipher.substring(0, 15)}...)`,
-          });
+        const { data: sessData } = await supabase.auth.getSession();
+        const uid = sessData?.session?.user?.id;
+        if (uid) {
+          await Promise.all([
+            supabase.from("student_profiles").update({ xp: newXp }).eq("student_id", uid),
+            supabase.from("user_logs").insert({
+              user_id: uid,
+              action_type: "chat_query_submitted",
+              details: `Asked: "${userMessageText.substring(0, 40)}..." (Encrypted: ${encryptedPayload.cipher.substring(0, 15)}...)`,
+            }),
+          ]);
         }
-      } catch { }
+      } catch {}
     })();
 
-    // Create session and insert student message immediately in background/sync
-    let sId: string | null = null;
-    try {
-      const { data: userData } = await supabase.auth.getUser();
-      if (userData?.user) {
+    // Persist chat session + student message IN PARALLEL with the AI stream (0ms delay before AI request!)
+    const sessionReadyPromise: Promise<string | null> = (async () => {
+      try {
+        const { data: sessData } = await supabase.auth.getSession();
+        const uid = sessData?.session?.user?.id;
+        if (!uid) return null;
+
         const materialId = activeDocForResponse ? activeDocForResponse.id : null;
         let query = supabase
           .from("chat_sessions")
           .select("id")
-          .eq("student_id", userData.user.id);
+          .eq("student_id", uid);
 
         if (materialId) {
           query = query.eq("active_material_id", materialId);
@@ -1589,7 +1603,7 @@ ${(targetDoc.content || "").slice(0, 4000)}`;
           const { data: newSession, error: insertErr } = await supabase
             .from("chat_sessions")
             .insert({
-              student_id: userData.user.id,
+              student_id: uid,
               active_material_id: materialId,
             })
             .select("id")
@@ -1602,26 +1616,27 @@ ${(targetDoc.content || "").slice(0, 4000)}`;
             currentSId = newSession.id;
           }
         }
-        sId = currentSId || null;
 
-        if (sId) {
+        if (currentSId) {
           const filesMeta = filesToSend.length > 0
             ? `[ATTACHED_FILES]: ${JSON.stringify(filesToSend.map((f) => ({ name: f.name, size: formatFileSize(f.size), type: f.type })))}`
             : null;
           await supabase.from("messages").insert([
             {
-              session_id: sId,
+              session_id: currentSId,
               sender_role: "student",
               encrypted_content: encryptedPayload.cipher,
               encryption_iv: encryptedPayload.iv,
               citation: filesMeta,
               images: imagesToSend.map((img) => `data:${img.mimeType};base64,${img.base64}`),
-            }
+            },
           ]);
         }
+        return currentSId || null;
+      } catch {
+        return null;
       }
-    } catch (dbErr) {
-    }
+    })();
 
     // 1. Live Gemini API Socratic coaching adapter
     const systemInstruction = `You are a world-class Socratic tutor and distinguished professor — renowned for profound pedagogical depth, intuitive clarity, and rigorous teaching across STEM, humanities, and social sciences.
@@ -2011,13 +2026,14 @@ ${baseContent || "None provided."}
         }
       }
 
-      // Save assistant message to Supabase
-      if (sId) {
+      // Save assistant message to Supabase (await parallel session setup if still in flight)
+      const resolvedSessionId = await sessionReadyPromise;
+      if (resolvedSessionId) {
         try {
           const cipherObj = encryptText(coachText);
           await supabase.from("messages").insert([
             {
-              session_id: sId,
+              session_id: resolvedSessionId,
               sender_role: "assistant",
               encrypted_content: cipherObj.cipher,
               encryption_iv: cipherObj.iv,
@@ -2048,12 +2064,13 @@ ${baseContent || "None provided."}
       };
 
       // Save fallback message to Supabase
-      if (sId) {
+      const fallbackSessionId = await sessionReadyPromise;
+      if (fallbackSessionId) {
         try {
           const cipherObj = encryptText(fallbackMessage.text);
           await supabase.from("messages").insert([
             {
-              session_id: sId,
+              session_id: fallbackSessionId,
               sender_role: "assistant",
               encrypted_content: cipherObj.cipher,
               encryption_iv: cipherObj.iv,

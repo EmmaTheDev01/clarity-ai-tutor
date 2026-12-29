@@ -1,12 +1,24 @@
 import { useRef, useState } from "react";
-import { Link, Loader2, Upload } from "lucide-react";
+import { CheckCircle2, FileText, Link, Loader2, Sparkles, Upload, XCircle } from "lucide-react";
 import { Input } from "@/components/ui-kit";
-import { LearningMaterial, uploadLearningMaterial } from "@/lib/learning-materials";
+import {
+  LearningMaterial,
+  uploadLearningMaterial,
+  type UploadProgressEvent,
+} from "@/lib/learning-materials";
 import { toast } from "sonner";
 
 type MaterialUploaderProps = {
   compact?: boolean;
   onUploaded?: (material: LearningMaterial) => void;
+};
+
+type UploadTask = {
+  id: string;
+  name: string;
+  percent: number;
+  stage: UploadProgressEvent["stage"] | "error";
+  label: string;
 };
 
 const getErrorMessage = (err: unknown, fallback: string) =>
@@ -17,76 +29,203 @@ export function MaterialUploader({ compact = false, onUploaded }: MaterialUpload
   const [link, setLink] = useState("");
   const [title, setTitle] = useState("");
   const [isUploading, setIsUploading] = useState(false);
+  const [isDragOver, setIsDragOver] = useState(false);
+  const [tasks, setTasks] = useState<UploadTask[]>([]);
   const [message, setMessage] = useState("");
   const [isError, setIsError] = useState(false);
 
-  const addMaterial = async (file?: File | null) => {
-    const trimmedLink = link.trim();
-    if (!file && !trimmedLink) {
+  const updateTask = (id: string, patch: Partial<UploadTask>) => {
+    setTasks((prev) => prev.map((t) => (t.id === id ? { ...t, ...patch } : t)));
+  };
+
+  const uploadFiles = async (fileList: FileList | File[]) => {
+    const files = Array.from(fileList);
+    if (files.length === 0) return;
+
+    setIsUploading(true);
+    setIsError(false);
+    setMessage("");
+
+    const initialTasks: UploadTask[] = files.map((f, idx) => ({
+      id: `${Date.now()}_${idx}_${f.name}`,
+      name: f.name,
+      percent: 10,
+      stage: "uploading",
+      label: "Starting upload…",
+    }));
+    setTasks(initialTasks);
+
+    const results = await Promise.allSettled(
+      files.map((file, idx) => {
+        const taskId = initialTasks[idx].id;
+        return uploadLearningMaterial({
+          file,
+          title: files.length === 1 ? title.trim() || undefined : undefined,
+          onProgress: (ev) => {
+            updateTask(taskId, {
+              percent: ev.percent,
+              stage: ev.stage,
+              label: ev.label,
+            });
+          },
+        }).then((material) => {
+          updateTask(taskId, {
+            percent: 100,
+            stage: "ready",
+            label: "Ready — AI notes enriching in background",
+          });
+          onUploaded?.(material);
+          return material;
+        }).catch((err) => {
+          updateTask(taskId, {
+            percent: 100,
+            stage: "error",
+            label: getErrorMessage(err, "Upload failed"),
+          });
+          throw err;
+        });
+      }),
+    );
+
+    const succeeded = results.filter((r) => r.status === "fulfilled").length;
+    const failed = results.length - succeeded;
+
+    if (succeeded > 0) {
+      setTitle("");
+      setIsError(false);
+      setMessage(
+        succeeded === 1
+          ? "Uploaded and ready — AI study notes & flashcards are generating in the background."
+          : `${succeeded} files uploaded in parallel — AI study notes are generating in the background.`,
+      );
+      if (failed === 0) {
+        toast.success(
+          succeeded === 1 ? "Document ready in library" : `${succeeded} documents ready in library`,
+        );
+      }
+    }
+    if (failed > 0) {
       setIsError(true);
-      setMessage("Paste a YouTube or web link first, or click Upload to choose a file.");
-      toast.info("Paste a link first, or click Upload to choose a file.");
+      toast.error(`${failed} file(s) could not be uploaded.`);
+    }
+
+    setIsUploading(false);
+    if (fileInputRef.current) fileInputRef.current.value = "";
+  };
+
+  const addLinkMaterial = async () => {
+    const trimmedLink = link.trim();
+    if (!trimmedLink) {
+      setIsError(true);
+      setMessage("Paste a YouTube or web link first, or drop/choose files to upload.");
+      toast.info("Paste a link first, or click Upload to choose files.");
       return;
     }
 
-    if (!file && trimmedLink && !/^https?:\/\//i.test(trimmedLink)) {
+    if (!/^https?:\/\//i.test(trimmedLink)) {
       setIsError(true);
       setMessage("Please enter a valid link starting with https:// or http://.");
       toast.error("Please enter a valid link starting with https:// or http://.");
       return;
     }
 
+    const taskId = `link_${Date.now()}`;
     setIsUploading(true);
     setIsError(false);
-    setMessage(file ? `Uploading "${file.name}" and extracting study notes…` : "Fetching link and preparing study notes…");
+    setMessage("");
+    setTasks([
+      {
+        id: taskId,
+        name: title.trim() || trimmedLink,
+        percent: 25,
+        stage: "uploading",
+        label: "Saving link…",
+      },
+    ]);
+
     try {
       const material = await uploadLearningMaterial({
-        file,
-        link: file ? undefined : trimmedLink,
+        link: trimmedLink,
         title: title.trim() || undefined,
+        onProgress: (ev) => {
+          updateTask(taskId, {
+            percent: ev.percent,
+            stage: ev.stage,
+            label: ev.label,
+          });
+        },
       });
       setLink("");
       setTitle("");
       setIsError(false);
-      setMessage(`${material.title} is ready for AI study.`);
+      setMessage(`${material.title} is ready — AI study notes are enriching in the background.`);
       onUploaded?.(material);
     } catch (err: unknown) {
-      const errMsg = getErrorMessage(err, "Could not add this material yet.");
+      const errMsg = getErrorMessage(err, "Could not add this link yet.");
+      updateTask(taskId, { percent: 100, stage: "error", label: errMsg });
       setIsError(true);
       setMessage(errMsg);
       toast.error(errMsg);
     } finally {
       setIsUploading(false);
-      if (fileInputRef.current) fileInputRef.current.value = "";
+    }
+  };
+
+  const handleDrop = (event: React.DragEvent<HTMLDivElement>) => {
+    event.preventDefault();
+    event.stopPropagation();
+    setIsDragOver(false);
+    if (event.dataTransfer?.files && event.dataTransfer.files.length > 0) {
+      void uploadFiles(event.dataTransfer.files);
     }
   };
 
   return (
     <div
+      onDragOver={(e) => {
+        e.preventDefault();
+        if (!isDragOver) setIsDragOver(true);
+      }}
+      onDragLeave={(e) => {
+        e.preventDefault();
+        setIsDragOver(false);
+      }}
+      onDrop={handleDrop}
       className={
         compact
           ? "space-y-2"
-          : "rounded-lg border border-dashed border-border bg-elevated p-6 text-center"
+          : `rounded-xl border border-dashed p-6 text-center transition-colors ${
+              isDragOver
+                ? "border-primary bg-primary/5"
+                : "border-border bg-elevated hover:border-foreground/30"
+            }`
       }
     >
       <input
         ref={fileInputRef}
         type="file"
+        multiple
         className="hidden"
         accept=".pdf,.doc,.docx,.ppt,.pptx,.txt,.md,image/*,audio/*,video/*"
-        onChange={(event) => addMaterial(event.target.files?.[0])}
+        onChange={(event) => {
+          if (event.target.files && event.target.files.length > 0) {
+            void uploadFiles(event.target.files);
+          }
+        }}
       />
 
       {!compact && (
         <>
-          <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-full border border-border bg-background">
-            <Upload className="h-5 w-5" strokeWidth={1.75} />
+          <div className="mx-auto flex h-11 w-11 items-center justify-center rounded-full border border-border bg-background">
+            <Upload className="h-4.5 w-4.5 text-foreground" strokeWidth={1.75} />
           </div>
-          <p className="mt-4 text-sm font-medium text-foreground">
-            Add files, media, or links for AI learning
+          <p className="mt-3 text-sm font-medium text-foreground">
+            {isDragOver
+              ? "Drop files to upload instantly"
+              : "Drop files here or paste a link for instant AI study"}
           </p>
           <p className="mt-1 text-xs text-muted-foreground">
-            Supports PDF, Word, slides, images, audio, video, text files, YouTube, and web links.
+            Multi-file parallel upload • PDF, Word, slides, images, audio, video, text, YouTube & web links
           </p>
         </>
       )}
@@ -109,10 +248,16 @@ export function MaterialUploader({ compact = false, onUploaded }: MaterialUpload
           onChange={(event) => setLink(event.target.value)}
           placeholder="Paste YouTube or web link"
           className="text-xs"
+          onKeyDown={(e) => {
+            if (e.key === "Enter" && link.trim()) {
+              e.preventDefault();
+              void addLinkMaterial();
+            }
+          }}
         />
         <button
           type="button"
-          onClick={() => addMaterial(null)}
+          onClick={() => void addLinkMaterial()}
           disabled={isUploading}
           className="inline-flex items-center justify-center gap-2 rounded-full border border-border bg-background px-3 py-2 text-xs font-medium text-foreground hover:bg-muted disabled:opacity-60"
         >
@@ -127,18 +272,60 @@ export function MaterialUploader({ compact = false, onUploaded }: MaterialUpload
           type="button"
           onClick={() => fileInputRef.current?.click()}
           disabled={isUploading}
-          className="inline-flex items-center justify-center gap-2 rounded-full bg-primary px-3 py-2 text-xs font-medium text-primary-foreground hover:opacity-90 disabled:opacity-60"
+          className="inline-flex items-center justify-center gap-2 rounded-full bg-primary px-3.5 py-2 text-xs font-medium text-primary-foreground hover:opacity-90 disabled:opacity-60"
         >
           {isUploading ? (
             <Loader2 className="h-3.5 w-3.5 animate-spin" />
           ) : (
             <Upload className="h-3.5 w-3.5" />
           )}
-          Upload
+          Upload files
         </button>
       </div>
 
-      {message && (
+      {tasks.length > 0 && (
+        <div className="mx-auto mt-4 max-w-2xl space-y-2 text-left">
+          {tasks.map((task) => (
+            <div
+              key={task.id}
+              className="rounded-lg border border-border bg-background px-3 py-2"
+            >
+              <div className="flex items-center justify-between gap-2 text-xs">
+                <span className="flex min-w-0 items-center gap-2 font-medium text-foreground">
+                  {task.stage === "ready" ? (
+                    <CheckCircle2 className="h-3.5 w-3.5 shrink-0 text-emerald-500" />
+                  ) : task.stage === "error" ? (
+                    <XCircle className="h-3.5 w-3.5 shrink-0 text-red-500" />
+                  ) : (
+                    <FileText className="h-3.5 w-3.5 shrink-0 text-muted-foreground" />
+                  )}
+                  <span className="truncate">{task.name}</span>
+                </span>
+                <span className="flex shrink-0 items-center gap-1 text-[11px] text-muted-foreground">
+                  {task.stage === "ready" && (
+                    <Sparkles className="h-3 w-3 text-muted-foreground" />
+                  )}
+                  {task.label}
+                </span>
+              </div>
+              <div className="mt-1.5 h-1 w-full overflow-hidden rounded-full bg-muted">
+                <div
+                  className={`h-full rounded-full transition-all duration-300 ${
+                    task.stage === "error"
+                      ? "bg-red-500"
+                      : task.stage === "ready"
+                        ? "bg-emerald-500"
+                        : "bg-foreground"
+                  }`}
+                  style={{ width: `${task.percent}%` }}
+                />
+              </div>
+            </div>
+          ))}
+        </div>
+      )}
+
+      {message && tasks.length === 0 && (
         <p className={`mt-2 text-[11px] font-medium ${isError ? "text-red-500" : "text-muted-foreground"}`}>
           {message}
         </p>

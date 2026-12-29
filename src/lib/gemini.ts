@@ -19,6 +19,11 @@ const configuredModel = import.meta.env.VITE_GEMINI_MODEL?.trim();
 export const geminiModel = isValidWorkingModel(configuredModel) ? configuredModel! : "gemini-3.5-flash";
 
 let cachedDbModel: string | null = null;
+let lastWorkingModel: string | null =
+  typeof sessionStorage !== "undefined" ? sessionStorage.getItem("purelearn_working_ai_model") : null;
+let systemSettingsFetchedAt = 0;
+let systemSettingsPromise: Promise<string | null> | null = null;
+const SYSTEM_SETTINGS_TTL_MS = 5 * 60 * 1000;
 
 export const fallbackModels = [
   "gemini-3.5-flash",
@@ -26,6 +31,36 @@ export const fallbackModels = [
   "gemini-flash-lite-latest",
   "gemini-3.1-flash-lite",
 ];
+
+function rememberWorkingModel(model: string) {
+  lastWorkingModel = model;
+  try {
+    if (typeof sessionStorage !== "undefined") {
+      sessionStorage.setItem("purelearn_working_ai_model", model);
+    }
+  } catch {
+    // ignore storage errors
+  }
+}
+
+function getCandidateModels(): string[] {
+  const activeModel = getActiveGeminiModel();
+  const candidates = lastWorkingModel
+    ? [lastWorkingModel, activeModel, ...fallbackModels]
+    : [activeModel, ...fallbackModels];
+  return Array.from(new Set(candidates.filter(Boolean)));
+}
+
+function warmSystemSettingsNonBlocking() {
+  const now = Date.now();
+  if (now - systemSettingsFetchedAt < SYSTEM_SETTINGS_TTL_MS) return;
+  if (!systemSettingsPromise) {
+    systemSettingsPromise = fetchSystemApiKeyFromDb().finally(() => {
+      systemSettingsFetchedAt = Date.now();
+      systemSettingsPromise = null;
+    });
+  }
+}
 
 export function getActiveGeminiModel(): string {
   if (cachedDbModel && isValidWorkingModel(cachedDbModel)) {
@@ -397,17 +432,15 @@ export async function generateGeminiText(
   promptOrOptions: string | GeminiOptions,
   maxTokens = 2048,
 ): Promise<{ text: string; model: string }> {
-  if (!cachedDbApiKey) {
-    await fetchSystemApiKeyFromDb();
-  }
+  // Warm DB settings in background without blocking every request on a Supabase round-trip
+  warmSystemSettingsNonBlocking();
 
   const options: GeminiOptions =
     typeof promptOrOptions === "string"
       ? { prompt: promptOrOptions, maxOutputTokens: maxTokens }
       : promptOrOptions;
 
-  const activeModel = getActiveGeminiModel();
-  const models = Array.from(new Set([activeModel, ...fallbackModels]));
+  const models = getCandidateModels();
   const failures: string[] = [];
 
   const bodyPayload = buildPayload(options);
@@ -444,6 +477,7 @@ export async function generateGeminiText(
         const text = data.candidates?.[0]?.content?.parts?.[0]?.text?.trim();
 
         if (response.ok && text) {
+          rememberWorkingModel(model);
           const promptTokens =
             data.usageMetadata?.promptTokenCount ||
             Math.ceil((typeof promptOrOptions === "string" ? promptOrOptions.length : (options.prompt?.length || 450)) / 3.8);
@@ -524,12 +558,10 @@ export async function streamGeminiText(
   options: GeminiOptions,
   onChunk: (textChunk: string) => void,
 ): Promise<{ text: string; model: string }> {
-  if (!cachedDbApiKey) {
-    await fetchSystemApiKeyFromDb();
-  }
+  // Warm DB settings in background without blocking first token on a Supabase round-trip
+  warmSystemSettingsNonBlocking();
 
-  const activeModel = getActiveGeminiModel();
-  const models = Array.from(new Set([activeModel, ...fallbackModels]));
+  const models = getCandidateModels();
   const failures: string[] = [];
 
   const bodyPayload = buildPayload(options);
@@ -612,6 +644,7 @@ export async function streamGeminiText(
       const latencyMs = Math.round(performance.now() - startTime);
 
       if (fullText.trim()) {
+        rememberWorkingModel(model);
         const promptTokens = Math.ceil((options.prompt?.length || 450) / 3.8);
         const completionTokens = Math.ceil(fullText.length / 3.8);
         recordApiTelemetry({
