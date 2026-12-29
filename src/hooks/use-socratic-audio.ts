@@ -169,14 +169,25 @@ function buildTurnProgressOffsets(turns: SocraticTurn[]): number[] {
 
 const SEGMENT_SIZE = 5;
 
-// Module-level shared caches so silent background pre-generation makes "Listen to Notes" instant (<50ms)
+// Module-level shared caches + strict 1-request-at-a-time TTS serial queue
 const SHARED_AUDIO_BLOB_CACHE = new Map<string, string>();
 const SHARED_IN_FLIGHT_TTS = new Map<string, Promise<string | null>>();
 const PREGEN_COMPLETED_KEYS = new Set<string>();
 const PREGEN_IN_FLIGHT_KEYS = new Set<string>();
 let pregenActive = false;
 let pregenPendingTask: (() => Promise<void>) | null = null;
+let ttsSerialTail: Promise<void> = Promise.resolve();
 const TTS_COOLDOWN_STORAGE_KEY = "purelearn_tts_429_until";
+
+function enqueueSingleTtsRequest<T>(fn: () => Promise<T>): Promise<T> {
+  const run = ttsSerialTail.then(fn, fn);
+  // Enforce a small 400ms breather between sequential TTS calls so RPM never spikes
+  ttsSerialTail = run.then(
+    () => new Promise<void>((r) => setTimeout(r, 400)),
+    () => new Promise<void>((r) => setTimeout(r, 400)),
+  );
+  return run;
+}
 
 function getTtsCooldownUntil(): number {
   try {
@@ -301,7 +312,13 @@ ${cleanContent || "Foundational academic overview of " + resolvedTitle}`;
 async function synthesizeSegmentAudioShared(
   allTurns: SocraticTurn[],
   segmentIndex: number,
-  options?: { model?: string; hostVoice?: string; expertVoice?: string; onModelUsed?: (m: string) => void },
+  options?: {
+    model?: string;
+    hostVoice?: string;
+    expertVoice?: string;
+    onModelUsed?: (m: string) => void;
+    bypassCooldown?: boolean;
+  },
 ): Promise<string | null> {
   const { slice } = getSegmentSliceShared(allTurns, segmentIndex);
   if (slice.length === 0) return null;
@@ -326,7 +343,11 @@ async function synthesizeSegmentAudioShared(
   const inFlight = SHARED_IN_FLIGHT_TTS.get(cacheKey);
   if (inFlight) return inFlight;
 
-  const promise = (async () => {
+  const promise = enqueueSingleTtsRequest(async () => {
+    if (!options?.bypassCooldown && Date.now() < getTtsCooldownUntil()) {
+      return null;
+    }
+
     for (let attempt = 0; attempt < 2; attempt++) {
       try {
         const controller = new AbortController();
@@ -349,7 +370,7 @@ async function synthesizeSegmentAudioShared(
 
         if (!res.ok) {
           if (res.status === 429) {
-            // Pause silent background pre-generation for 5 minutes across the session on 429
+            // Pause further TTS calls across the session on 429 so we never spam the API
             setTtsCooldown(5 * 60_000);
             return null;
           }
@@ -371,6 +392,8 @@ async function synthesizeSegmentAudioShared(
 
         const objectUrl = URL.createObjectURL(blob);
         SHARED_AUDIO_BLOB_CACHE.set(cacheKey, objectUrl);
+        // Clear any prior 429 cooldown once a request succeeds
+        setTtsCooldown(0);
         return objectUrl;
       } catch {
         if (attempt === 0) {
@@ -381,7 +404,7 @@ async function synthesizeSegmentAudioShared(
       }
     }
     return null;
-  })().finally(() => {
+  }).finally(() => {
     SHARED_IN_FLIGHT_TTS.delete(cacheKey);
   });
 
@@ -639,12 +662,13 @@ export function useSocraticAudio() {
    * reusing the shared module-level pre-generation cache for instant startup.
    */
   const fetchSegmentNeuralAudioUrl = useCallback(
-    async (allTurns: SocraticTurn[], segmentIndex: number): Promise<string | null> => {
+    async (allTurns: SocraticTurn[], segmentIndex: number, bypassCooldown = false): Promise<string | null> => {
       const url = await synthesizeSegmentAudioShared(allTurns, segmentIndex, {
         model: ttsModelRef.current,
         hostVoice: mentorNeuralRef.current,
         expertVoice: studentNeuralRef.current,
         onModelUsed: (m) => setActiveTtsModel(m),
+        bypassCooldown,
       });
       if (url) {
         segmentUrlsRef.current.set(segmentIndex, url);
@@ -852,13 +876,9 @@ export function useSocraticAudio() {
       const sessionId = playbackSessionIdRef.current;
       activeSegmentIdxRef.current = targetSegmentIdx;
 
-      // Prefetch NEXT segment in background so speaker handoffs across segments are seamless
-      if (targetSegmentIdx + 1 < totalSegments) {
-        void fetchSegmentNeuralAudioUrl(currentTurns, targetSegmentIdx + 1);
-      }
-
+      // Strict 1-request-at-a-time: fetch ONLY the current segment first (explicit user Play bypasses background 429 cooldown)
       setIsSynthesizingAudio(true);
-      const segmentUrl = await fetchSegmentNeuralAudioUrl(currentTurns, targetSegmentIdx);
+      const segmentUrl = await fetchSegmentNeuralAudioUrl(currentTurns, targetSegmentIdx, true);
       if (playbackSessionIdRef.current !== sessionId || !isPlayingRef.current) {
         setIsSynthesizingAudio(false);
         return;
@@ -895,9 +915,15 @@ export function useSocraticAudio() {
           }
         };
 
+        let nextPrefetched = false;
         audio.onplaying = () => {
           if (playbackSessionIdRef.current !== sessionId) return;
           setHasStartedSpeaking(true);
+          // Only queue the next segment AFTER the current segment has succeeded and started playing
+          if (!nextPrefetched && targetSegmentIdx + 1 < totalSegments && Date.now() >= getTtsCooldownUntil()) {
+            nextPrefetched = true;
+            void fetchSegmentNeuralAudioUrl(currentTurns, targetSegmentIdx + 1);
+          }
         };
 
         audio.ontimeupdate = () => {
