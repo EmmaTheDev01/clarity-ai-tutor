@@ -3,6 +3,8 @@ import { CheckCircle2, FileText, Link, Loader2, Sparkles, Upload, XCircle } from
 import { Input } from "@/components/ui-kit";
 import {
   LearningMaterial,
+  detectMaterialType,
+  getMaterialIcon,
   uploadLearningMaterial,
   type UploadProgressEvent,
 } from "@/lib/learning-materials";
@@ -10,7 +12,15 @@ import { toast } from "sonner";
 
 type MaterialUploaderProps = {
   compact?: boolean;
-  onUploaded?: (material: LearningMaterial) => void;
+  onOptimisticStart?: (tempMaterial: LearningMaterial) => void;
+  onOptimisticFail?: (tempId: string) => void;
+  onUploaded?: (material: LearningMaterial, tempId?: string) => void;
+};
+
+const formatSize = (bytes: number) => {
+  if (bytes < 1024) return `${bytes} B`;
+  if (bytes < 1048576) return `${(bytes / 1024).toFixed(1)} KB`;
+  return `${(bytes / 1048576).toFixed(1)} MB`;
 };
 
 type UploadTask = {
@@ -24,7 +34,12 @@ type UploadTask = {
 const getErrorMessage = (err: unknown, fallback: string) =>
   err instanceof Error ? err.message : fallback;
 
-export function MaterialUploader({ compact = false, onUploaded }: MaterialUploaderProps) {
+export function MaterialUploader({
+  compact = false,
+  onOptimisticStart,
+  onOptimisticFail,
+  onUploaded,
+}: MaterialUploaderProps) {
   const fileInputRef = useRef<HTMLInputElement>(null);
   const [link, setLink] = useState("");
   const [title, setTitle] = useState("");
@@ -58,6 +73,19 @@ export function MaterialUploader({ compact = false, onUploaded }: MaterialUpload
     const results = await Promise.allSettled(
       files.map((file, idx) => {
         const taskId = initialTasks[idx].id;
+        const tempId = `temp_mat_${Date.now()}_${idx}`;
+        const detectedType = detectMaterialType({ file });
+        const optimisticMat: LearningMaterial = {
+          id: tempId,
+          title: (files.length === 1 ? title.trim() : "") || file.name,
+          type: detectedType,
+          size: formatSize(file.size),
+          updated: "Uploading…",
+          icon: getMaterialIcon(detectedType),
+          content: `# ${file.name}\n\n*Parsing document in background…*`,
+        };
+        onOptimisticStart?.(optimisticMat);
+
         return uploadLearningMaterial({
           file,
           title: files.length === 1 ? title.trim() || undefined : undefined,
@@ -74,9 +102,10 @@ export function MaterialUploader({ compact = false, onUploaded }: MaterialUpload
             stage: "ready",
             label: "Ready — AI notes enriching in background",
           });
-          onUploaded?.(material);
+          onUploaded?.(material, tempId);
           return material;
         }).catch((err) => {
+          onOptimisticFail?.(tempId);
           updateTask(taskId, {
             percent: 100,
             stage: "error",
@@ -143,6 +172,19 @@ export function MaterialUploader({ compact = false, onUploaded }: MaterialUpload
       },
     ]);
 
+    const tempId = `temp_link_${Date.now()}`;
+    const detectedType = detectMaterialType({ link: trimmedLink });
+    onOptimisticStart?.({
+      id: tempId,
+      title: title.trim() || trimmedLink,
+      type: detectedType,
+      size: "Linked source",
+      updated: "Saving…",
+      url: trimmedLink,
+      icon: getMaterialIcon(detectedType),
+      content: `# ${title.trim() || trimmedLink}\n\n*Parsing link in background…*`,
+    });
+
     try {
       const material = await uploadLearningMaterial({
         link: trimmedLink,
@@ -159,8 +201,9 @@ export function MaterialUploader({ compact = false, onUploaded }: MaterialUpload
       setTitle("");
       setIsError(false);
       setMessage(`${material.title} is ready — AI study notes are enriching in the background.`);
-      onUploaded?.(material);
+      onUploaded?.(material, tempId);
     } catch (err: unknown) {
+      onOptimisticFail?.(tempId);
       const errMsg = getErrorMessage(err, "Could not add this link yet.");
       updateTask(taskId, { percent: 100, stage: "error", label: errMsg });
       setIsError(true);
@@ -206,7 +249,7 @@ export function MaterialUploader({ compact = false, onUploaded }: MaterialUpload
         type="file"
         multiple
         className="hidden"
-        accept=".pdf,.doc,.docx,.ppt,.pptx,.txt,.md,image/*,audio/*,video/*"
+        accept=".pdf,.doc,.docx,.ppt,.pptx,.txt,.md,.ipynb,image/*,audio/*,video/*"
         onChange={(event) => {
           if (event.target.files && event.target.files.length > 0) {
             void uploadFiles(event.target.files);
@@ -225,7 +268,7 @@ export function MaterialUploader({ compact = false, onUploaded }: MaterialUpload
               : "Drop files here or paste a link for instant AI study"}
           </p>
           <p className="mt-1 text-xs text-muted-foreground">
-            Multi-file parallel upload • PDF, Word, slides, images, audio, video, text, YouTube & web links
+            Multi-file parallel upload • PDF, Word, slides, Jupyter (.ipynb), images, audio, video, text, YouTube & web links
           </p>
         </>
       )}

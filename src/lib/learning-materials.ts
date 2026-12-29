@@ -1,6 +1,7 @@
 import { FileText, File, Image, Link, Mic, Presentation, Video, Youtube } from "lucide-react";
 import { supabase } from "@/lib/supabase";
 import { CacheManager } from "@/lib/cache";
+import { isIpynbFile, parseIpynbSafely, MAX_IPYNB_BYTES } from "@/lib/ipynb-parser";
 
 export type MaterialType =
   "PDF" | "Word" | "Image" | "Slides" | "Audio" | "Video" | "YouTube" | "Link" | "Text" | "File";
@@ -101,7 +102,7 @@ export const detectMaterialType = (input: {
   if (mime.startsWith("video/")) return "Video";
   if (mime.includes("presentation") || name.endsWith(".ppt") || name.endsWith(".pptx"))
     return "Slides";
-  if (mime.startsWith("text/") || name.endsWith(".md") || name.endsWith(".txt")) return "Text";
+  if (mime.startsWith("text/") || name.endsWith(".md") || name.endsWith(".txt") || isIpynbFile(file)) return "Text";
   return "File";
 };
 
@@ -268,6 +269,14 @@ function fileToBase64(file: File): Promise<string> {
 }
 
 export async function extractContentFromFile(file: File): Promise<string> {
+  if (isIpynbFile(file)) {
+    if (file.size > MAX_IPYNB_BYTES) {
+      throw new Error("Jupyter Notebook exceeds the 10 MB size limit.");
+    }
+    const raw = await file.text();
+    return parseIpynbSafely(raw, file.name);
+  }
+
   if (
     file.type.startsWith("text/") ||
     file.name.endsWith(".txt") ||
@@ -512,7 +521,8 @@ function isPlainTextFile(file: File): boolean {
   return (
     file.type.startsWith("text/") ||
     file.name.toLowerCase().endsWith(".txt") ||
-    file.name.toLowerCase().endsWith(".md")
+    file.name.toLowerCase().endsWith(".md") ||
+    isIpynbFile(file)
   );
 }
 
@@ -690,17 +700,20 @@ export async function uploadLearningMaterial({
     label: file ? `Uploading ${file.name}…` : "Preparing link…",
   });
 
-  // For plain-text files, read text locally (~2ms) IN PARALLEL with cloud storage upload
+  // For plain-text and .ipynb files, parse locally (~5ms) IN PARALLEL with cloud storage upload
   const storagePromise = file
     ? (async () => {
         const candidatePath = `${userId}/${Date.now()}-${cleanFileName(file.name)}`;
+        const resolvedContentType = isIpynbFile(file)
+          ? "application/x-ipynb+json"
+          : file.type || undefined;
         try {
           const { error: uploadError } = await supabase.storage
             .from("study-files")
             .upload(candidatePath, file, {
               cacheControl: "3600",
               upsert: false,
-              contentType: file.type || undefined,
+              contentType: resolvedContentType,
             });
           if (!uploadError) {
             const { data } = supabase.storage.from("study-files").getPublicUrl(candidatePath);
@@ -714,9 +727,17 @@ export async function uploadLearningMaterial({
     : Promise.resolve({ storagePath: null, publicUrl });
 
   const fastTextPromise =
-    file && isPlainTextFile(file)
-      ? file.text().catch(() => null)
-      : Promise.resolve(content?.trim() || null);
+    file && isIpynbFile(file)
+      ? (async () => {
+          if (file.size > MAX_IPYNB_BYTES) {
+            throw new Error("Jupyter Notebook exceeds the 10 MB size limit.");
+          }
+          const raw = await file.text();
+          return parseIpynbSafely(raw, file.name);
+        })()
+      : file && isPlainTextFile(file)
+        ? file.text().catch(() => null)
+        : Promise.resolve(content?.trim() || null);
 
   const [storageResult, fastText] = await Promise.all([storagePromise, fastTextPromise]);
   storagePath = storageResult.storagePath;

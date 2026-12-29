@@ -19,8 +19,10 @@ import {
   createGeneralChatMaterial,
   createNewChatSession,
   deleteMaterial,
+  detectMaterialType,
   fetchStudentAccessibleMaterials,
   generateAiLearningMaterial,
+  getMaterialIcon,
   mapMaterialRow,
   renameMaterial,
   togglePinMaterial,
@@ -33,7 +35,7 @@ import { geminiModel, generateGeminiText, streamGeminiText, generateGeminiStruct
 import { DragDropOverlay } from "@/components/drag-drop-overlay";
 import { toast } from "sonner";
 import { MarkdownRenderer } from "@/components/markdown";
-import { SafeChatInputPreview } from "@/components/SafeChatInputPreview";
+import { ChatComposer, type ChatComposerHandle } from "@/components/ChatComposer";
 import { ChatFeedbackControls } from "@/components/ChatFeedbackControls";
 import { useCognitiveMode } from "@/hooks/use-cognitive-mode";
 import { ListSkeleton } from "@/components/ui/data-skeleton";
@@ -204,13 +206,6 @@ function toBionic(text: string) {
   });
 }
 
-const MATERIAL_COMMANDS = [
-  { id: "quiz", cmd: "@quiz", label: "Material Quiz", desc: "Generate & launch Socratic quiz", icon: HelpCircle },
-  { id: "flashcards", cmd: "@flashcards", label: "Flashcards", desc: "Generate precision study flashcards", icon: Layers },
-  { id: "audio", cmd: "@audio", label: "Listen (Audio Notes)", desc: "Spoken concept explanation of notes & chat", icon: Headphones },
-  { id: "all", cmd: "@all", label: "Generate All", desc: "Quiz + Flashcards + Audio all at once", icon: Zap },
-];
-
 function Dashboard() {
   const { material: requestedMaterialId } = Route.useSearch();
   const navigateDashboard = Route.useNavigate();
@@ -262,9 +257,8 @@ function Dashboard() {
   }, [requestedMaterialId, materials, loading]);
   const [activeFilter, setActiveFilter] = useState<(typeof filters)[number]>("All");
   const [searchQuery, setSearchQuery] = useState("");
-  const [inputText, setInputText] = useState("");
-  const [activeCommandIdx, setActiveCommandIdx] = useState(0);
   const [isTyping, setIsTyping] = useState(false);
+  const [typingStatus, setTypingStatus] = useState("");
   const [showFilters, setShowFilters] = useState(false);
   const [showStudyTools, setShowStudyTools] = useState(false);
   const [studyTone, setStudyTone] = useState<"socratic" | "simplified" | "exam_prep">("socratic");
@@ -291,45 +285,8 @@ function Dashboard() {
   const [attachedFilePreview, setAttachedFilePreview] = useState<{ name: string; size: string; type: string } | null>(null);
   const [attachedImages, setAttachedImages] = useState<Array<{ base64: string; mimeType: string; name: string; size: string }>>([]);
   const [activeLightboxImage, setActiveLightboxImage] = useState<string | null>(null);
-  const attachInputRef = useRef<HTMLInputElement>(null);
   const searchInputRef = useRef<HTMLInputElement>(null);
-  const chatInputRef = useRef<HTMLTextAreaElement>(null);
-
-  // Track @-command autocomplete
-  const atMatch = inputText.match(/(?:^|\s)@([a-zA-Z0-9]*)$/);
-  const atQuery = atMatch ? atMatch[1].toLowerCase() : null;
-  const matchingCommands = atQuery !== null
-    ? MATERIAL_COMMANDS.filter((c) => {
-        const q = atQuery.trim();
-        return !q || c.cmd.slice(1).startsWith(q) || c.id.startsWith(q) || c.label.toLowerCase().includes(q);
-      })
-    : [];
-
-  useEffect(() => {
-    setActiveCommandIdx(0);
-  }, [inputText]);
-
-  const handleCompleteCommand = (completedCmd: string) => {
-    const textarea = chatInputRef.current;
-    const cursorPos = textarea ? textarea.selectionStart : inputText.length;
-    const textBefore = inputText.slice(0, cursorPos);
-    const textAfter = inputText.slice(cursorPos);
-
-    // Replace the trailing @... in textBefore with completedCmd + ' '
-    const replacedBefore = textBefore.replace(/@([a-zA-Z0-9]*)$/, `${completedCmd} `);
-    const newText = replacedBefore + textAfter;
-
-    setInputText(newText);
-    setActiveCommandIdx(0);
-
-    setTimeout(() => {
-      if (textarea) {
-        textarea.focus();
-        const newCursorPos = replacedBefore.length;
-        textarea.setSelectionRange(newCursorPos, newCursorPos);
-      }
-    }, 0);
-  };
+  const composerRef = useRef<ChatComposerHandle>(null);
 
   // Gamification & Understanding metrics
   const [xp, setXp] = useState(0);
@@ -406,21 +363,22 @@ function Dashboard() {
       // Ctrl/Cmd + Enter — send chat message from anywhere
       if ((e.ctrlKey || e.metaKey) && e.key === "Enter" && !isTypingInInput) {
         e.preventDefault();
-        if (inputText.trim()) handleSend();
+        const current = composerRef.current?.getText() || "";
+        if (current.trim()) handleSend(current);
         return;
       }
 
       // / — quick-focus chat input (when not already typing)
       if (e.key === "/" && !isTypingInInput) {
         e.preventDefault();
-        chatInputRef.current?.focus();
+        composerRef.current?.focus();
         return;
       }
     };
 
     window.addEventListener("keydown", handleKeyDown);
     return () => window.removeEventListener("keydown", handleKeyDown);
-  }, [deleteTarget, contextMenu, renameTarget, showAddMaterialForm, showMaterialsSidebar, searchQuery, activeLightboxImage, inputText]);
+  }, [deleteTarget, contextMenu, renameTarget, showAddMaterialForm, showMaterialsSidebar, searchQuery, activeLightboxImage]);
   // ─────────────────────────────────────────────────────────────────────────────
 
   // Ensure the floating context menu fits in the viewport when opened
@@ -524,7 +482,7 @@ function Dashboard() {
       try {
         const context = JSON.parse(storedContext);
         if (context) {
-          setInputText(`I want to ask a question about my note titled "${context.title}" (${context.subject}).\nHere is the note content:\n${context.content}`);
+          composerRef.current?.setText(`I want to ask a question about my note titled "${context.title}" (${context.subject}).\nHere is the note content:\n${context.content}`);
 
           if (context.images && context.images.length > 0) {
             const mappedImages = context.images.map((imgUrl: string, idx: number) => {
@@ -1278,19 +1236,19 @@ ${(targetDoc.content || "").slice(0, 4000)}`;
     }
   };
 
-  const handleSend = async (textToSend = inputText) => {
-    const trimmed = textToSend.trim();
+  const handleSend = async (textToSend?: string) => {
+    const resolvedInput = typeof textToSend === "string" ? textToSend : (composerRef.current?.getText() || "");
+    const trimmed = resolvedInput.trim();
     const filesToSend = [...pendingFiles];
     const imagesToSend = [...attachedImages];
 
     if (!trimmed && filesToSend.length === 0 && imagesToSend.length === 0) return;
 
     // Reset attachment states from form immediately so input is freed up
-    setInputText("");
+    composerRef.current?.setText("");
     setPendingFiles([]);
     setAttachedFilePreview(null);
     setAttachedImages([]);
-    if (attachInputRef.current) attachInputRef.current.value = "";
 
     // Detect natural voice commands or in-chat material commands:
     // e.g., "by audio", "using just audio", "podcast", "make a quiz", "by quiz", "by flashcards", "generate all", "@quiz", etc.
@@ -1372,55 +1330,155 @@ ${(targetDoc.content || "").slice(0, 4000)}`;
     let resolvedDoc: LearningMaterial | null = activeDoc;
     let linkPromptOverride = "";
 
+    const userMessageText = trimmed || (filesToSend.length > 0
+      ? `Attached ${filesToSend.map((f) => f.name).join(", ")} for our study session.`
+      : "Attached image(s) for our study session.");
+
+    const userMessage: Message = {
+      from: "user",
+      text: userMessageText,
+      timestamp: new Date().toLocaleTimeString([], { hour: "numeric", minute: "2-digit" }),
+      images: imagesToSend.map((img) => `data:${img.mimeType};base64,${img.base64}`),
+      attachedFiles: filesToSend.map((f) => ({
+        name: f.name,
+        size: formatFileSize(f.size),
+        type: f.type,
+      })),
+    };
+
+    let optimisticMessageShown = false;
+
     // Incorporate attached document files directly into the study material
+    // Optimistically show the material + user message + AI loading skeleton at 0ms while parsing in background
     if (filesToSend.length > 0) {
       if (resolvedDoc && resolvedDoc.id !== "general") {
-        const toastId = toast.loading(`Adding ${filesToSend.length === 1 ? `"${filesToSend[0].name}"` : `${filesToSend.length} files`} to ${resolvedDoc.title}...`);
+        const existingDocId = resolvedDoc.id;
+        const existingHistory = chatHistories[existingDocId] || [
+          {
+            from: "ai" as const,
+            text: `This workspace is ready for ${resolvedDoc.title}. Ask your first question to begin.`,
+          },
+        ];
+        // Show user message with attached file pill + AI loading skeleton IMMEDIATELY (0ms)
+        setChatHistories((prev) => ({
+          ...prev,
+          [existingDocId]: [...existingHistory, userMessage],
+        }));
+        setIsTyping(true);
+        setTypingStatus(
+          filesToSend.length === 1
+            ? `Parsing "${filesToSend[0].name}" in background…`
+            : `Parsing ${filesToSend.length} documents in background…`,
+        );
+        optimisticMessageShown = true;
+
         try {
-          let currentContent = resolvedDoc.content || "";
-          for (const file of filesToSend) {
-            const { updatedContent } = await appendFileToCurrentMaterial({
-              file,
-              materialId: resolvedDoc.id,
-              currentContent,
-              currentTitle: resolvedDoc.title,
-            });
-            currentContent = updatedContent;
-          }
-          const updatedDoc = { ...resolvedDoc, content: currentContent };
+          // Parse & upload all attached files in parallel while skeleton is visible
+          const appendResults = await Promise.allSettled(
+            filesToSend.map((file) =>
+              appendFileToCurrentMaterial({
+                file,
+                materialId: existingDocId,
+                currentContent: resolvedDoc?.content || "",
+                currentTitle: resolvedDoc?.title,
+              }),
+            ),
+          );
+          let combinedContent = resolvedDoc.content || "";
+          appendResults.forEach((res, idx) => {
+            if (res.status === "fulfilled") {
+              combinedContent = `${combinedContent.trim()}\n\n---\n\n### Supplemental Attachment: ${filesToSend[idx].name}\n\n${res.value.extractedText}`.trim();
+            }
+          });
+          const updatedDoc = { ...resolvedDoc, content: combinedContent };
           resolvedDoc = updatedDoc;
           setActiveDoc(updatedDoc);
           setMaterials((prev) => prev.map((m) => (m.id === updatedDoc.id ? updatedDoc : m)));
-          toast.success(`Incorporated ${filesToSend.length === 1 ? `"${filesToSend[0].name}"` : `${filesToSend.length} files`} into "${updatedDoc.title}".`, { id: toastId });
-        } catch (fileErr) {
-          toast.error("Could not fully incorporate attached file.", { id: toastId });
+        } catch {
+          toast.error("Could not fully parse attached file — continuing with available context.");
         }
+        setTypingStatus("Thinking…");
       } else {
-        const toastId = toast.loading(`Uploading "${filesToSend[0].name}" as new study material...`);
+        // Optimistically add the new material to sidebar + chat header + show AI loading skeleton at 0ms
+        const firstFile = filesToSend[0];
+        const tempId = `temp_mat_${Date.now()}`;
+        const detectedType = detectMaterialType({ file: firstFile });
+        const optimisticDoc: LearningMaterial = {
+          id: tempId,
+          title: firstFile.name,
+          type: detectedType,
+          size: formatFileSize(firstFile.size),
+          updated: "Just now",
+          icon: getMaterialIcon(detectedType),
+          content: `# ${firstFile.name}\n\n*Parsing document in background…*`,
+        };
+        const initialHistory: Message[] = [
+          {
+            from: "ai",
+            text: `This workspace is ready for ${optimisticDoc.title}. Ask your first question to begin.`,
+          },
+          userMessage,
+        ];
+
+        setMaterials((prev) => [optimisticDoc, ...prev]);
+        setActiveDoc(optimisticDoc);
+        setChatHistories((prev) => ({
+          ...prev,
+          [tempId]: initialHistory,
+        }));
+        setIsTyping(true);
+        setTypingStatus(
+          filesToSend.length === 1
+            ? `Uploading & parsing "${firstFile.name}"…`
+            : `Uploading & parsing ${filesToSend.length} documents…`,
+        );
+        optimisticMessageShown = true;
+
         try {
-          let primaryMat = await uploadLearningMaterial({ file: filesToSend[0] });
+          let primaryMat = await uploadLearningMaterial({ file: firstFile });
           if (filesToSend.length > 1) {
+            const extraResults = await Promise.allSettled(
+              filesToSend.slice(1).map((file) =>
+                appendFileToCurrentMaterial({
+                  file,
+                  materialId: primaryMat.id,
+                  currentContent: primaryMat.content || "",
+                  currentTitle: primaryMat.title,
+                }),
+              ),
+            );
             let currentContent = primaryMat.content || "";
-            for (let i = 1; i < filesToSend.length; i++) {
-              const { updatedContent } = await appendFileToCurrentMaterial({
-                file: filesToSend[i],
-                materialId: primaryMat.id,
-                currentContent,
-                currentTitle: primaryMat.title,
-              });
-              currentContent = updatedContent;
-            }
+            extraResults.forEach((res, idx) => {
+              if (res.status === "fulfilled") {
+                currentContent = `${currentContent.trim()}\n\n---\n\n### Supplemental Attachment: ${filesToSend[idx + 1].name}\n\n${res.value.extractedText}`.trim();
+              }
+            });
             primaryMat = { ...primaryMat, content: currentContent };
           }
+
           resolvedDoc = primaryMat;
+          // Seamlessly replace optimistic temp material with real persisted material
           setActiveDoc(primaryMat);
-          setMaterials((prev) => [primaryMat, ...prev]);
+          setMaterials((prev) => [
+            primaryMat,
+            ...prev.filter((m) => m.id !== tempId && m.id !== primaryMat.id),
+          ]);
+          setChatHistories((prev) => {
+            const migrated = prev[tempId] || initialHistory;
+            const next = { ...prev, [primaryMat.id]: migrated };
+            delete next[tempId];
+            return next;
+          });
           CacheManager.invalidate("index_dashboard_");
           CacheManager.invalidate("materials_");
-          toast.success(`Created material "${primaryMat.title}" from attached file.`, { id: toastId });
-        } catch (uploadErr) {
-          toast.error("Could not upload attached file.", { id: toastId });
+        } catch {
+          toast.error("Could not upload attached file.");
+          setMaterials((prev) => prev.filter((m) => m.id !== tempId));
+          setIsTyping(false);
+          setTypingStatus("");
+          return;
         }
+        setTypingStatus("Thinking…");
       }
     }
 
@@ -1520,40 +1578,31 @@ ${(targetDoc.content || "").slice(0, 4000)}`;
 
     if (!resolvedDoc) return;
 
-    const userMessageText = trimmed || (filesToSend.length > 0
-      ? `Attached ${filesToSend.map((f) => f.name).join(", ")} for our study session.`
-      : "Attached image(s) for our study session.");
-
     // Encrypt the chat message block before database write log simulation
     const encryptedPayload = encryptText(userMessageText);
 
-    const userMessage: Message = {
-      from: "user",
-      text: userMessageText,
-      timestamp: new Date().toLocaleTimeString([], { hour: "numeric", minute: "2-digit" }),
-      images: imagesToSend.map((img) => `data:${img.mimeType};base64,${img.base64}`),
-      attachedFiles: filesToSend.map((f) => ({
-        name: f.name,
-        size: formatFileSize(f.size),
-        type: f.type,
-      })),
-    };
     const targetHistory = chatHistories[resolvedDoc.id] || [
       {
         from: "ai" as const,
         text: `This workspace is ready for ${resolvedDoc.title}. Ask your first question to begin.`,
       }
     ];
-    const updatedHistory = [...targetHistory, userMessage];
+    const updatedHistory = optimisticMessageShown
+      ? targetHistory[targetHistory.length - 1]?.from === "user"
+        ? targetHistory
+        : [...targetHistory, userMessage]
+      : [...targetHistory, userMessage];
     const activeDocForResponse = resolvedDoc;
     const activeDocIdForResponse = activeDocForResponse ? activeDocForResponse.id : "general";
 
-    setChatHistories((prev) => ({
-      ...prev,
-      [activeDocIdForResponse]: updatedHistory,
-    }));
-    setInputText("");
-    setIsTyping(true);
+    if (!optimisticMessageShown) {
+      setChatHistories((prev) => ({
+        ...prev,
+        [activeDocIdForResponse]: updatedHistory,
+      }));
+      setIsTyping(true);
+      setTypingStatus("Thinking…");
+    }
 
     // Award +15 XP on active study chat submission and update DB
     const newXp = xp + 15;
@@ -1801,8 +1850,8 @@ ${baseContent || "None provided."}
             if (streamingFlushRafRef.current == null) {
               streamingFlushRafRef.current = requestAnimationFrame(function flush() {
                 const now = Date.now();
-                // Throttle to ~60fps (min interval 16ms) but use 50ms as practical throttle
-                if (now - lastFlushTimeRef.current < 50) {
+                // Throttle streaming flushes to ~65ms (~15fps) for zero-jank rendering
+                if (now - lastFlushTimeRef.current < 65) {
                   streamingFlushRafRef.current = requestAnimationFrame(flush);
                   return;
                 }
@@ -2044,6 +2093,7 @@ ${baseContent || "None provided."}
       }
 
       setIsTyping(false);
+      setTypingStatus("");
       const aiMessage: Message = {
         from: "ai",
         text: coachText,
@@ -2081,6 +2131,7 @@ ${baseContent || "None provided."}
       }
 
       setIsTyping(false);
+      setTypingStatus("");
       setChatHistories((prev) => ({
         ...prev,
         [activeDocIdForResponse]: [...updatedHistory, fallbackMessage],
@@ -2094,7 +2145,7 @@ ${baseContent || "None provided."}
 
   const speech = useSpeechRecognition({
     onTranscriptChange: (text) => {
-      setInputText(text);
+      composerRef.current?.setText(text);
     },
     onComplete: (finalText) => {
       // Auto-send when user finishes speaking
@@ -2247,9 +2298,8 @@ ${baseContent || "None provided."}
       }
     }
 
-    if (attachInputRef.current) attachInputRef.current.value = "";
     setTimeout(() => {
-      chatInputRef.current?.focus();
+      composerRef.current?.focus();
     }, 50);
   };
 
@@ -2582,8 +2632,18 @@ ${baseContent || "None provided."}
                   <div className="mt-2 animate-fade-in">
                     <MaterialUploader
                       compact
-                      onUploaded={(material) => {
-                        setMaterials((prev) => [material, ...prev]);
+                      onOptimisticStart={(tempMat) => {
+                        setMaterials((prev) => [tempMat, ...prev]);
+                        setActiveDoc(tempMat);
+                      }}
+                      onOptimisticFail={(tempId) => {
+                        setMaterials((prev) => prev.filter((m) => m.id !== tempId));
+                      }}
+                      onUploaded={(material, tempId) => {
+                        setMaterials((prev) => [
+                          material,
+                          ...prev.filter((m) => m.id !== tempId && m.id !== material.id),
+                        ]);
                         setActiveDoc(material);
                       }}
                     />
@@ -2967,6 +3027,9 @@ ${baseContent || "None provided."}
                 )}
                 {currentMessages.map((msg, i) => {
                   const isAi = msg.from === "ai";
+                  if (isAi && msg.text === "Thinking..." && isTyping) {
+                    return null;
+                  }
                   const isFocused = focusedMsgIndex === i;
                   const isDimmed = focusedMsgIndex !== null && focusedMsgIndex !== i;
                   return (
@@ -3296,7 +3359,11 @@ ${baseContent || "None provided."}
                   );
                 })}
 
-                {isTyping && (
+                {isTyping && !(
+                  currentMessages[currentMessages.length - 1]?.from === "ai" &&
+                  currentMessages[currentMessages.length - 1]?.text &&
+                  currentMessages[currentMessages.length - 1]?.text !== "Thinking..."
+                ) && (
                   <div className="flex gap-3">
                     <div className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full border border-primary/20 bg-primary/5 text-primary text-xs">
                       <Bot className="h-3.5 w-3.5 animate-pulse" />
@@ -3304,10 +3371,16 @@ ${baseContent || "None provided."}
                     <div className="max-w-[85%] rounded-lg border border-border bg-background p-3.5">
                       {cognitiveProfile === "sensory" ? (
                         <span className="text-xs text-muted-foreground font-medium">
-                          Tutor is compiling response...
+                          {typingStatus || "Tutor is compiling response..."}
                         </span>
                       ) : (
-                        <div className="flex flex-col gap-2 w-48 py-1">
+                        <div className="flex flex-col gap-2 w-56 sm:w-64 py-0.5">
+                          {typingStatus && (
+                            <span className="text-[11px] font-medium text-muted-foreground flex items-center gap-1.5">
+                              <Loader2 className="h-3 w-3 animate-spin shrink-0" />
+                              <span className="truncate">{typingStatus}</span>
+                            </span>
+                          )}
                           <div className="h-2 w-full rounded bg-muted animate-pulse" />
                           <div className="h-2 w-5/6 rounded bg-muted animate-pulse" style={{ animationDelay: "150ms" }} />
                           <div className="h-2 w-3/4 rounded bg-muted animate-pulse" style={{ animationDelay: "300ms" }} />
@@ -3332,46 +3405,6 @@ ${baseContent || "None provided."}
 
                 {/* In-Chat Material Commands Shortcut Bar */}
                 <div className="relative rounded-xl border border-border bg-elevated/40 p-2 focus-within:border-primary/50 focus-within:ring-1 focus-within:ring-primary/20 transition-all input-glow-pulse">
-                  {/* Floating Autocomplete Popover when user types @ */}
-                  {atMatch !== null && matchingCommands.length > 0 && (
-                    <div className="absolute bottom-full left-0 mb-2 w-72 sm:w-84 rounded-xl border border-border bg-card shadow-2xl p-1.5 z-30 animate-in fade-in slide-in-from-bottom-2">
-                      <div className="px-2 py-1.5 text-[10px] font-bold uppercase tracking-wider text-muted-foreground border-b border-border/50 mb-1 flex items-center justify-between">
-                        <span>Material Commands</span>
-                        <span className="text-[9px] text-muted-foreground font-normal flex items-center gap-1">
-                          Press <kbd className="px-1 py-0.5 rounded bg-muted font-mono text-[9px] border border-border">Tab</kbd> to complete
-                        </span>
-                      </div>
-                      <div className="space-y-0.5">
-                        {matchingCommands.map((c, idx) => {
-                          const isSelected = idx === activeCommandIdx;
-                          return (
-                            <button
-                              key={c.id}
-                              type="button"
-                              onMouseEnter={() => setActiveCommandIdx(idx)}
-                              onClick={() => handleCompleteCommand(c.cmd)}
-                              className={`w-full flex items-center gap-2.5 px-2.5 py-1.5 rounded-lg text-left transition text-xs group cursor-pointer ${
-                                isSelected ? "bg-muted text-foreground ring-1 ring-primary/20 font-medium" : "text-foreground hover:bg-muted/60"
-                              }`}
-                            >
-                              <div className={`p-1.5 rounded-md border shrink-0 ${isSelected ? "bg-primary text-primary-foreground border-primary" : "bg-muted text-foreground border-border"}`}>
-                                <c.icon className="h-3.5 w-3.5" />
-                              </div>
-                              <div className="min-w-0 flex-1">
-                                <div className="flex items-center gap-1.5">
-                                  <span className="font-bold text-foreground text-xs">{c.cmd}</span>
-                                  <span className="text-[10px] text-muted-foreground font-medium">{c.label}</span>
-                                </div>
-                                <p className="text-[10px] text-muted-foreground truncate">{c.desc}</p>
-                              </div>
-                              <span className="text-[9px] text-muted-foreground font-mono opacity-60">Tab ⇥</span>
-                            </button>
-                          );
-                        })}
-                      </div>
-                    </div>
-                  )}
-
                   {/* Attached Documents & Images Preview on Form */}
                   {(pendingFiles.length > 0 || attachedImages.length > 0) && (
                     <div className="mx-2 mb-2 mt-1 flex flex-col gap-2 rounded-xl border border-primary/20 bg-primary/5 p-2.5 backdrop-blur animate-fade-in">
@@ -3522,144 +3555,31 @@ ${baseContent || "None provided."}
                     </div>
                   )}
 
-                  <SafeChatInputPreview text={inputText} />
-
-                  <Textarea
-                    id="chat-input"
-                    ref={chatInputRef}
-                    placeholder={
-                      speech.isListening
-                        ? "Listening… Speak your question now (automatically sends when you stop talking)…"
-                        : pendingFiles.length > 0
-                        ? `Ask a question about ${pendingFiles.length === 1 ? `"${pendingFiles[0].name}"` : `${pendingFiles.length} attached documents`} ${activeDoc ? `in ${activeDoc.title}` : ""} or press Enter to add & study…`
-                        : activeDoc
-                        ? `Ask anything about ${activeDoc.title}… (Type @quiz, @flashcards, @audio, @all)`
-                        : "Ask anything across your entire library… (Type @quiz, @flashcards, @audio, @all)"
-                    }
-                    value={inputText}
-                    onChange={(e) => setInputText(e.target.value)}
-                    onKeyDown={(e) => {
-                      const isDropdownOpen = atMatch !== null && matchingCommands.length > 0;
-
-                      if (isDropdownOpen) {
-                        if (e.key === "Tab") {
-                          e.preventDefault();
-                          const targetCmd = matchingCommands[activeCommandIdx] || matchingCommands[0];
-                          if (targetCmd) {
-                            handleCompleteCommand(targetCmd.cmd);
-                          }
-                          return;
-                        }
-                        if (e.key === "Enter" && !e.shiftKey) {
-                          e.preventDefault();
-                          const targetCmd = matchingCommands[activeCommandIdx] || matchingCommands[0];
-                          if (targetCmd) {
-                            handleCompleteCommand(targetCmd.cmd);
-                          }
-                          return;
-                        }
-                        if (e.key === "ArrowDown") {
-                          e.preventDefault();
-                          setActiveCommandIdx((prev) => (prev + 1) % matchingCommands.length);
-                          return;
-                        }
-                        if (e.key === "ArrowUp") {
-                          e.preventDefault();
-                          setActiveCommandIdx((prev) => (prev - 1 + matchingCommands.length) % matchingCommands.length);
-                          return;
-                        }
-                        if (e.key === "Escape") {
-                          e.preventDefault();
-                          return;
-                        }
-                      }
-
-                      if (e.key === "Enter" && !e.shiftKey) {
-                        e.preventDefault();
-                        handleSend();
-                      } else if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "z") {
-                        if (!inputText) {
-                          e.preventDefault();
-                          const activeDocId = activeDoc ? activeDoc.id : "general";
-                          const history = chatHistories[activeDocId] || [];
-                          const lastUserIndex = history.map(m => m.from).lastIndexOf("user");
-                          if (lastUserIndex !== -1) {
-                            const lastUserMsg = history[lastUserIndex];
-                            setInputText(lastUserMsg.text);
-                            setChatHistories((prev) => ({
-                              ...prev,
-                              [activeDocId]: history.slice(0, lastUserIndex),
-                            }));
-                          }
-                        }
-                      }
+                  <ChatComposer
+                    ref={composerRef}
+                    isListening={speech.isListening}
+                    onToggleListening={speech.toggleListening}
+                    pendingFilesCount={pendingFiles.length}
+                    firstPendingFileName={pendingFiles[0]?.name}
+                    attachedImagesCount={attachedImages.length}
+                    activeDocTitle={activeDoc?.title}
+                    showStudyTools={showStudyTools}
+                    onToggleStudyTools={() => setShowStudyTools((prev) => !prev)}
+                    onAttachFiles={handleAttachFiles}
+                    onSend={(text) => void handleSend(text)}
+                    onUndoLastUserMessage={() => {
+                      const activeDocId = activeDoc ? activeDoc.id : "general";
+                      const history = chatHistories[activeDocId] || [];
+                      const lastUserIndex = history.map((m) => m.from).lastIndexOf("user");
+                      if (lastUserIndex === -1) return null;
+                      const lastUserMsg = history[lastUserIndex];
+                      setChatHistories((prev) => ({
+                        ...prev,
+                        [activeDocId]: history.slice(0, lastUserIndex),
+                      }));
+                      return lastUserMsg.text;
                     }}
-                    className="w-full resize-none bg-transparent border-0 focus:ring-0 focus:outline-none text-xs min-h-12 max-h-36 py-2 px-3 text-foreground placeholder:text-muted-foreground"
                   />
-                  <div className="flex items-center justify-between border-t border-border/40 mt-1 pt-2 px-2">
-                    <div className="flex items-center gap-1.5">
-                      <input
-                        ref={attachInputRef}
-                        type="file"
-                        className="hidden"
-                        accept=".pdf,.doc,.docx,.ppt,.pptx,.txt,.md,image/*,audio/*,video/*"
-                        multiple
-                        onChange={(event) => handleAttachFiles(event.target.files)}
-                      />
-                      <button
-                        type="button"
-                        onClick={() => attachInputRef.current?.click()}
-                        className="rounded-full p-1.5 hover:bg-muted text-muted-foreground hover:text-foreground transition shrink-0 cursor-pointer"
-                        aria-label="Attach file"
-                        title="Attach file"
-                      >
-                        <Paperclip className="h-3.5 w-3.5" />
-                      </button>
-                      <button
-                        type="button"
-                        onClick={speech.toggleListening}
-                        className={`rounded-full p-1.5 transition shrink-0 cursor-pointer ${
-                          speech.isListening
-                            ? "bg-red-500 text-white shadow-xs animate-pulse ring-2 ring-red-500/30"
-                            : "hover:bg-muted text-muted-foreground hover:text-foreground"
-                        }`}
-                        aria-label={speech.isListening ? "Stop speech recognition" : "Speech to text input (auto-sends on pause)"}
-                        title={speech.isListening ? "Listening… (Will send when done speaking) Click to stop" : "Speech to text (Auto-sends when done speaking)"}
-                      >
-                        {speech.isListening ? <MicOff className="h-3.5 w-3.5" /> : <Mic className="h-3.5 w-3.5" />}
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => setShowStudyTools(!showStudyTools)}
-                        className={`rounded-full p-1.5 transition shrink-0 cursor-pointer ${showStudyTools
-                          ? "bg-primary text-primary-foreground font-bold shadow-xs"
-                          : "hover:bg-muted text-muted-foreground hover:text-foreground"
-                          }`}
-                        aria-label="Progressive Disclosure: Study Toolkit"
-                        title="Study Toolkit & AI Controls"
-                      >
-                        <SlidersHorizontal className="h-3.5 w-3.5" />
-                      </button>
-                    </div>
-
-                    {(() => {
-                      const canSend = inputText.trim().length > 0 || pendingFiles.length > 0 || attachedImages.length > 0;
-                      return (
-                        <button
-                          onClick={() => handleSend()}
-                          disabled={!canSend}
-                          className={`inline-flex items-center gap-1.5 rounded-full px-3.5 py-1.5 text-xs font-semibold transition shrink-0 ${canSend
-                            ? "bg-primary text-primary-foreground hover:opacity-90 cursor-pointer shadow-xs"
-                            : "bg-muted text-muted-foreground/60 cursor-not-allowed"
-                            }`}
-                          aria-label="Send message"
-                        >
-                          <span>Send</span>
-                          <Send className="h-3 w-3" />
-                        </button>
-                      );
-                    })()}
-                  </div>
 
                   {/* Progressive Disclosure: Secondary Study Toolkit (Interface Clarity & Hick's Law) */}
                   {showStudyTools && (
@@ -4043,7 +3963,8 @@ ${baseContent || "None provided."}
           toast.success(`Attached "${file.name}" to ${activeDoc.title}`);
         }}
         onAskAboutContext={(promptText) => {
-          setInputText(promptText);
+          composerRef.current?.setText(promptText);
+          composerRef.current?.focus();
         }}
       />
 

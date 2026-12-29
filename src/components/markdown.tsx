@@ -1,4 +1,4 @@
-import React, { useState } from "react";
+import React, { useMemo, useState } from "react";
 import katex from "katex";
 import "katex/dist/katex.min.css";
 import { Copy, Check } from "lucide-react";
@@ -386,26 +386,27 @@ interface MarkdownRendererProps {
   cognitiveProfile?: string;
 }
 
-export const MarkdownRenderer: React.FC<MarkdownRendererProps> = ({
+export const MarkdownRenderer: React.FC<MarkdownRendererProps> = React.memo(({
   content,
   className = "",
   cognitiveProfile = "default",
 }) => {
-  const preProcessed = preProcessMarkdown(content);
-  const latexWrapped = preProcessRawLatex(preProcessed);
-  const cleanedContent = cleanLatexMathSyntax(latexWrapped);
+  const renderedNodes = useMemo(() => {
+    const preProcessed = preProcessMarkdown(content);
+    const latexWrapped = preProcessRawLatex(preProcessed);
+    const cleanedContent = cleanLatexMathSyntax(latexWrapped);
 
-  const getTargetTextClass = () => {
-    if (cognitiveProfile === "dyslexia") {
-      return "text-sm tracking-wider leading-loose font-sans text-foreground";
-    }
-    if (cognitiveProfile === "adhd") {
-      return "text-[13px] tracking-wide leading-relaxed text-foreground";
-    }
-    return "text-sm leading-relaxed text-foreground";
-  };
+    const getTargetTextClass = () => {
+      if (cognitiveProfile === "dyslexia") {
+        return "text-sm tracking-wider leading-loose font-sans text-foreground";
+      }
+      if (cognitiveProfile === "adhd") {
+        return "text-[13px] tracking-wide leading-relaxed text-foreground";
+      }
+      return "text-sm leading-relaxed text-foreground";
+    };
 
-  const parseMarkdown = (text: string) => {
+    const parseMarkdown = (text: string) => {
     const elements: React.ReactNode[] = [];
 
     const isLaTeX = (str: string): boolean => {
@@ -824,9 +825,13 @@ export const MarkdownRenderer: React.FC<MarkdownRendererProps> = ({
     return elements;
   };
 
+    return parseMarkdown(cleanedContent);
+  }, [content, cognitiveProfile]);
+
   return (
     <div className={`prose prose-sm w-full max-w-full min-w-0 overflow-hidden break-words [overflow-wrap:anywhere] text-foreground ${className}`}>
-      {parseMarkdown(cleanedContent)}
+      {renderedNodes}
     </div>
   );
-};
+});
+MarkdownRenderer.displayName = "MarkdownRenderer";

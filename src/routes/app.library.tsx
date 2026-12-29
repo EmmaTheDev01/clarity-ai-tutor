@@ -6,7 +6,16 @@ import { MaterialQuizModal } from "@/components/MaterialQuizModal";
 import { Input, Pill } from "@/components/ui-kit";
 import { supabase } from "@/lib/supabase";
 import { MaterialUploader } from "@/components/material-uploader";
-import { LearningMaterial, mapMaterialRow, uploadLearningMaterial, togglePinMaterial, renameMaterial, fetchStudentAccessibleMaterials } from "@/lib/learning-materials";
+import {
+  LearningMaterial,
+  detectMaterialType,
+  getMaterialIcon,
+  mapMaterialRow,
+  uploadLearningMaterial,
+  togglePinMaterial,
+  renameMaterial,
+  fetchStudentAccessibleMaterials,
+} from "@/lib/learning-materials";
 import { DragDropOverlay } from "@/components/drag-drop-overlay";
 import { ListSkeleton } from "@/components/ui/data-skeleton";
 import { CacheManager } from "@/lib/cache";
@@ -66,27 +75,60 @@ function LibraryPage() {
   };
 
   const handleFilesDropped = async (files: FileList) => {
-    if (files.length === 0) return;
+    const fileArr = Array.from(files);
+    if (fileArr.length === 0) return;
     setIsDropUploading(true);
+
+    // Show all dropped materials in the library immediately (0ms) while uploading & parsing in background
+    const optimisticEntries = fileArr.map((file, idx) => {
+      const tempId = `temp_drop_${Date.now()}_${idx}`;
+      const detectedType = detectMaterialType({ file });
+      const sizeText =
+        file.size < 1024
+          ? `${file.size} B`
+          : file.size < 1048576
+            ? `${(file.size / 1024).toFixed(1)} KB`
+            : `${(file.size / 1048576).toFixed(1)} MB`;
+      const tempMat: LearningMaterial = {
+        id: tempId,
+        title: file.name,
+        type: detectedType,
+        size: sizeText,
+        updated: "Uploading…",
+        icon: getMaterialIcon(detectedType),
+        content: `# ${file.name}\n\n*Parsing document in background…*`,
+      };
+      return { file, tempId, tempMat };
+    });
+
+    setItems((prev) => [...optimisticEntries.map((e) => e.tempMat), ...prev]);
+
     try {
       const results = await Promise.allSettled(
-        Array.from(files).map((file) => uploadLearningMaterial({ file })),
+        optimisticEntries.map(({ file, tempId }) =>
+          uploadLearningMaterial({ file }).then((realMat) => {
+            setItems((prev) => [
+              realMat,
+              ...prev.filter((m) => m.id !== tempId && m.id !== realMat.id),
+            ]);
+            return realMat;
+          }).catch((err) => {
+            setItems((prev) => prev.filter((m) => m.id !== tempId));
+            throw err;
+          }),
+        ),
       );
-      const uploaded: LearningMaterial[] = [];
-      results.forEach((res) => {
-        if (res.status === "fulfilled") uploaded.push(res.value);
-      });
-      if (uploaded.length > 0) {
-        setItems((prev) => [...uploaded, ...prev]);
+      const succeeded = results.filter((r) => r.status === "fulfilled").length;
+      if (succeeded > 0) {
         CacheManager.invalidate("materials_");
         toast.success(
-          `${uploaded.length} file(s) uploaded — AI study notes enriching in background.`,
+          `${succeeded} file(s) uploaded — AI study notes enriching in background.`,
         );
       }
-      if (uploaded.length < files.length) {
-        toast.error(`${files.length - uploaded.length} file(s) failed to upload.`);
+      if (succeeded < fileArr.length) {
+        toast.error(`${fileArr.length - succeeded} file(s) failed to upload.`);
       }
-    } catch (err) {
+    } catch {
       toast.error("Failed to upload dropped files.");
     } finally {
       setIsDropUploading(false);
@@ -291,10 +333,18 @@ function LibraryPage() {
       )}
 
       <MaterialUploader
-        onUploaded={(material) => {
-          setItems((prev) => [material, ...prev.filter((m) => m.id !== material.id)]);
+        onOptimisticStart={(tempMat) => {
+          setItems((prev) => [tempMat, ...prev]);
+        }}
+        onOptimisticFail={(tempId) => {
+          setItems((prev) => prev.filter((m) => m.id !== tempId));
+        }}
+        onUploaded={(material, tempId) => {
+          setItems((prev) => [
+            material,
+            ...prev.filter((m) => m.id !== tempId && m.id !== material.id),
+          ]);
           CacheManager.invalidate("materials_");
-          toast.success(`"${material.title}" added to library.`);
         }}
       />
 

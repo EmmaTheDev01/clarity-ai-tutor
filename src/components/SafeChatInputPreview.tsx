@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from "react";
+import React, { useDeferredValue, useMemo, useState } from "react";
 import { Eye, EyeOff } from "lucide-react";
 
 /**
@@ -65,14 +65,15 @@ export function renderSafeInlineMarkdown(line: string, keyPrefix: string): React
  * Safely formats #, ##, ###, #### headings, bullet lists, numbered lists,
  * blockquotes, and inline **bold**, *italic*, `code` with zero HTML injection surface.
  */
-export function SafeChatInputPreview({ text }: { text: string }) {
+export const SafeChatInputPreview = React.memo(function SafeChatInputPreview({ text }: { text: string }) {
   const [collapsed, setCollapsed] = useState(false);
+  const deferredText = useDeferredValue(text);
 
-  const show = useMemo(() => hasMarkdownFormatting(text), [text]);
+  const show = useMemo(() => hasMarkdownFormatting(deferredText), [deferredText]);
 
   const blocks = useMemo(() => {
     if (!show) return [];
-    const lines = text.split("\n");
+    const lines = deferredText.split("\n");
     const out: React.ReactNode[] = [];
     let i = 0;
 
@@ -197,4 +198,4 @@ export function SafeChatInputPreview({ text }: { text: string }) {
       )}
     </div>
   );
-}
+});

@@ -1035,6 +1035,8 @@ VALUES
             'application/vnd.openxmlformats-officedocument.presentationml.presentation',
             'text/plain',
             'text/markdown',
+            'application/json',
+            'application/x-ipynb+json',
             'image/jpeg',
             'image/png',
             'image/webp',

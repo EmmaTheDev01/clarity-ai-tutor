@@ -582,6 +582,7 @@ function ChatPanel({ material }: { material: LearningMaterial | null }) {
   const [input, setInput] = useState("");
   const [pendingFiles, setPendingFiles] = useState<File[]>([]);
   const [isSending, setIsSending] = useState(false);
+  const [sendingStatus, setSendingStatus] = useState("");
   const fileInputRef = useRef<HTMLInputElement>(null);
 
   const formatFileSize = (bytes: number) => {
@@ -633,26 +634,50 @@ function ChatPanel({ material }: { material: LearningMaterial | null }) {
 
     setInput("");
     setPendingFiles([]);
+
+    // Show user message (with attached file pills) & AI loading skeleton IMMEDIATELY (0ms)
+    const userText = trimmed || (filesToSend.length > 0 ? `Attached ${filesToSend.map(f => f.name).join(", ")} to ${material?.title || "this document"}.` : "");
+    const nextMessages = [
+      ...messages,
+      {
+        from: "user" as const,
+        text: userText,
+        attachedFiles: filesToSend.map((f) => ({ name: f.name, size: formatFileSize(f.size) })),
+      },
+    ];
+    setMessages(nextMessages);
     setIsSending(true);
+    setSendingStatus(
+      filesToSend.length > 0
+        ? filesToSend.length === 1
+          ? `Parsing "${filesToSend[0].name}" in background…`
+          : `Parsing ${filesToSend.length} documents in background…`
+        : "Thinking through the material…",
+    );
 
     if (material && filesToSend.length > 0) {
-      const toastId = toast.loading(`Adding ${filesToSend[0].name} to ${material.title}...`);
       try {
+        const results = await Promise.allSettled(
+          filesToSend.map((file) =>
+            appendFileToCurrentMaterial({
+              file,
+              materialId: material.id,
+              currentContent: material.content || "",
+              currentTitle: material.title,
+            }),
+          ),
+        );
         let currentContent = material.content || "";
-        for (const file of filesToSend) {
-          const { updatedContent } = await appendFileToCurrentMaterial({
-            file,
-            materialId: material.id,
-            currentContent,
-            currentTitle: material.title,
-          });
-          currentContent = updatedContent;
-        }
+        results.forEach((res, idx) => {
+          if (res.status === "fulfilled") {
+            currentContent = `${currentContent.trim()}\n\n---\n\n### Supplemental Attachment: ${filesToSend[idx].name}\n\n${res.value.extractedText}`.trim();
+          }
+        });
         material.content = currentContent;
-        toast.success(`Incorporated "${filesToSend[0].name}" into "${material.title}".`, { id: toastId });
-      } catch (err) {
-        toast.error("Could not incorporate file into this material.", { id: toastId });
+      } catch {
+        toast.error("Could not fully parse attached file — continuing with available context.");
       }
+      setSendingStatus("Generating AI response…");
     }
 
     // Check for hands-free voice commands
@@ -672,17 +697,6 @@ function ChatPanel({ material }: { material: LearningMaterial | null }) {
         voiceCmdDirective = `\n\n[USER COMMAND: PEDAGOGICAL STYLE SWITCH]: Adjust your pedagogical style: ${voiceCmd.actionLabel}. ${voiceCmd.cleanedText ? `Focus on: "${voiceCmd.cleanedText}"` : ""}.`;
       }
     }
-
-    const userText = trimmed || (filesToSend.length > 0 ? `Attached ${filesToSend.map(f => f.name).join(", ")} to ${material?.title || "this document"}.` : "");
-    const nextMessages = [
-      ...messages,
-      {
-        from: "user" as const,
-        text: userText,
-        attachedFiles: filesToSend.map((f) => ({ name: f.name, size: formatFileSize(f.size) })),
-      },
-    ];
-    setMessages(nextMessages);
 
     try {
       // Build conversation history excluding initial greeting
@@ -995,7 +1009,19 @@ You write responses that read like **award-winning university lecture notes** �
           </div>
         ))}
         {isSending && (
-          <Message from="ai" text="Thinking through the material..." citation={material?.title} />
+          <div className="flex justify-start">
+            <div className="max-w-[85%] rounded-2xl border border-border bg-background p-3.5 shadow-2xs">
+              <div className="flex flex-col gap-2 w-56 sm:w-64 py-0.5">
+                <span className="text-[11px] font-medium text-muted-foreground flex items-center gap-1.5">
+                  <Loader2 className="h-3 w-3 animate-spin shrink-0" />
+                  <span className="truncate">{sendingStatus || "Thinking through the material…"}</span>
+                </span>
+                <div className="h-2 w-full rounded bg-muted animate-pulse" />
+                <div className="h-2 w-5/6 rounded bg-muted animate-pulse" style={{ animationDelay: "150ms" }} />
+                <div className="h-2 w-3/4 rounded bg-muted animate-pulse" style={{ animationDelay: "300ms" }} />
+              </div>
+            </div>
+          </div>
         )}
       </div>
       <div className="border-t border-border p-3">
@@ -1104,7 +1130,7 @@ You write responses that read like **award-winning university lecture notes** �
             ref={fileInputRef}
             type="file"
             className="hidden"
-            accept=".pdf,.doc,.docx,.ppt,.pptx,.txt,.md,image/*,audio/*,video/*"
+            accept=".pdf,.doc,.docx,.ppt,.pptx,.txt,.md,.ipynb,image/*,audio/*,video/*"
             multiple
             onChange={(event) => {
               if (event.target.files) {

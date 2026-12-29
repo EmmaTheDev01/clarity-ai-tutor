@@ -223,10 +223,13 @@ function TeacherPortal() {
     }
   };
 
-  // Handler: Upload Classroom Material to database
+  // Handler: Upload Classroom Material to database (optimistic 0ms display + background persistence)
   const handleUploadMaterial = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!materialTitle.trim()) {
+    const titleVal = materialTitle.trim();
+    const contentVal = materialContent.trim();
+    const fileToUpload = selectedFile;
+    if (!titleVal) {
       toast.error("Please enter a title for the material.");
       return;
     }
@@ -235,25 +238,43 @@ function TeacherPortal() {
       return;
     }
 
+    const tempId = `temp_class_mat_${Date.now()}`;
+    const optimisticRow = {
+      id: tempId,
+      title: titleVal,
+      type: materialType,
+      content: contentVal || (fileToUpload ? `Uploading ${fileToUpload.name}…` : ""),
+      classroom_id: activeClassroom.id,
+      uploaded_by: userId,
+      created_at: new Date().toISOString(),
+    };
+
+    // Show immediately in the classroom list & free up the form at 0ms
+    setClassroomMaterials((prev) => [optimisticRow, ...prev]);
+    setMaterialTitle("");
+    setMaterialContent("");
+    setSelectedFile(null);
     setIsUploading(true);
+
     try {
       const { data, error } = await supabase.from("materials").insert({
-        title: materialTitle.trim(),
+        title: titleVal,
         type: materialType,
-        content: materialContent.trim() || undefined,
+        content: contentVal || undefined,
         classroom_id: activeClassroom.id,
         uploaded_by: userId,
-        source_kind: selectedFile ? "file" : materialContent.trim() ? "text" : "link",
+        source_kind: fileToUpload ? "file" : contentVal ? "text" : "link",
       }).select().single();
 
       if (error) throw error;
 
+      setClassroomMaterials((prev) => [
+        data,
+        ...prev.filter((m) => m.id !== tempId && m.id !== data.id),
+      ]);
       toast.success("Study material uploaded to classroom!");
-      setMaterialTitle("");
-      setMaterialContent("");
-      setSelectedFile(null);
-      if (activeClassroom) fetchClassroomDetails(activeClassroom.id);
     } catch (err: any) {
+      setClassroomMaterials((prev) => prev.filter((m) => m.id !== tempId));
       toast.error(err.message || "Failed to upload material.");
     } finally {
       setIsUploading(false);
