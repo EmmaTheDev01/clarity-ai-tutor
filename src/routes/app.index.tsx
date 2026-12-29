@@ -469,7 +469,7 @@ function Dashboard() {
         title: activeDoc.title,
         content: activeDoc.content,
       });
-    }, 1200);
+    }, 3500);
     return () => clearTimeout(timer);
   }, [activeDoc?.id, activeDoc?.title, activeDoc?.content]);
 
@@ -2119,21 +2119,6 @@ ${baseContent || "None provided."}
         ...prev,
         [activeDocIdForResponse]: [...updatedHistory, aiMessage],
       }));
-
-      // Silently pre-generate podcast audio for this AI response in background so "Listen to Notes" is instant
-      if (coachText && coachText.length > 60) {
-        const respAudioTitle = activeDocForResponse?.title
-          ? `${activeDocForResponse.title} • Explanation`
-          : "Tutor Response Explanation";
-        const respAudioId = `chat_resp_${aiTimestamp.replace(/[^a-zA-Z0-9]/g, "_")}`;
-        setTimeout(() => {
-          pregeneratePodcastInBackground({
-            id: respAudioId,
-            title: respAudioTitle,
-            content: coachText,
-          });
-        }, 800);
-      }
     } catch (err) {
       const fallbackMessage: Message = {
         from: "ai",

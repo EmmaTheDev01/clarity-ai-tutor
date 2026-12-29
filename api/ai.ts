@@ -115,13 +115,15 @@ export default async function handler(req: Request) {
         "gemini-3.5-flash",
         "gemini-3.5-flash-lite",
         "gemini-2.5-flash",
+        "gemini-2.5-flash-lite",
         "gemini-flash-lite-latest",
       ]),
     );
 
     let lastRes: Response | null = null;
 
-    for (const candidate of fallbackChain) {
+    for (let i = 0; i < fallbackChain.length; i++) {
+      const candidate = fallbackChain[i];
       const upstreamUrl = stream
         ? `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(candidate)}:streamGenerateContent?alt=sse&key=${encodeURIComponent(apiKey)}`
         : `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(candidate)}:generateContent?key=${encodeURIComponent(apiKey)}`;
@@ -160,6 +162,9 @@ export default async function handler(req: Request) {
       // Fail over seamlessly on overloaded (503), rate-limited (429), or unavailable (404) models
       if (upstreamRes.status !== 503 && upstreamRes.status !== 429 && upstreamRes.status !== 404) {
         break;
+      }
+      if (i < fallbackChain.length - 1) {
+        await new Promise((r) => setTimeout(r, 250));
       }
     }
 

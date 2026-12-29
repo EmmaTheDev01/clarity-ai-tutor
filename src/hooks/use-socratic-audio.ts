@@ -176,7 +176,28 @@ const PREGEN_COMPLETED_KEYS = new Set<string>();
 const PREGEN_IN_FLIGHT_KEYS = new Set<string>();
 let pregenActive = false;
 let pregenPendingTask: (() => Promise<void>) | null = null;
-let pregenCooldownUntil = 0;
+const TTS_COOLDOWN_STORAGE_KEY = "purelearn_tts_429_until";
+
+function getTtsCooldownUntil(): number {
+  try {
+    if (typeof sessionStorage !== "undefined") {
+      return Number(sessionStorage.getItem(TTS_COOLDOWN_STORAGE_KEY) || "0") || 0;
+    }
+  } catch {
+    // ignore
+  }
+  return 0;
+}
+
+function setTtsCooldown(ms: number) {
+  try {
+    if (typeof sessionStorage !== "undefined") {
+      sessionStorage.setItem(TTS_COOLDOWN_STORAGE_KEY, String(Date.now() + ms));
+    }
+  } catch {
+    // ignore
+  }
+}
 
 function buildPodcastCacheKey(title: string, content: string, id?: string | null): string {
   const resolvedTitle = title || "Active Study Material";
@@ -328,8 +349,8 @@ async function synthesizeSegmentAudioShared(
 
         if (!res.ok) {
           if (res.status === 429) {
-            // Pause silent background pre-generation for 60s on 429 so we never spam the API or console
-            pregenCooldownUntil = Date.now() + 60_000;
+            // Pause silent background pre-generation for 5 minutes across the session on 429
+            setTtsCooldown(5 * 60_000);
             return null;
           }
           if (attempt === 0 && res.status >= 500) {
@@ -379,7 +400,7 @@ export function pregeneratePodcastInBackground(material: {
   id?: string | null;
 }) {
   if (typeof window === "undefined") return;
-  if (Date.now() < pregenCooldownUntil) return;
+  if (Date.now() < getTtsCooldownUntil()) return;
   const content = (material.content || "").trim();
   const title = (material.title || "").trim();
   // Skip empty/placeholder workspaces
