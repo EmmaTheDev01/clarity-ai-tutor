@@ -167,7 +167,9 @@ function buildTurnProgressOffsets(turns: SocraticTurn[]): number[] {
   });
 }
 
-const SEGMENT_SIZE = 5;
+// Keep segments compact (2 turns = 1 Host + 1 Expert exchange) so each Gemini TTS
+// request finishes in ~5–9s (well under Vercel's 25s Edge timeout) and starts playing fast.
+const SEGMENT_SIZE = 2;
 
 // Module-level shared caches + strict 1-request-at-a-time TTS serial queue
 const SHARED_AUDIO_BLOB_CACHE = new Map<string, string>();
@@ -181,10 +183,10 @@ const TTS_COOLDOWN_STORAGE_KEY = "purelearn_tts_429_until";
 
 function enqueueSingleTtsRequest<T>(fn: () => Promise<T>): Promise<T> {
   const run = ttsSerialTail.then(fn, fn);
-  // Enforce a small 400ms breather between sequential TTS calls so RPM never spikes
+  // Small 200ms breather between sequential TTS calls so RPM never spikes
   ttsSerialTail = run.then(
-    () => new Promise<void>((r) => setTimeout(r, 400)),
-    () => new Promise<void>((r) => setTimeout(r, 400)),
+    () => new Promise<void>((r) => setTimeout(r, 200)),
+    () => new Promise<void>((r) => setTimeout(r, 200)),
   );
   return run;
 }
@@ -351,7 +353,7 @@ async function synthesizeSegmentAudioShared(
     for (let attempt = 0; attempt < 2; attempt++) {
       try {
         const controller = new AbortController();
-        const timer = setTimeout(() => controller.abort(), 45000);
+        const timer = setTimeout(() => controller.abort(), 26000);
         const res = await fetch(getTtsEndpoint(), {
           method: "POST",
           headers: getTtsHeaders(),

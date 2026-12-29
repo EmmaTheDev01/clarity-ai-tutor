@@ -36,7 +36,7 @@ function corsHeadersFor(req: Request): Record<string, string> {
 
 let cachedServerDbKey: string | null = null;
 let cachedServerDbKeyAt = 0;
-const SERVER_KEY_TTL_MS = 60_000;
+const SERVER_KEY_TTL_MS = 10 * 60_000;
 
 async function resolveServerGeminiKey(): Promise<{ key: string; source: "db" | "env" | "none" }> {
   const now = Date.now();
@@ -224,8 +224,14 @@ export default async function handler(req: Request) {
     let lastStatus = 502;
     let lastDetail = "";
     const attempts: Array<{ model: string; status: number; reason: string }> = [];
+    const requestStartedAt = Date.now();
 
     for (const ttsModel of ttsModels) {
+      // Leave headroom under Vercel Edge's 25s response ceiling
+      const elapsed = Date.now() - requestStartedAt;
+      const remainingMs = 22_000 - elapsed;
+      if (remainingMs < 3_000) break;
+
       const upstreamUrl = `https://generativelanguage.googleapis.com/v1beta/models/${ttsModel}:generateContent?key=${encodeURIComponent(apiKey)}`;
 
       // gemini-3.* TTS models require speech_metadata.speaker on each part for multi-speaker audio
@@ -238,22 +244,36 @@ export default async function handler(req: Request) {
             }))
           : [{ text }];
 
-      const upstreamRes = await fetch(upstreamUrl, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          contents: [
-            {
-              role: "user",
-              parts: partsPayload,
+      const controller = new AbortController();
+      const timeoutId = setTimeout(() => controller.abort(), Math.min(20_000, remainingMs));
+      let upstreamRes: Response;
+      try {
+        upstreamRes = await fetch(upstreamUrl, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          signal: controller.signal,
+          body: JSON.stringify({
+            contents: [
+              {
+                role: "user",
+                parts: partsPayload,
+              },
+            ],
+            generationConfig: {
+              responseModalities: ["AUDIO"],
+              speechConfig,
             },
-          ],
-          generationConfig: {
-            responseModalities: ["AUDIO"],
-            speechConfig,
-          },
-        }),
-      });
+          }),
+        });
+      } catch (err) {
+        clearTimeout(timeoutId);
+        const isTimeout = err instanceof Error && err.name === "AbortError";
+        lastStatus = isTimeout ? 504 : 502;
+        lastDetail = isTimeout ? "Upstream TTS timed out" : "Upstream TTS network error";
+        attempts.push({ model: ttsModel, status: lastStatus, reason: lastDetail });
+        continue;
+      }
+      clearTimeout(timeoutId);
 
       if (!upstreamRes.ok) {
         lastStatus = upstreamRes.status;
@@ -318,10 +338,13 @@ export default async function handler(req: Request) {
       }
     }
 
-    const bodyBuffer = outputBytes.buffer.slice(
-      outputBytes.byteOffset,
-      outputBytes.byteOffset + outputBytes.byteLength,
-    ) as ArrayBuffer;
+    const bodyBuffer =
+      outputBytes.byteOffset === 0 && outputBytes.byteLength === outputBytes.buffer.byteLength
+        ? (outputBytes.buffer as ArrayBuffer)
+        : (outputBytes.buffer.slice(
+            outputBytes.byteOffset,
+            outputBytes.byteOffset + outputBytes.byteLength,
+          ) as ArrayBuffer);
 
     return new Response(bodyBuffer, {
       status: 200,

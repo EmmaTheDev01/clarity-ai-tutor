@@ -26,7 +26,7 @@ function corsHeadersFor(req: Request): Record<string, string> {
 
 let cachedServerDbKey: string | null = null;
 let cachedServerDbKeyAt = 0;
-const SERVER_KEY_TTL_MS = 60_000;
+const SERVER_KEY_TTL_MS = 10 * 60_000;
 
 async function resolveServerGeminiKey(): Promise<string> {
   const now = Date.now();
