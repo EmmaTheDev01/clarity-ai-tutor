@@ -76,6 +76,29 @@ describe("ipynb-parser security & extraction", () => {
     expect(md).not.toContain("rm -rf");
   });
 
+  it("strips embedded base64 data-URI images and attachment links from markdown cells", () => {
+    const nb = JSON.stringify({
+      nbformat: 4,
+      metadata: { kernelspec: { language: "python" } },
+      cells: [
+        {
+          cell_type: "markdown",
+          source: [
+            "We tested ChatGPT:\n\n",
+            "![Screenshot 2025-08-08.png]\n(data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAABi4AAAHSCAYAAABFW1V/AAAMTGIDQ1BJQ0MGUHjVZmlsZQAA" + "A".repeat(200) + ")\n",
+            "![Chart](attachment:chart.png)",
+          ],
+        },
+      ],
+    });
+
+    const md = parseIpynbSafely(nb, "demo.ipynb");
+    expect(md).not.toContain("iVBORw0KGgo");
+    expect(md).not.toContain("data:image/png;base64");
+    expect(md).toContain("Embedded figure: Screenshot 2025-08-08.png");
+    expect(md).toContain("Embedded figure: Chart");
+  });
+
   it("rejects invalid JSON or non-notebook structures", () => {
     expect(() => parseIpynbSafely("{not valid json")).toThrow(/not valid JSON/i);
     expect(() => parseIpynbSafely('{"foo": "bar"}')).toThrow(/missing notebook cells/i);

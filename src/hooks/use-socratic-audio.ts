@@ -429,6 +429,52 @@ function getDefaultTtsModel(): string {
   return (import.meta.env.VITE_GEMINI_TTS_MODEL as string | undefined)?.trim() || "gemini-3.8-flash-tts";
 }
 
+function prepareComprehensivePodcastSource(rawContent: string): {
+  outline: string;
+  body: string;
+} {
+  // 1. Strip giant base64 image payloads so zero context budget is wasted on raw data URIs
+  const cleaned = (rawContent || "")
+    .replace(
+      /!\[([^\]]*)\]\s*\(\s*data:image\/[a-zA-Z0-9.+-]+;base64,[A-Za-z0-9+/=\s]+\)/gi,
+      (_m, alt: string) => `[Figure: ${(alt || "Diagram").trim()}]`,
+    )
+    .replace(
+      /!\[([^\]]*)\]\s*\(\s*attachment:[^)]+\)/gi,
+      (_m, alt: string) => `[Figure: ${(alt || "Diagram").trim()}]`,
+    )
+    .replace(/data:image\/[a-zA-Z0-9.+-]+;base64,[A-Za-z0-9+/=\s]{60,}/gi, "[Figure]")
+    .replace(/\n{3,}/g, "\n\n")
+    .trim();
+
+  // 2. Extract all markdown headings so Cynthia & Joel cover EVERY section of the material
+  const headings: string[] = [];
+  for (const line of cleaned.split("\n")) {
+    const match = line.match(/^\s{0,3}#{1,4}\s+(.+)$/);
+    if (match?.[1]) {
+      const h = match[1].replace(/[*_`]/g, "").trim();
+      if (h && !headings.includes(h)) headings.push(h);
+    }
+  }
+  const outline = headings.slice(0, 30).join(" | ");
+
+  // 3. Preserve up to 16,000 clean chars; if longer, sample evenly across beginning, middle, and end
+  const MAX_CHARS = 16_000;
+  if (cleaned.length <= MAX_CHARS) {
+    return { outline, body: cleaned };
+  }
+
+  const chunkCount = 4;
+  const chunkSize = Math.floor(MAX_CHARS / chunkCount);
+  const step = Math.floor((cleaned.length - chunkSize) / (chunkCount - 1));
+  const parts: string[] = [];
+  for (let i = 0; i < chunkCount; i++) {
+    const start = i === chunkCount - 1 ? cleaned.length - chunkSize : i * step;
+    parts.push(cleaned.slice(start, start + chunkSize).trim());
+  }
+  return { outline, body: parts.join("\n\n[... continued ...]\n\n") };
+}
+
 async function generatePodcastTurnsScript(
   resolvedTitle: string,
   content: string,
@@ -453,7 +499,7 @@ async function generatePodcastTurnsScript(
     required: ["title", "turns"],
   };
 
-  const cleanContent = (content || "").slice(0, 6500);
+  const { outline, body: cleanContent } = prepareComprehensivePodcastSource(content);
   const prompt = `You are writing a full-length, laugh-out-loud, deeply teachable, studio-quality episode of the podcast **"The Pure Learn"** (~5 to 8 minutes spoken), co-hosted by two charismatic, witty best-friend co-hosts named **Cynthia** (female) and **Joel** (male) who make complex topics feel effortless, warm, and genuinely hilarious to listen to.
 
 CRITICAL RULES:
@@ -462,21 +508,22 @@ CRITICAL RULES:
    - IMPORTANT: Do NOT always say "Did you know...". Vary the fun-fact hook naturally across episodes ("Picture this...", "Here's something wild...", "Quick reality check...", "Wait until you hear this...", "Most people never stop to think about this, but...").
    - **Turn 2 (Joel, speaker: "student", roleName: "Joel")**: Jump right in with a playful greeting, a quick laugh or witty quip reacting to Cynthia's fun fact ("Haha, love it, Cynthia—..."), and set up why this topic is way cooler than textbooks make it sound.
 
-2. FULL-LENGTH, RICH EPISODE (FAST HOOK + DEEP BODY):
+2. FULL-LENGTH, COMPLETE COVERAGE OF ALL NECESSARY INFORMATION:
    - Generate **14 to 18 substantial conversational turns** alternating naturally between **Cynthia** and **Joel** so the episode feels like a real, complete podcast — NOT a rushed summary!
+   - **MUST COVER EVERY MAJOR TOPIC IN THE MATERIAL**: Walk through all key sections, definitions, mechanisms, code logic, examples, formulas, results, and takeaways across the ENTIRE material (beginning, middle, AND end) — do NOT skip sections or stay only on the introduction!
    - **Turns 2 to 18**: Each turn should be **3 to 5 natural, flowing spoken sentences** (~60 to 100 words per turn), giving concepts room to breathe with stories, analogies, humor, and crystal-clear explanations.
 
 3. GENUINE HUMAN HUMOR, CHEMISTRY & NATURAL LAUGHTER:
    - Make **Cynthia** and **Joel** sound like two smart, hilarious friends who genuinely crack each other up (think Radiolab meets Ologies meets Veritasium):
      * **Cynthia (speaker: "mentor", roleName: "Cynthia")**: Warm, curious, quick-witted storyteller. Drops surprising facts, relatable funny analogies (coffee shop queues, chaotic group projects, overconfident GPS, midnight cramming), playful teasing ("Wait, Joel—haha, are you serious right now?", "Honestly, whoever named this woke up and chose chaos"), and keeps the conversation electric.
-     * **Joel (speaker: "student", roleName: "Joel")**: Sharp, dry-humored, warm explainer. Riffs right back on Cynthia's jokes, laughs naturally when she lands a good one ("Hahaha, okay fair point, Cynthia!", "Heh, I'm never unseeing that image"), and turns the actual science, formulas, and mechanisms into crystal-clear mental models without ever sounding stiff or lecture-y.
+     * **Joel (speaker: "student", roleName: "Joel")**: Sharp, dry-humored, warm explainer. Riffs right back on Cynthia's jokes, laughs naturally when she lands a good one ("Hahaha, okay fair point, Cynthia!", "Heh, I'm never unseeing that image"), and turns the actual science, formulas, code, and mechanisms into crystal-clear mental models without ever sounding stiff or lecture-y.
    - **Natural spoken laughter**: Weave genuine, natural spoken chuckles and laughs directly into their dialogue whenever they react to a joke or absurd analogy (e.g., "Haha, wait—", "Heh, okay that's actually brilliant", "Hahaha, I knew you were going to say that!"). Call each other by name (**Cynthia** and **Joel**) naturally throughout the show.
    - Use contractions ("don't", "it's", "that's", "here's"), natural pauses, and playful callbacks to earlier jokes in the episode!
 
 4. FIVE-ACT EPISODE ARC (COVER EVERYTHING IN THE MATERIAL):
-   - **Act 1 — Warm Intro & The Fact Hook (Turns 1–2)**: Cynthia welcomes listeners with Joel, drops the mind-blowing fun fact, and Joel riffs on it with humor.
+   - **Act 1 — Warm Intro & The Fact Hook (Turns 1–2)**: Cynthia welcomes listeners to The Pure Learn with Joel, drops the mind-blowing fun fact, and Joel riffs on it with humor.
    - **Act 2 — The Big Idea & Funny Analogy (Turns 3–6)**: Explain the foundational principles using an unforgettable, humorous everyday analogy they both laugh about.
-   - **Act 3 — Under the Hood (Turns 7–12)**: Walk through ALL core mechanisms, technical details, formulas, or step-by-step logic from the material in plain, vivid spoken English.
+   - **Act 3 — Under the Hood (Turns 7–12)**: Walk through ALL core mechanisms, technical details, code/examples, formulas, or step-by-step logic from EVERY section of the material in plain, vivid spoken English.
    - **Act 4 — Myth-Busting & Classic Traps (Turns 13–15)**: Lightheartedly roast the classic mistakes and misconceptions students always fall for, and show how to dodge them effortlessly.
    - **Act 5 — Mic-Drop Takeaways & Warm Sign-Off (Final 2–3 Turns)**: Tie everything back to the opening fact with punchy, memorable exam & real-world takeaways and a warm, friendly sign-off from Cynthia and Joel.
 
@@ -485,7 +532,7 @@ CRITICAL RULES:
    - Translate symbols and formulas into natural spoken words (e.g., "squared", "divided by", "approaches zero").
 
 Material Title: "${resolvedTitle}"
-Study Material Content:
+${outline ? `Complete Material Sections Outline (cover all of these): ${outline}\n` : ""}Study Material Content:
 ${cleanContent || "Foundational academic overview of " + resolvedTitle}`;
 
   const res = await generateGeminiStructured<{

@@ -1,28 +1,17 @@
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import { useState, useEffect, useRef } from "react";
 import { AppShell } from "@/components/app-shell";
-import { Card, Pill } from "@/components/ui-kit";
+import { Card } from "@/components/ui-kit";
 import {
-  Gamepad2,
-  Trophy,
   CheckCircle2,
   ChevronRight,
-  HelpCircle,
   RefreshCw,
-  Smile,
-  Zap,
   Timer,
   Play,
   Eye,
-  Layers,
-  MousePointer,
-  Type,
-  TrendingUp,
-  Award,
   BookmarkPlus,
   Target,
   AlertCircle,
-  CircleDot,
 } from "lucide-react";
 import { triggerCelebration, unlockBadge } from "@/lib/celebration";
 import { supabase } from "@/lib/supabase";
@@ -98,13 +87,13 @@ const mockScrambleWords = [
 ];
 
 const MEMORY_SYMBOLS = ["Ω", "Δ", "Ψ", "Σ", "π", "λ"];
+// Refined, low-saturation studio tones so the sensory canvas feels calm and cohesive
 const BUBBLE_COLORS = [
-  "rgba(244,63,94,0.45)",  // Rose
-  "rgba(59,130,246,0.45)",  // Blue
-  "rgba(16,185,129,0.45)",  // Emerald
-  "rgba(245,158,11,0.45)",  // Amber
-  "rgba(139,92,246,0.45)",  // Violet
-  "rgba(236,72,153,0.45)",  // Pink
+  "color-mix(in oklab, var(--foreground) 10%, var(--card))",
+  "color-mix(in oklab, var(--primary) 16%, var(--card))",
+  "color-mix(in oklab, var(--foreground) 14%, var(--card))",
+  "color-mix(in oklab, var(--primary) 24%, var(--card))",
+  "color-mix(in oklab, var(--muted-foreground) 22%, var(--card))",
 ];
 
 function BrainTeasersPage() {
@@ -477,131 +466,132 @@ function BrainTeasersPage() {
     setScrambleIdx(nextIdx);
   };
 
+  const currentLevel = Math.floor(xp / 300) + 1;
+  const levelProgressPct = Math.round(((xp % 300) / 300) * 100);
+  const rankLabel =
+    xp >= 900 ? "Grandmaster" : xp >= 600 ? "Senior Scholar" : xp >= 300 ? "Scholar" : "Apprentice";
+
   return (
-    <AppShell title="Scholar Study Break Room">
-      <div className="space-y-8 max-w-5xl mx-auto pb-12 animate-fade-in">
-        
-        {/* Futuristic Arc Header */}
-        <div className="relative rounded-2xl overflow-hidden border border-border bg-gradient-to-r from-primary/5 via-elevated/40 to-primary/5 p-6 md:p-8 flex flex-col md:flex-row items-center justify-between gap-6 shadow-md shadow-primary/5">
-          <div className="space-y-2 text-center md:text-left">
-            <h1 className="text-2xl font-extrabold tracking-tight text-foreground flex items-center justify-center md:justify-start gap-2.5">
-              <Gamepad2 className="h-6 w-6 text-primary animate-pulse" />
-              Rest &amp; Cognitive Recharge
+    <AppShell title="Study Break">
+      <div className="max-w-5xl mx-auto space-y-6 pb-12">
+        {/* Clean Editorial Header */}
+        <div className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
+          <div className="space-y-1">
+            <h1 className="text-2xl font-semibold tracking-tight text-foreground">
+              Study Break
             </h1>
-            <p className="text-xs text-muted-foreground max-w-lg">
-              Take short, deliberate study breaks to reduce cognitive fatigue, boost concentration, and return to learning with absolute clarity.
+            <p className="text-sm text-muted-foreground max-w-xl">
+              Short cognitive resets designed to clear mental fatigue between deep study sessions.
             </p>
           </div>
-          
-          {/* Level Progress Widget */}
-          <div className="px-5 py-4 rounded-xl min-w-[200px] flex items-center gap-4">
-            <div className="h-10 w-10 shrink-0 flex items-center justify-center">
-              <Award className="h-5 w-5 text-primary" />
-            </div>
-            <div className="min-w-0 flex-1">
-              <p className="text-[10px] uppercase font-bold text-muted-foreground tracking-wider">Scholar Rank</p>
-              <p className="text-sm font-black text-foreground truncate mt-0.5">
-                Level {Math.floor(xp / 300) + 1}
-              </p>
-              <div className="w-full bg-border h-1.5 rounded-full mt-1.5 overflow-hidden">
-                <div 
-                  className="h-full bg-primary rounded-full transition-all duration-500" 
-                  style={{ width: `${((xp % 300) / 300) * 100}%` }}
+
+          <div className="flex items-center gap-4 sm:min-w-[200px]">
+            <div className="flex-1 space-y-1.5">
+              <div className="flex items-center justify-between text-xs">
+                <span className="font-medium text-foreground">Level {currentLevel}</span>
+                <span className="font-mono tabular-nums text-muted-foreground">{xp} XP</span>
+              </div>
+              <div className="h-1.5 w-full rounded-full bg-muted overflow-hidden">
+                <div
+                  className="h-full rounded-full bg-foreground transition-all duration-500"
+                  style={{ width: `${levelProgressPct}%` }}
                 />
               </div>
             </div>
           </div>
         </div>
 
-        {/* Tab switch bar with glows */}
-        <div className="flex border-b border-border gap-2 pb-px overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden p-1 bg-elevated/20 rounded-xl border border-border/60">
+        {/* Minimal Underline Tab Navigation (consistent with Document & Notes pages) */}
+        <div className="flex items-center gap-1 border-b border-border overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
           {[
-            { id: "riddles", label: "Scholar Riddles", icon: HelpCircle },
-            { id: "memory", label: "Memory Cards", icon: Layers },
-            { id: "bubbles", label: "Bubble Wrap", icon: CircleDot },
-            { id: "reflex", label: "Click Reflex", icon: MousePointer },
-            { id: "scramble", label: "Word Scramble", icon: Type },
-            { id: "breathing", label: "Breathing Box", icon: Smile },
-          ].map((t) => (
-            <button
-              key={t.id}
-              onClick={() => setActiveTab(t.id as any)}
-              className={`px-4 py-2.5 text-xs font-bold uppercase tracking-wider transition-all duration-200 rounded-full whitespace-nowrap shrink-0 flex items-center gap-2 ${
-                activeTab === t.id
-                  ? "bg-primary text-primary-foreground shadow-lg shadow-primary/25 scale-[1.02]"
-                  : "text-muted-foreground hover:bg-muted hover:text-foreground"
-              }`}
-            >
-              <t.icon className="h-4 w-4" />
-              {t.label}
-            </button>
-          ))}
+            { id: "riddles", label: "Riddles" },
+            { id: "memory", label: "Memory" },
+            { id: "bubbles", label: "Bubble Wrap" },
+            { id: "reflex", label: "Reflex" },
+            { id: "scramble", label: "Word Scramble" },
+            { id: "breathing", label: "Breathing" },
+          ].map((t) => {
+            const isActive = activeTab === t.id;
+            return (
+              <button
+                key={t.id}
+                type="button"
+                onClick={() => setActiveTab(t.id as any)}
+                className={`relative px-3.5 py-2.5 text-sm font-medium whitespace-nowrap shrink-0 transition cursor-pointer ${
+                  isActive
+                    ? "text-foreground"
+                    : "text-muted-foreground hover:text-foreground"
+                }`}
+              >
+                {t.label}
+                {isActive && (
+                  <span className="absolute inset-x-2 -bottom-px h-[1.5px] bg-foreground" />
+                )}
+              </button>
+            );
+          })}
         </div>
 
-        <div className="flex flex-col gap-6 lg:flex-row items-stretch">
-          {/* Main game board */}
-          <div className="flex-1 space-y-4">
+        <div className="grid grid-cols-1 gap-6 lg:grid-cols-12 items-start">
+          {/* Main Activity Surface */}
+          <div className="lg:col-span-8">
 
-            {/* 1. Scholar Riddles Card */}
+            {/* 1. Riddles */}
             {activeTab === "riddles" && (
-              <Card className="p-6 md:p-8 flex flex-col justify-between min-h-[460px] border border-border bg-background relative overflow-hidden transition-all duration-350 hover:shadow-lg">
-                <div className="flex items-center justify-between">
-                  <span className="text-[10px] font-extrabold uppercase tracking-widest text-primary bg-primary/10 border border-primary/20 px-2.5 py-1 rounded-md">
+              <Card className="p-6 sm:p-8 flex flex-col justify-between min-h-[420px]">
+                <div className="flex items-center justify-between gap-2 pb-4 border-b border-border/60">
+                  <span className="text-xs font-medium text-muted-foreground">
                     {currentRiddle.subject}
                   </span>
-                  <span className="text-xs font-semibold text-muted-foreground">
-                    Riddle {activeIdx + 1} of {mockRiddles.length}
+                  <span className="text-xs font-mono tabular-nums text-muted-foreground">
+                    {activeIdx + 1} / {mockRiddles.length}
                   </span>
                 </div>
 
-                <div className="my-8 space-y-4">
-                  <h2 className="text-xs font-bold uppercase tracking-wider text-muted-foreground flex items-center gap-1.5">
-                    <HelpCircle className="h-4 w-4 text-primary" />
-                    Riddle Question
-                  </h2>
-                  <p className="text-xl md:text-2xl font-black text-foreground leading-normal tracking-tight bg-elevated/10 p-5 rounded-2xl border border-border/40 select-text">
-                    &ldquo;{currentRiddle.question}&rdquo;
+                <div className="my-8 space-y-3">
+                  <p className="text-lg sm:text-xl font-medium text-foreground leading-relaxed tracking-tight select-text">
+                    {currentRiddle.question}
                   </p>
                 </div>
 
                 <div className="space-y-4 mt-auto">
                   {feedback === "correct" && (
-                    <div className="flex flex-col gap-1 p-3.5 bg-emerald-500/10 border border-emerald-500/20 text-emerald-500 rounded-xl text-xs font-semibold animate-bounce">
-                      <div className="flex items-center gap-2">
+                    <div className="flex items-center justify-between gap-3 rounded-lg border border-emerald-500/25 bg-emerald-500/5 px-3.5 py-2.5 text-xs text-emerald-600 dark:text-emerald-400">
+                      <div className="flex items-center gap-2 font-medium">
                         <CheckCircle2 className="h-4 w-4 shrink-0" />
-                        <span>Outstanding! That is correct.</span>
+                        <span>Correct — {currentRiddle.answer}.</span>
                       </div>
-                      <p className="text-[10px] text-emerald-400/90 font-semibold flex items-center gap-1">
-                        <Zap className="h-3 w-3 text-emerald-400 animate-pulse" />
-                        <span>Streak Active! Double Reward (+30 XP)</span>
-                      </p>
+                      <span className="font-mono tabular-nums text-[11px] font-medium shrink-0">
+                        +{streak > 1 ? 30 : 15} XP
+                      </span>
                     </div>
                   )}
 
                   {feedback === "incorrect" && (
-                    <div className="flex items-center gap-2 p-3.5 bg-red-500/10 border border-red-500/20 text-red-500 rounded-xl text-xs font-semibold">
-                      <span>Incorrect answer. Try again or check the hint details!</span>
+                    <div className="flex items-center gap-2 rounded-lg border border-destructive/25 bg-destructive/5 px-3.5 py-2.5 text-xs font-medium text-destructive">
+                      <AlertCircle className="h-4 w-4 shrink-0" />
+                      <span>Not quite. Try another answer or reveal the hint below.</span>
                     </div>
                   )}
 
                   {feedback !== "correct" ? (
-                    <form onSubmit={handleVerify} className="flex gap-2">
+                    <form onSubmit={handleVerify} className="flex items-center gap-2">
                       <input
                         type="text"
-                        placeholder="Type answer here..."
+                        placeholder="Type your answer…"
                         value={userInput}
                         onChange={(e) => setUserInput(e.target.value)}
-                        className="flex-1 rounded-xl border border-border bg-background px-4 py-2.5 text-sm text-foreground focus:border-primary/50 focus:ring-1 focus:ring-primary/20 focus:outline-none transition shadow-inner"
+                        className="flex-1 rounded-lg border border-border bg-background px-3.5 py-2.5 text-sm text-foreground placeholder:text-muted-foreground/70 focus:border-foreground/40 focus:outline-none transition"
                       />
                       <button
                         type="submit"
-                        className="bg-primary text-primary-foreground font-extrabold px-5 py-2.5 rounded-full text-xs hover:opacity-95 transition shadow-md shadow-primary/10 active:scale-[0.98]"
+                        className="rounded-full bg-primary text-primary-foreground px-5 py-2.5 text-xs font-semibold hover:opacity-90 transition cursor-pointer shrink-0"
                       >
-                        Verify
+                        Check
                       </button>
                     </form>
                   ) : (
-                    <div className="flex gap-2.5">
+                    <div className="flex flex-wrap items-center gap-2.5">
                       <button
                         type="button"
                         onClick={async () => {
@@ -612,41 +602,44 @@ function BrainTeasersPage() {
                                 student_id: u.user.id,
                                 title: `Riddle: ${currentRiddle.answer.toUpperCase()}`,
                                 subject: currentRiddle.subject,
-                                content: `# Concept: ${currentRiddle.answer.toUpperCase()}\n\n**Subject:** ${currentRiddle.subject}\n\n**Riddle Question:**\n> "${currentRiddle.question}"\n\n**Key Formula / Hint:**\n${currentRiddle.hints}\n\n*Saved from PureLearn Brain Teasers.*`,
+                                content: `# Concept: ${currentRiddle.answer.toUpperCase()}\n\n**Subject:** ${currentRiddle.subject}\n\n**Riddle Question:**\n> "${currentRiddle.question}"\n\n**Key Formula / Hint:**\n${currentRiddle.hints}\n\n*Saved from PureLearn Study Break.*`,
                                 is_ai_generated: false,
                               });
                               unlockBadge("knowledge_investor");
-                              toast.success("Riddle concept saved to Notes! +40 XP");
+                              toast.success("Concept saved to Notes!");
                             }
-                          } catch (e) {
+                          } catch {
                             toast.error("Could not save to notes.");
                           }
                         }}
-                        className="flex-1 min-h-[44px] rounded-full border border-border bg-background hover:bg-muted text-foreground text-xs font-bold transition flex items-center justify-center gap-1.5 cursor-pointer shadow-xs"
+                        className="inline-flex items-center justify-center gap-1.5 rounded-full border border-border bg-background px-4 py-2 text-xs font-medium text-foreground hover:bg-muted transition cursor-pointer"
                       >
-                        <BookmarkPlus className="h-3.5 w-3.5 text-primary" /> Save to Notes
+                        <BookmarkPlus className="h-3.5 w-3.5 text-muted-foreground" />
+                        Save to Notes
                       </button>
                       <button
                         type="button"
                         onClick={handleNext}
-                        className="flex-1 min-h-[44px] bg-emerald-500 text-white font-extrabold rounded-full text-xs hover:opacity-95 transition flex items-center justify-center gap-1.5 shadow-md shadow-emerald-500/10 cursor-pointer"
+                        className="inline-flex items-center justify-center gap-1.5 rounded-full bg-primary text-primary-foreground px-5 py-2 text-xs font-semibold hover:opacity-90 transition cursor-pointer"
                       >
-                        Next Riddle <ChevronRight className="h-4 w-4" />
+                        Next Riddle
+                        <ChevronRight className="h-3.5 w-3.5" />
                       </button>
                     </div>
                   )}
 
-                  <div className="pt-2">
+                  <div className="pt-1">
                     {showHint ? (
-                      <p className="text-[10px] text-amber-500 bg-amber-500/5 border border-amber-500/10 p-3 rounded-xl italic leading-relaxed">
-                        Hint: {currentRiddle.hints}
+                      <p className="text-xs text-muted-foreground bg-muted/40 border border-border/60 px-3.5 py-2.5 rounded-lg leading-relaxed">
+                        <span className="font-medium text-foreground">Hint:</span> {currentRiddle.hints}
                       </p>
                     ) : (
                       <button
+                        type="button"
                         onClick={() => setShowHint(true)}
-                        className="text-[10px] font-semibold text-muted-foreground hover:text-foreground underline underline-offset-2"
+                        className="text-xs font-medium text-muted-foreground hover:text-foreground transition cursor-pointer"
                       >
-                        Need a clue?
+                        Show hint
                       </button>
                     )}
                   </div>
@@ -654,218 +647,252 @@ function BrainTeasersPage() {
               </Card>
             )}
 
-            {/* 2. Memory Match Cards Card */}
+            {/* 2. Memory Match */}
             {activeTab === "memory" && (
-              <Card className="p-6 md:p-8 flex flex-col justify-between min-h-[460px] border border-border bg-background transition-all duration-350 hover:shadow-lg">
-                <div className="flex items-center justify-between border-b border-border/40 pb-3">
+              <Card className="p-6 sm:p-8 flex flex-col justify-between min-h-[420px]">
+                <div className="flex items-center justify-between gap-3 pb-4 border-b border-border/60">
                   <div>
-                    <h3 className="text-sm font-semibold text-foreground">Card Match Memory Break</h3>
-                    <p className="text-[11px] text-muted-foreground">Match the active scholar blocks. Rest your mind.</p>
+                    <h2 className="text-sm font-semibold text-foreground">Symbol Match</h2>
+                    <p className="text-xs text-muted-foreground mt-0.5">
+                      Pair matching Greek symbols to clear the board.
+                    </p>
                   </div>
-                  <div className="flex items-center gap-4 text-xs font-semibold">
-                    <span className="text-muted-foreground">Moves: {moves}</span>
+                  <div className="flex items-center gap-4 text-xs shrink-0">
+                    <span className="font-mono tabular-nums text-muted-foreground">
+                      Moves: <strong className="text-foreground font-medium">{moves}</strong>
+                    </span>
                     <button
+                      type="button"
                       onClick={initMemoryGame}
-                      className="flex items-center gap-1 text-primary hover:underline text-xs font-bold"
+                      className="inline-flex items-center gap-1.5 rounded-full border border-border bg-background px-3 py-1.5 text-xs font-medium text-foreground hover:bg-muted transition cursor-pointer"
                     >
-                      <RefreshCw className="h-3.5 w-3.5" /> Restart
+                      <RefreshCw className="h-3 w-3" />
+                      Reset
                     </button>
                   </div>
                 </div>
 
-                <div className="grid grid-cols-4 gap-4 my-8 max-w-xs mx-auto">
+                <div className="grid grid-cols-4 gap-3 my-8 max-w-[300px] mx-auto w-full">
                   {cards.map((card, idx) => {
                     const isFlipped = card.flipped || card.matched;
                     return (
-                      <div
+                      <button
                         key={card.id}
+                        type="button"
                         onClick={() => handleCardClick(idx)}
-                        className="w-16 h-20 perspective-1000 cursor-pointer"
+                        className="aspect-[4/5] w-full perspective-1000 cursor-pointer focus:outline-none"
+                        aria-label={isFlipped ? `Symbol ${card.symbol}` : "Hidden card"}
                       >
                         <div
-                          className="relative w-full h-full transform transition-transform duration-350 shadow-sm"
+                          className="relative w-full h-full transition-transform duration-300"
                           style={{
                             transform: isFlipped ? "rotateY(180deg)" : "rotateY(0deg)",
                             transformStyle: "preserve-3d",
                           }}
                         >
-                          {/* Card Front (Back face-down) */}
                           <div
-                            className="absolute inset-0 bg-elevated border border-border rounded-xl flex items-center justify-center text-muted-foreground hover:border-primary/40 transition-colors shadow-inner"
+                            className="absolute inset-0 rounded-lg border border-border bg-muted/40 hover:bg-muted/70 hover:border-foreground/25 flex items-center justify-center transition-colors"
                             style={{ backfaceVisibility: "hidden" }}
                           >
-                            <HelpCircle className="h-5 w-5 stroke-[2]" />
+                            <span className="h-1.5 w-1.5 rounded-full bg-muted-foreground/35" />
                           </div>
-                          {/* Card Back (Symbol face-up) */}
                           <div
-                            className={`absolute inset-0 rounded-xl flex items-center justify-center text-2xl rotate-y-180 shadow-md ${
-                              card.matched 
-                                ? "bg-emerald-500/10 border border-emerald-500/30 animate-pulse text-emerald-500" 
-                                : "bg-primary/5 border border-primary/20 text-primary"
+                            className={`absolute inset-0 rounded-lg border flex items-center justify-center text-xl font-medium rotate-y-180 ${
+                              card.matched
+                                ? "border-border/60 bg-muted/25 text-muted-foreground"
+                                : "border-foreground/25 bg-card text-foreground"
                             }`}
                             style={{ backfaceVisibility: "hidden" }}
                           >
                             {card.symbol}
                           </div>
                         </div>
-                      </div>
+                      </button>
                     );
                   })}
                 </div>
 
-                {cards.every((c) => c.matched) ? (
-                  <div className="text-center p-3 bg-emerald-500/10 border border-emerald-500/20 text-emerald-500 rounded-xl text-xs font-bold flex items-center justify-center gap-1.5">
-                    <Smile className="h-4 w-4" /> All Cards Cleared! +25 Scholar XP Awarded.
+                {cards.length > 0 && cards.every((c) => c.matched) ? (
+                  <div className="flex items-center justify-between rounded-lg border border-emerald-500/25 bg-emerald-500/5 px-3.5 py-2.5 text-xs font-medium text-emerald-600 dark:text-emerald-400">
+                    <span className="flex items-center gap-2">
+                      <CheckCircle2 className="h-4 w-4" />
+                      Board cleared in {moves} moves.
+                    </span>
+                    <span className="font-mono tabular-nums">+25 XP</span>
                   </div>
                 ) : (
-                  <div className="text-center text-[10px] text-muted-foreground italic">
-                    Rest your left brain for a few minutes. Visual breaks help encode information into long-term memory.
-                  </div>
+                  <p className="text-center text-xs text-muted-foreground">
+                    Short visual memory resets help consolidate recall between chapters.
+                  </p>
                 )}
               </Card>
             )}
 
-            {/* 3. Bubble Wrap Relaxer Card */}
+            {/* 3. Bubble Wrap */}
             {activeTab === "bubbles" && (
-              <Card className="p-6 md:p-8 flex flex-col justify-between min-h-[460px] border border-border bg-background transition-all duration-350 hover:shadow-lg">
-                <div className="flex items-center justify-between border-b border-border/40 pb-3">
+              <Card className="p-6 sm:p-8 flex flex-col justify-between min-h-[420px]">
+                <div className="flex items-center justify-between gap-3 pb-4 border-b border-border/60">
                   <div>
-                    <h3 className="text-sm font-semibold text-foreground">Sensory Bubble Popper</h3>
-                    <p className="text-[11px] text-muted-foreground">Pop colorful bubbles to ease study stress. Satisfaction guaranteed.</p>
+                    <h2 className="text-sm font-semibold text-foreground">Bubble Wrap</h2>
+                    <p className="text-xs text-muted-foreground mt-0.5">
+                      Tap or glide across bubbles to clear them.
+                    </p>
                   </div>
-                  <div className="flex items-center gap-4 text-xs font-semibold">
-                    <span className="text-muted-foreground">Popped: {poppedCount}</span>
+                  <div className="flex items-center gap-4 text-xs shrink-0">
+                    <span className="font-mono tabular-nums text-muted-foreground">
+                      Popped: <strong className="text-foreground font-medium">{poppedCount}</strong>
+                    </span>
                     <button
+                      type="button"
                       onClick={spawnBubbles}
-                      className="flex items-center gap-1 text-primary hover:underline text-xs font-bold"
+                      className="inline-flex items-center gap-1.5 rounded-full border border-border bg-background px-3 py-1.5 text-xs font-medium text-foreground hover:bg-muted transition cursor-pointer"
                     >
-                      <RefreshCw className="h-3.5 w-3.5" /> Respawn
+                      <RefreshCw className="h-3 w-3" />
+                      Refill
                     </button>
                   </div>
                 </div>
 
-                {/* Pop Canvas */}
-                <div className="flex-1 min-h-[280px] my-4 rounded-2xl border border-border/60 bg-elevated/10 relative overflow-hidden cursor-crosshair shadow-inner">
+                <div className="flex-1 min-h-[280px] my-5 rounded-xl border border-border bg-muted/20 relative overflow-hidden cursor-crosshair">
                   {bubbles.map((b) => (
                     <button
                       key={b.id}
+                      type="button"
                       onClick={() => handlePop(b.id)}
                       onMouseEnter={() => handlePop(b.id)}
-                      className="absolute rounded-full border border-white/20 transition-all duration-300 transform hover:scale-95 shadow-md flex items-center justify-center active:scale-75 cursor-pointer"
+                      aria-label="Pop bubble"
+                      className="absolute rounded-full border border-border/80 transition-transform duration-200 hover:scale-95 active:scale-75 cursor-pointer shadow-xs"
                       style={{
                         left: `${b.x}%`,
                         top: `${b.y}%`,
                         width: `${b.size}px`,
                         height: `${b.size}px`,
                         backgroundColor: b.color,
-                        backdropFilter: "blur(0.5px)",
                       }}
                     >
-                      <div className="w-1.5 h-1.5 bg-white/40 rounded-full absolute top-1.5 left-2" />
+                      <span className="block w-1.5 h-1.5 bg-background/60 rounded-full absolute top-2 left-2" />
                     </button>
                   ))}
                   {bubbles.length === 0 && (
-                    <div className="absolute inset-0 flex items-center justify-center text-xs text-muted-foreground italic animate-pulse">
-                      Spawning bubble wraps...
+                    <div className="absolute inset-0 flex items-center justify-center text-xs text-muted-foreground">
+                      Refilling canvas…
                     </div>
                   )}
                 </div>
 
-                <div className="text-center text-[10px] text-muted-foreground italic">
-                  Hover or tap bubbles quickly to pop them. Gain +5 XP every 10 pops!
-                </div>
+                <p className="text-center text-xs text-muted-foreground">
+                  +5 XP awarded for every 10 bubbles cleared.
+                </p>
               </Card>
             )}
 
-            {/* 4. Click Reflex Speed Game Card */}
+            {/* 4. Click Reflex */}
             {activeTab === "reflex" && (
-              <Card className="p-6 md:p-8 flex flex-col justify-between min-h-[460px] border border-border bg-background transition-all duration-350 hover:shadow-lg">
-                <div className="flex items-center justify-between border-b border-border/40 pb-3">
+              <Card className="p-6 sm:p-8 flex flex-col justify-between min-h-[420px]">
+                <div className="flex items-center justify-between gap-3 pb-4 border-b border-border/60">
                   <div>
-                    <h3 className="text-sm font-semibold text-foreground">Click Reflex Target</h3>
-                    <p className="text-[11px] text-muted-foreground">Click targets quickly. Enhance speed &amp; alertness.</p>
+                    <h2 className="text-sm font-semibold text-foreground">Click Reflex</h2>
+                    <p className="text-xs text-muted-foreground mt-0.5">
+                      15-second reaction speed drill.
+                    </p>
                   </div>
-                  <div className="flex items-center gap-3 text-xs font-semibold">
-                    <span className="text-muted-foreground flex items-center gap-1"><Trophy className="h-3.5 w-3.5 text-primary" /> Record: {reflexHighScore}</span>
-                    <span className="text-muted-foreground flex items-center gap-1"><Zap className="h-3.5 w-3.5 text-amber-500 animate-pulse" /> Hits: {reflexScore}</span>
+                  <div className="flex items-center gap-4 text-xs font-mono tabular-nums text-muted-foreground shrink-0">
+                    <span>
+                      Best: <strong className="text-foreground font-medium">{reflexHighScore}</strong>
+                    </span>
+                    <span>
+                      Hits: <strong className="text-foreground font-medium">{reflexScore}</strong>
+                    </span>
                   </div>
                 </div>
 
                 {isPlayingReflex ? (
-                  <div className="flex-1 min-h-[280px] my-4 rounded-2xl border border-primary/20 bg-primary/5 relative overflow-hidden shadow-inner">
-                    {/* Time indicator */}
-                    <div className="absolute top-3 right-3 bg-background border border-border px-3 py-1 rounded-xl text-xs font-extrabold flex items-center gap-1.5 shadow-sm">
-                      <Timer className="h-3.5 w-3.5 text-primary animate-pulse" /> {reflexTimeLeft}s remaining
+                  <div className="flex-1 min-h-[280px] my-5 rounded-xl border border-border bg-muted/20 relative overflow-hidden">
+                    <div className="absolute top-3 right-3 bg-card border border-border px-2.5 py-1 rounded-md text-xs font-mono tabular-nums font-medium text-foreground flex items-center gap-1.5">
+                      <Timer className="h-3.5 w-3.5 text-muted-foreground" />
+                      {reflexTimeLeft}s
                     </div>
 
-                    {/* Target button */}
                     <button
+                      type="button"
                       onClick={handleTargetClick}
-                      className="absolute rounded-full bg-primary hover:bg-primary/95 text-white flex items-center justify-center font-bold shadow-lg border-2 border-white/50 active:scale-90 transition-all select-none animate-ping-once cursor-pointer"
+                      aria-label="Hit target"
+                      className="absolute rounded-full bg-primary hover:opacity-90 text-primary-foreground flex items-center justify-center shadow-sm active:scale-90 transition-transform select-none cursor-pointer"
                       style={{
                         left: `${targetPos.x}%`,
                         top: `${targetPos.y}%`,
                         width: `${targetPos.size}px`,
                         height: `${targetPos.size}px`,
-                        fontSize: `${targetPos.size / 2.5}px`,
                       }}
                     >
-                      <Target className="w-6 h-6 text-primary stroke-[2.5]" />
+                      <Target className="w-4 h-4 stroke-[2]" />
                     </button>
                   </div>
                 ) : (
-                  <div className="flex-1 min-h-[280px] my-4 rounded-2xl border border-dashed border-border bg-elevated/20 flex flex-col items-center justify-center text-center p-6 gap-3">
-                    <div className="h-12 w-12 bg-primary/10 rounded-full flex items-center justify-center border border-primary/20 shadow-md">
-                      <Zap className="h-6 w-6 text-primary animate-pulse" />
-                    </div>
-                    <h4 className="text-sm font-bold text-foreground">Click Reflex Target Challenge</h4>
+                  <div className="flex-1 min-h-[280px] my-5 rounded-xl border border-border bg-muted/20 flex flex-col items-center justify-center text-center p-6 gap-3">
+                    <h3 className="text-sm font-semibold text-foreground">15-Second Reaction Drill</h3>
                     <p className="text-xs text-muted-foreground max-w-sm leading-relaxed">
-                      You have 15 seconds to click targets. Clicks scale target sizes dynamically. 10+ clicks reward +15 XP, 20+ clicks reward +30 XP!
+                      Click each target as quickly as it appears. Score 10+ for +15 XP, or 20+ for +30 XP.
                     </p>
                     <button
+                      type="button"
                       onClick={startReflexGame}
-                      className="mt-2 bg-primary text-primary-foreground font-extrabold px-6 py-2.5 rounded-full text-xs hover:opacity-95 transition flex items-center gap-1.5 shadow-md shadow-primary/10 active:scale-[0.98]"
+                      className="mt-1 inline-flex items-center gap-1.5 rounded-full bg-primary text-primary-foreground px-5 py-2 text-xs font-semibold hover:opacity-90 transition cursor-pointer"
                     >
-                      <Play className="h-3.5 w-3.5 fill-current" /> Begin Challenge
+                      <Play className="h-3.5 w-3.5 fill-current" />
+                      Start Drill
                     </button>
                   </div>
                 )}
 
-                <div className="text-center text-[10px] text-muted-foreground italic">
-                  Take a 15-second physical break to reset target reaction speed.
-                </div>
+                <p className="text-center text-xs text-muted-foreground">
+                  Quick motor resets sharpen attention before returning to problem sets.
+                </p>
               </Card>
             )}
 
-            {/* 5. Word Scramble Anagram Card */}
+            {/* 5. Word Scramble */}
             {activeTab === "scramble" && (
-              <Card className="p-6 md:p-8 flex flex-col justify-between min-h-[460px] border border-border bg-background transition-all duration-350 hover:shadow-lg">
-                <div className="flex items-center justify-between border-b border-border/40 pb-3">
+              <Card className="p-6 sm:p-8 flex flex-col justify-between min-h-[420px]">
+                <div className="flex items-center justify-between gap-3 pb-4 border-b border-border/60">
                   <div>
-                    <h3 className="text-sm font-semibold text-foreground">Word Scramble Anagrams</h3>
-                    <p className="text-[11px] text-muted-foreground">Unscramble standard english vocabulary. Keep it clear.</p>
-                  </div>
-                  <div className="text-xs font-semibold text-muted-foreground">
-                    Solved: {solvedScramblesCount} words
-                  </div>
-                </div>
-
-                <div className="my-6 text-center space-y-6 flex-1 flex flex-col justify-center">
-                  <div className="bg-primary/5 border border-primary/20 rounded-2xl p-6 inline-block min-w-[280px] sm:min-w-[340px] shadow-inner max-w-md mx-auto whitespace-nowrap overflow-hidden">
-                    <p className="text-xl sm:text-2xl md:text-3xl font-black tracking-[0.18em] text-primary uppercase select-none whitespace-nowrap">
-                      {scrambledWord}
+                    <h2 className="text-sm font-semibold text-foreground">Word Scramble</h2>
+                    <p className="text-xs text-muted-foreground mt-0.5">
+                      Rearrange the tiles into the original word.
                     </p>
                   </div>
+                  <span className="text-xs font-mono tabular-nums text-muted-foreground">
+                    Solved: <strong className="text-foreground font-medium">{solvedScramblesCount}</strong>
+                  </span>
+                </div>
 
-                  <div className="max-w-sm mx-auto space-y-4 w-full">
+                <div className="my-8 flex-1 flex flex-col items-center justify-center space-y-6">
+                  {/* Individual crisp letter tiles */}
+                  <div className="flex flex-wrap items-center justify-center gap-1.5 sm:gap-2">
+                    {scrambledWord.split("").map((letter, idx) => (
+                      <span
+                        key={`${letter}-${idx}`}
+                        className="inline-flex h-10 w-9 sm:h-11 sm:w-10 items-center justify-center rounded-lg border border-border bg-muted/35 font-mono text-base sm:text-lg font-semibold text-foreground select-none"
+                      >
+                        {letter}
+                      </span>
+                    ))}
+                  </div>
+
+                  <div className="max-w-sm w-full space-y-3">
                     {scrambleFeedback === "correct" && (
-                      <div className="p-3 bg-emerald-500/10 border border-emerald-500/20 text-emerald-500 rounded-xl text-xs font-bold flex items-center justify-center gap-1.5 animate-bounce">
-                        <CheckCircle2 className="h-4 w-4" /> Correct answer! (+15 XP Scholar score added)
+                      <div className="flex items-center justify-between rounded-lg border border-emerald-500/25 bg-emerald-500/5 px-3.5 py-2.5 text-xs font-medium text-emerald-600 dark:text-emerald-400">
+                        <span className="flex items-center gap-2">
+                          <CheckCircle2 className="h-4 w-4" />
+                          Correct — {currentScramble.word.toLowerCase()}.
+                        </span>
+                        <span className="font-mono tabular-nums">+15 XP</span>
                       </div>
                     )}
                     {scrambleFeedback === "incorrect" && (
-                      <div className="p-3 bg-amber-500/10 border border-amber-500/20 text-amber-600 dark:text-amber-400 rounded-xl text-xs font-bold flex items-center justify-center gap-1.5">
-                        <AlertCircle className="h-4 w-4" /> That is not quite it. Check definition and try again!
+                      <div className="flex items-center gap-2 rounded-lg border border-destructive/25 bg-destructive/5 px-3.5 py-2.5 text-xs font-medium text-destructive">
+                        <AlertCircle className="h-4 w-4 shrink-0" />
+                        <span>Not a match. Try again or view the definition.</span>
                       </div>
                     )}
 
@@ -873,186 +900,196 @@ function BrainTeasersPage() {
                       <form onSubmit={handleScrambleSubmit} className="flex gap-2">
                         <input
                           type="text"
-                          placeholder="Type unscrambled word..."
+                          placeholder="Type the word…"
                           value={scrambleGuess}
                           onChange={(e) => setScrambleGuess(e.target.value)}
-                          className="flex-1 rounded-xl border border-border bg-background px-4 py-2.5 text-sm text-foreground focus:border-primary/50 focus:ring-1 focus:ring-primary/20 focus:outline-none transition uppercase shadow-inner"
+                          className="flex-1 rounded-lg border border-border bg-background px-3.5 py-2.5 text-sm text-foreground placeholder:text-muted-foreground/70 focus:border-foreground/40 focus:outline-none transition uppercase"
                           autoFocus
                         />
                         <button
                           type="submit"
-                          className="bg-primary text-primary-foreground font-extrabold px-5 py-2.5 rounded-full text-xs hover:opacity-95 transition shrink-0 shadow-md shadow-primary/10"
+                          className="rounded-full bg-primary text-primary-foreground px-5 py-2.5 text-xs font-semibold hover:opacity-90 transition shrink-0 cursor-pointer"
                         >
-                          Guess
+                          Check
                         </button>
                       </form>
                     ) : (
                       <button
+                        type="button"
                         onClick={nextScrambleWord}
-                        className="w-full bg-emerald-500 text-white font-extrabold py-2.5 rounded-full text-xs hover:opacity-95 transition flex items-center justify-center gap-1.5 shadow-md"
+                        className="w-full inline-flex items-center justify-center gap-1.5 rounded-full bg-primary text-primary-foreground py-2.5 text-xs font-semibold hover:opacity-90 transition cursor-pointer"
                       >
-                        Next Word <ChevronRight className="h-4 w-4" />
+                        Next Word
+                        <ChevronRight className="h-3.5 w-3.5" />
                       </button>
                     )}
 
-                    {/* Hint section */}
-                    <div className="pt-2 text-left">
+                    <div className="pt-1 text-center">
                       {scrambleHintVisible ? (
-                        <p className="text-[10px] text-amber-500 bg-amber-500/5 border border-amber-500/10 p-3 rounded-xl italic leading-relaxed">
-                          Definition: {currentScramble.hint}
+                        <p className="text-left text-xs text-muted-foreground bg-muted/40 border border-border/60 px-3.5 py-2.5 rounded-lg leading-relaxed">
+                          <span className="font-medium text-foreground">Definition:</span> {currentScramble.hint}
                         </p>
                       ) : (
                         <button
                           type="button"
                           onClick={() => setScrambleHintVisible(true)}
-                          className="text-[10px] font-semibold text-muted-foreground hover:text-foreground underline underline-offset-2 flex items-center gap-1 mx-auto"
+                          className="inline-flex items-center gap-1.5 text-xs font-medium text-muted-foreground hover:text-foreground transition cursor-pointer"
                         >
-                          <Eye className="h-3.5 w-3.5" /> Reveal clues
+                          <Eye className="h-3.5 w-3.5" />
+                          Show definition
                         </button>
                       )}
                     </div>
                   </div>
                 </div>
 
-                <div className="text-center text-[10px] text-muted-foreground italic mt-auto">
-                  Tip: Challenge your vocabulary with standard english words.
-                </div>
+                <p className="text-center text-xs text-muted-foreground">
+                  Light lexical puzzles keep verbal recall sharp without draining focus.
+                </p>
               </Card>
             )}
 
-            {/* 6. Breathing Box Relaxation Card */}
+            {/* 6. Breathing Box */}
             {activeTab === "breathing" && (
-              <Card className="p-6 md:p-8 flex flex-col justify-between min-h-[460px] border border-border bg-background transition-all duration-350 hover:shadow-lg">
-                <div className="flex items-center justify-between border-b border-border/40 pb-3">
+              <Card className="p-6 sm:p-8 flex flex-col justify-between min-h-[420px]">
+                <div className="flex items-center justify-between gap-3 pb-4 border-b border-border/60">
                   <div>
-                    <h3 className="text-sm font-semibold text-foreground">Sensory Breathing Box</h3>
-                    <p className="text-[11px] text-muted-foreground">Follow the bubble to align your heart rate. Ease stress.</p>
+                    <h2 className="text-sm font-semibold text-foreground">Box Breathing</h2>
+                    <p className="text-xs text-muted-foreground mt-0.5">
+                      4-second paced rhythm to lower study stress.
+                    </p>
                   </div>
-                  <div className="text-xs font-semibold text-muted-foreground">
-                    Cycles: {breathingCycle}
-                  </div>
+                  <span className="text-xs font-mono tabular-nums text-muted-foreground">
+                    Cycle {breathingCycle}
+                  </span>
                 </div>
 
-                {/* Animated Breathing Container */}
-                <div className="flex-1 flex flex-col items-center justify-center my-6 gap-6">
+                <div className="flex-1 flex flex-col items-center justify-center my-8 gap-6">
                   <div className="relative flex items-center justify-center h-48 w-48">
-                    {/* Glowing background circles */}
-                    <div 
-                      className={`absolute rounded-full bg-primary/10 border border-primary/20 transition-all duration-[4000ms] ease-in-out ${
-                        breathingState === "inhale" ? "h-44 w-44 scale-100 opacity-100" :
-                        breathingState === "hold" ? "h-44 w-44 scale-105 opacity-80 animate-pulse" :
-                        "h-20 w-20 scale-75 opacity-40"
+                    <div
+                      className={`absolute rounded-full border border-foreground/15 bg-muted/35 transition-all duration-[4000ms] ease-in-out ${
+                        breathingState === "inhale"
+                          ? "h-44 w-44 opacity-100"
+                          : breathingState === "hold"
+                            ? "h-44 w-44 opacity-90"
+                            : "h-24 w-24 opacity-50"
                       }`}
                     />
-                    <div 
-                      className={`absolute rounded-full bg-primary/5 transition-all duration-[4000ms] ease-in-out ${
-                        breathingState === "inhale" ? "h-52 w-52 scale-105" :
-                        breathingState === "hold" ? "h-52 w-52 scale-110" :
-                        "h-28 w-28 scale-90"
+                    <div
+                      className={`absolute rounded-full border border-border/60 transition-all duration-[4000ms] ease-in-out ${
+                        breathingState === "inhale"
+                          ? "h-48 w-48 opacity-60"
+                          : breathingState === "hold"
+                            ? "h-48 w-48 opacity-40"
+                            : "h-28 w-28 opacity-20"
                       }`}
                     />
-                    
-                    {/* Text display */}
-                    <div className="z-10 text-center space-y-1">
-                      <p className="text-xl font-black text-foreground capitalize tracking-wide animate-pulse">
+
+                    <div className="relative z-10 text-center space-y-0.5">
+                      <p className="text-lg font-semibold text-foreground capitalize tracking-tight">
                         {breathingState}
                       </p>
-                      <p className="text-[10px] uppercase font-bold text-muted-foreground tracking-widest">
-                        {breathingState === "inhale" ? "Breathe In" :
-                         breathingState === "hold" ? "Hold Breath" : "Breathe Out"}
+                      <p className="text-[11px] font-mono text-muted-foreground">
+                        {breathingState === "inhale"
+                          ? "4s in"
+                          : breathingState === "hold"
+                            ? "4s hold"
+                            : "4s out"}
                       </p>
                     </div>
                   </div>
 
-                  <p className="text-xs text-muted-foreground text-center max-w-sm">
-                    Inhale for 4 seconds, hold for 4 seconds, and exhale for 4 seconds. Repeat sequence.
+                  <p className="text-xs text-muted-foreground text-center max-w-xs leading-relaxed">
+                    Inhale for 4 seconds, hold for 4 seconds, exhale for 4 seconds.
                   </p>
                 </div>
 
-                <div className="text-center text-[10px] text-muted-foreground italic">
-                  Resting the parasympathetic nervous system boosts long-term recall.
-                </div>
+                <p className="text-center text-xs text-muted-foreground">
+                  +10 XP awarded every 2 completed cycles.
+                </p>
               </Card>
             )}
-
           </div>
 
-          {/* Right Side: Scoreboard & Progress Tracking */}
-          <div className="w-full lg:w-72 shrink-0 flex flex-col space-y-4">
-            
-            {/* Trophy Scoreboard */}
-            <Card className="p-5 border border-primary/20 bg-elevated/40 flex flex-col items-center text-center shadow-inner relative overflow-hidden">
-              {/* Neon accent top glow */}
-              <div className="absolute top-0 left-0 right-0 h-1 bg-gradient-to-r from-primary/10 via-primary/50 to-primary/10" />
-              
-              <Trophy className="h-8 w-8 text-primary mb-3" />
-              <h3 className="text-xs font-bold uppercase tracking-wider text-muted-foreground">
-                Scholar Achievements
-              </h3>
-              <p className="text-2xl font-black text-foreground mt-2">{xp} XP</p>
-              <Pill className="bg-primary/10 border-primary/20 text-primary uppercase font-bold text-[9px] tracking-wider mt-2.5">
-                {xp >= 900 ? "Grandmaster" : xp >= 600 ? "Elite Scholar" : xp >= 300 ? "Junior Scholar" : "Novice Thinker"}
-              </Pill>
-              <p className="text-[10px] text-muted-foreground mt-1.5">
-                Rank: Level {Math.floor(xp / 300) + 1} Scholar
-              </p>
-
-              <div className="mt-4 pt-3 border-t border-border w-full text-left space-y-2 text-[10px] text-muted-foreground">
-                <div className="flex justify-between">
-                  <span>Riddles Solved:</span>
-                  <span className="font-bold text-foreground">
-                    {solvedIds.length} / {mockRiddles.length}
-                  </span>
+          {/* Right Sidebar: Session Stats & Riddle List */}
+          <aside className="lg:col-span-4 space-y-4">
+            <Card className="p-5">
+              <div className="flex items-baseline justify-between pb-3 border-b border-border/60">
+                <div>
+                  <p className="text-xs font-medium text-muted-foreground">Standing</p>
+                  <p className="text-sm font-semibold text-foreground mt-0.5">{rankLabel}</p>
                 </div>
-                <div className="flex justify-between">
-                  <span>Current Streak:</span>
-                  <span className="font-bold text-foreground">{streak} Days</span>
-                </div>
-                <div className="flex justify-between">
-                  <span>Reflex High Score:</span>
-                  <span className="font-bold text-foreground">{reflexHighScore} clicks</span>
-                </div>
-                <div className="flex justify-between">
-                  <span>Scrambles Solved:</span>
-                  <span className="font-bold text-foreground">{solvedScramblesCount} words</span>
-                </div>
+                <p className="text-xl font-semibold font-mono tabular-nums text-foreground">
+                  {xp} <span className="text-xs font-sans font-normal text-muted-foreground">XP</span>
+                </p>
               </div>
+
+              <dl className="mt-3.5 space-y-2.5 text-xs">
+                <div className="flex items-center justify-between">
+                  <dt className="text-muted-foreground">Riddles solved</dt>
+                  <dd className="font-mono tabular-nums font-medium text-foreground">
+                    {solvedIds.length} / {mockRiddles.length}
+                  </dd>
+                </div>
+                <div className="flex items-center justify-between">
+                  <dt className="text-muted-foreground">Active streak</dt>
+                  <dd className="font-mono tabular-nums font-medium text-foreground">
+                    {streak} {streak === 1 ? "day" : "days"}
+                  </dd>
+                </div>
+                <div className="flex items-center justify-between">
+                  <dt className="text-muted-foreground">Reflex best</dt>
+                  <dd className="font-mono tabular-nums font-medium text-foreground">
+                    {reflexHighScore}
+                  </dd>
+                </div>
+                <div className="flex items-center justify-between">
+                  <dt className="text-muted-foreground">Words unscrambled</dt>
+                  <dd className="font-mono tabular-nums font-medium text-foreground">
+                    {solvedScramblesCount}
+                  </dd>
+                </div>
+              </dl>
             </Card>
 
-            {/* Puzzle Directory / Riddle Selection List */}
             {activeTab === "riddles" && (
-              <Card className="p-5 flex-1 flex flex-col border border-border bg-background">
-                <h3 className="text-xs font-bold uppercase tracking-wider text-muted-foreground border-b border-border pb-2 flex items-center gap-1.5">
-                  <Gamepad2 className="h-3.5 w-3.5 text-primary" />
-                  Riddle Collection
+              <Card className="p-5">
+                <h3 className="text-xs font-semibold text-foreground pb-3 border-b border-border/60">
+                  Riddle Queue
                 </h3>
 
-                <div className="mt-3 flex-1 space-y-2 overflow-y-auto max-h-[220px]">
+                <div className="mt-2.5 space-y-1">
                   {mockRiddles.map((r, idx) => {
                     const active = idx === activeIdx;
                     const solved = solvedIds.includes(r.id);
                     return (
                       <button
                         key={r.id}
+                        type="button"
                         onClick={() => {
                           setActiveIdx(idx);
                           setUserInput("");
                           setFeedback("idle");
                           setShowHint(false);
                         }}
-                        className={`w-full flex items-center justify-between p-2.5 rounded-lg border text-left text-xs transition-all duration-200 ${
+                        className={`w-full flex items-center justify-between px-3 py-2 rounded-lg text-left text-xs transition cursor-pointer ${
                           active
-                            ? "border-primary bg-primary/5 text-foreground font-bold shadow-sm"
-                            : "border-border bg-background text-muted-foreground hover:bg-muted hover:text-foreground"
+                            ? "bg-muted text-foreground font-medium"
+                            : "text-muted-foreground hover:bg-muted/50 hover:text-foreground"
                         }`}
                       >
-                        <span>
-                          #{r.id} - {r.subject}
+                        <span className="truncate pr-2">
+                          <span className="font-mono tabular-nums text-muted-foreground mr-2">
+                            {idx + 1}.
+                          </span>
+                          {r.subject}
                         </span>
                         {solved ? (
-                          <span className="text-emerald-500 font-bold text-[10px]">✓ Done</span>
+                          <CheckCircle2 className="h-3.5 w-3.5 text-emerald-600 dark:text-emerald-400 shrink-0" />
                         ) : (
-                          <span className="text-muted-foreground text-[10px]">Play</span>
+                          <span className="text-[11px] text-muted-foreground/70 shrink-0">
+                            {active ? "Active" : "Open"}
+                          </span>
                         )}
                       </button>
                     );
@@ -1060,7 +1097,7 @@ function BrainTeasersPage() {
                 </div>
               </Card>
             )}
-          </div>
+          </aside>
         </div>
       </div>
     </AppShell>

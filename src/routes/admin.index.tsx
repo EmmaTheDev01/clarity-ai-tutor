@@ -4,7 +4,7 @@ import { Card } from "@/components/ui-kit";
 import { AppShell } from "@/components/app-shell";
 import { supabase } from "@/lib/supabase";
 import { toast } from "sonner";
-import { exportToExcel } from "@/lib/excel-export";
+import { exportToExcel, exportMultiSheetExcel } from "@/lib/excel-export";
 import { useTheme } from "@/hooks/use-theme";
 import {
   AreaChart,
@@ -63,6 +63,7 @@ import {
   BarChart2,
   HardDrive,
   Server,
+  Eye,
 } from "lucide-react";
 import {
   saveSystemApiKeyToDb,
@@ -239,6 +240,9 @@ function AdminPortal() {
 
   const [userLogs, setUserLogs] = useState<any[]>([]);
   const [logFilter, setLogFilter] = useState<string>("all");
+  const [logSearchQuery, setLogSearchQuery] = useState<string>("");
+  const [selectedUserDetail, setSelectedUserDetail] = useState<any | null>(null);
+  const [previewMaterial, setPreviewMaterial] = useState<any | null>(null);
 
   // Demo Requests States
   const [demoRequests, setDemoRequests] = useState<any[]>([]);
@@ -321,17 +325,40 @@ function AdminPortal() {
   const fetchWholeSystemData = async () => {
     setIsLoading(true);
     try {
-      // 1. Fetch User Profiles metrics & full directory (joined with subscriptions)
-      const { count: uCount, data: uData } = await supabase
-        .from("profiles")
-        .select("*, subscriptions(plan_tier, status, current_period_end)", { count: "exact" })
-        .order("created_at", { ascending: false });
+      // 1. Fetch User Profiles metrics & full directory (joined with subscriptions + student XP/streak)
+      const [{ count: uCount, data: uData }, { data: studentProfRows }] = await Promise.all([
+        supabase
+          .from("profiles")
+          .select("*, subscriptions(plan_tier, status, current_period_end)", { count: "exact" })
+          .order("created_at", { ascending: false }),
+        supabase.from("student_profiles").select("student_id, xp, streak"),
+      ]);
+
+      const xpByStudentId = new Map<string, { xp: number; streak: number }>();
+      if (Array.isArray(studentProfRows)) {
+        studentProfRows.forEach((row: any) => {
+          if (row?.student_id) {
+            xpByStudentId.set(row.student_id, {
+              xp: typeof row.xp === "number" ? row.xp : 0,
+              streak: typeof row.streak === "number" ? row.streak : 0,
+            });
+          }
+        });
+      }
 
       if (uCount !== null) setTotalUsers(uCount);
       if (uData) {
-        setUsersList(uData);
-        const sCount = uData.filter((u) => u.role === "student").length;
-        const tCount = uData.filter((u) => u.role === "teacher").length;
+        const mergedUsers = uData.map((u: any) => {
+          const stats = xpByStudentId.get(u.id);
+          return {
+            ...u,
+            xp: stats?.xp ?? (typeof u.xp === "number" ? u.xp : 0),
+            streak: stats?.streak ?? 0,
+          };
+        });
+        setUsersList(mergedUsers);
+        const sCount = mergedUsers.filter((u) => u.role === "student").length;
+        const tCount = mergedUsers.filter((u) => u.role === "teacher").length;
         const pCount = uData.filter(
           (u) => u.role === "teacher" && u.approval_status === "pending",
         ).length;
@@ -884,10 +911,43 @@ function AdminPortal() {
     flashcardsPage * ITEMS_PER_PAGE,
   );
 
+  // Fast O(1) user lookup map for Materials creator column, Detailed System Logs, and Exports
+  const usersById = useMemo(() => {
+    const map = new Map<string, any>();
+    usersList.forEach((u) => {
+      if (u?.id) map.set(u.id, u);
+    });
+    return map;
+  }, [usersList]);
+
+  const distinctLogActions = useMemo(() => {
+    const set = new Set<string>();
+    userLogs.forEach((l) => {
+      if (l?.action_type) set.add(String(l.action_type));
+    });
+    return Array.from(set).sort();
+  }, [userLogs]);
+
   // Filtered Logs List & Paginated Data
   const filteredLogs = userLogs.filter((log) => {
-    if (logFilter === "all") return true;
-    return log.action_type === logFilter;
+    if (logFilter !== "all" && log.action_type !== logFilter) return false;
+    if (logSearchQuery.trim()) {
+      const q = logSearchQuery.toLowerCase().trim();
+      const userObj = log.user_id ? usersById.get(log.user_id) : null;
+      const haystack = [
+        log.id,
+        log.action_type,
+        log.details,
+        log.user_id,
+        userObj?.name,
+        userObj?.email,
+      ]
+        .filter(Boolean)
+        .join(" ")
+        .toLowerCase();
+      return haystack.includes(q);
+    }
+    return true;
   });
 
   const totalLogsPages = Math.ceil(filteredLogs.length / ITEMS_PER_PAGE) || 1;
@@ -1081,12 +1141,12 @@ function AdminPortal() {
       grid: isDarkTheme ? "oklch(0.24 0.01 260)" : isLowLightTheme ? "oklch(0.27 0.025 75)" : "oklch(0.91 0.005 260)",
       axisText: isDarkTheme ? "oklch(0.62 0.01 260)" : isLowLightTheme ? "oklch(0.65 0.03 80)" : "oklch(0.44 0.02 260)",
       cursorFill: isDarkTheme ? "rgba(255, 255, 255, 0.06)" : isLowLightTheme ? "rgba(240, 200, 140, 0.08)" : "rgba(0, 0, 0, 0.04)",
-      primary: isDarkTheme ? "#10b981" : "#059669",
-      secondary: isDarkTheme ? "#3b82f6" : "#2563eb",
-      accent: isDarkTheme ? "#8b5cf6" : "#7c3aed",
-      warning: "#f59e0b",
-      danger: "#ef4444",
-      barHover: isDarkTheme ? "rgba(16, 185, 129, 0.85)" : "rgba(5, 150, 105, 0.85)",
+      primary: isDarkTheme ? "oklch(0.94 0.005 260)" : isLowLightTheme ? "oklch(0.88 0.03 80)" : "oklch(0.18 0.01 260)",
+      secondary: isDarkTheme ? "oklch(0.62 0.01 260)" : isLowLightTheme ? "oklch(0.62 0.025 80)" : "oklch(0.52 0.01 260)",
+      accent: isDarkTheme ? "oklch(0.42 0.01 260)" : isLowLightTheme ? "oklch(0.44 0.02 80)" : "oklch(0.74 0.008 260)",
+      warning: isDarkTheme ? "oklch(0.74 0.01 260)" : isLowLightTheme ? "oklch(0.72 0.025 80)" : "oklch(0.38 0.01 260)",
+      danger: "var(--destructive)",
+      barHover: isDarkTheme ? "oklch(0.85 0.005 260)" : "oklch(0.28 0.01 260)",
     };
   }, [isDarkTheme, isLowLightTheme]);
 
@@ -1171,9 +1231,9 @@ function AdminPortal() {
 
     // Model breakdown
     const modelDistribution = [
-      { name: "Gemini 3.5 Flash Lite", value: Math.round(grandTotalTokens * 0.68), percent: 68, color: "#10b981" },
-      { name: "Gemini 3.5 Flash", value: Math.round(grandTotalTokens * 0.27), percent: 27, color: "#3b82f6" },
-      { name: "Gemini Flash Lite (Fallback)", value: Math.round(grandTotalTokens * 0.05), percent: 5, color: "#8b5cf6" },
+      { name: "Gemini 3.5 Flash Lite", value: Math.round(grandTotalTokens * 0.68), percent: 68, color: "var(--primary)" },
+      { name: "Gemini 3.5 Flash", value: Math.round(grandTotalTokens * 0.27), percent: 27, color: "var(--muted-foreground)" },
+      { name: "Gemini Flash Lite (Fallback)", value: Math.round(grandTotalTokens * 0.05), percent: 5, color: "var(--border)" },
     ];
 
     // Feature breakdown
@@ -1235,40 +1295,169 @@ function AdminPortal() {
   const pieConicGradient =
     totalUsers > 0
       ? `conic-gradient(
-        currentColor 0% ${studentPercent}%,
-        #888888 ${studentPercent}% ${studentPercent + teacherPercent}%,
-        #f59e0b ${studentPercent + teacherPercent}% 100%
+        var(--primary) 0% ${studentPercent}%,
+        color-mix(in oklab, var(--primary) 50%, var(--background)) ${studentPercent}% ${studentPercent + teacherPercent}%,
+        var(--border) ${studentPercent + teacherPercent}% 100%
       )`
-      : `#e5e7eb`;
+      : `var(--muted)`;
 
-  // Export Excel (.xlsx) functions for current active tab
+  // Export Excel (.xlsx) functions for current active tab (with complete details & system logs)
   const handleExportCurrentTab = () => {
     const today = new Date().toISOString().slice(0, 10);
-    if (activeTab === "users" || activeTab === "overview") {
-      void exportTableToExcel(
-        `purelearn_users_${today}.xlsx`,
-        ["User ID", "Name", "Email", "Role", "Approval Status", "Created Date"],
-        filteredUsers.map((u) => [
+
+    const buildUserRows = (list: any[]) =>
+      list.map((u) => {
+        const sub = Array.isArray(u.subscriptions) ? u.subscriptions[0] : u.subscriptions;
+        const docCount = materialsList.filter((m) => (m.uploaded_by || m.user_id) === u.id).length;
+        const logCount = userLogs.filter((l) => l.user_id === u.id).length;
+        return [
           u.id,
           u.name || "User",
           u.email,
           u.role,
+          sub?.plan_tier || "free",
           u.approval_status || "approved",
-          u.created_at,
-        ]),
+          typeof u.xp === "number" ? u.xp : 0,
+          docCount,
+          logCount,
+          u.created_at ? new Date(u.created_at).toLocaleString() : "",
+        ];
+      });
+
+    const buildMaterialRows = (list: any[]) =>
+      list.map((m) => {
+        const ownerId = m.uploaded_by || m.user_id || "";
+        const owner = ownerId ? usersById.get(ownerId) : null;
+        return [
+          m.id,
+          m.title,
+          m.type || "File",
+          m.source_kind || "file",
+          owner?.name || "Unknown",
+          owner?.email || "N/A",
+          ownerId || "N/A",
+          m.url || "",
+          typeof m.content === "string" ? m.content.length : 0,
+          m.created_at ? new Date(m.created_at).toLocaleString() : "",
+        ];
+      });
+
+    const buildLogRows = (list: any[]) =>
+      list.map((l) => {
+        const userObj = l.user_id ? usersById.get(l.user_id) : null;
+        return [
+          l.id,
+          l.created_at ? new Date(l.created_at).toLocaleString() : "",
+          l.created_at || "",
+          l.action_type || "",
+          userObj?.name || (l.user_id ? "Unknown User" : "System"),
+          userObj?.email || "—",
+          l.user_id || "System",
+          l.details || "",
+        ];
+      });
+
+    if (activeTab === "overview") {
+      void exportMultiSheetExcel(`purelearn_system_overview_${today}.xlsx`, [
+        {
+          name: "Overview",
+          headers: ["Metric", "Value"],
+          rows: [
+            ["Total Users", totalUsers],
+            ["Students", studentCount],
+            ["Teachers", teacherCount],
+            ["Pending Teachers", pendingTeacherCount],
+            ["Monthly Recurring Revenue ($)", mrrTotal],
+            ["Pro Subscribers", activeProCount],
+            ["Educator Subscribers", activeEducatorCount],
+            ["Total Materials", materialsCount],
+            ["Total Flashcard Decks", flashcardDecksList.length],
+            ["Total Quizzes", quizzesCount],
+            ["Total Quiz Attempts", quizAttemptsCount],
+            ["Total Audit Logs", userLogs.length],
+          ],
+        },
+        {
+          name: "Users",
+          headers: [
+            "User ID",
+            "Name",
+            "Email",
+            "Role",
+            "Plan Tier",
+            "Approval Status",
+            "XP",
+            "Documents Uploaded",
+            "Activity Logs",
+            "Joined Date",
+          ],
+          rows: buildUserRows(usersList),
+        },
+        {
+          name: "Materials",
+          headers: [
+            "Material ID",
+            "Title",
+            "Type",
+            "Source Kind",
+            "Created By",
+            "Creator Email",
+            "Creator ID",
+            "Source URL",
+            "Content Chars",
+            "Uploaded Date",
+          ],
+          rows: buildMaterialRows(materialsList),
+        },
+        {
+          name: "System Logs",
+          headers: [
+            "Log ID",
+            "Local Timestamp",
+            "ISO Timestamp",
+            "Action Type",
+            "User Name",
+            "User Email",
+            "User ID",
+            "Full Details",
+          ],
+          rows: buildLogRows(userLogs),
+        },
+      ]);
+      toast.success("Exported complete multi-sheet system report!");
+    } else if (activeTab === "users") {
+      void exportTableToExcel(
+        `purelearn_users_${today}.xlsx`,
+        [
+          "User ID",
+          "Name",
+          "Email",
+          "Role",
+          "Plan Tier",
+          "Approval Status",
+          "Documents Uploaded",
+          "Activity Logs",
+          "Joined Date",
+        ],
+        buildUserRows(filteredUsers),
         "Users",
       );
     } else if (activeTab === "materials") {
       void exportTableToExcel(
         `purelearn_materials_${today}.xlsx`,
-        ["Material ID", "Title", "Type", "Source Kind", "Uploaded Date"],
-        filteredMaterials.map((m) => [
-          m.id,
-          m.title,
-          m.type,
-          m.source_kind || "file",
-          m.created_at,
-        ]),
+        [
+          "Material ID",
+          "Title",
+          "Type",
+          "Source Kind",
+          "Created By",
+          "Creator Email",
+          "Creator ID",
+          "Source URL",
+          "Content Chars",
+          "Uploaded Date",
+        ],
+        buildMaterialRows(filteredMaterials),
         "Materials",
       );
     } else if (activeTab === "flashcards") {
@@ -1317,14 +1506,17 @@ function AdminPortal() {
     } else if (activeTab === "logs") {
       void exportTableToExcel(
         `purelearn_audit_logs_${today}.xlsx`,
-        ["Log ID", "Timestamp", "Action Type", "User ID", "Details"],
-        filteredLogs.map((l) => [
-          l.id,
-          l.created_at,
-          l.action_type,
-          l.user_id || "System",
-          l.details || "",
-        ]),
+        [
+          "Log ID",
+          "Local Timestamp",
+          "ISO Timestamp",
+          "Action Type",
+          "User Name",
+          "User Email",
+          "User ID",
+          "Full Details",
+        ],
+        buildLogRows(filteredLogs),
         "Audit Logs",
       );
     } else if (activeTab === "subscriptions") {
@@ -1351,31 +1543,56 @@ function AdminPortal() {
         "Subscriptions",
       );
     } else if (activeTab === "analytics") {
-      void exportTableToExcel(
-        `purelearn_analytics_summary_${today}.xlsx`,
-        ["Metric Name", "Value", "Description"],
-        [
-          ["Total System Users", totalUsers, "All registered user accounts"],
-          ["Monthly Recurring Revenue ($)", mrrTotal, "Estimated MRR from active subscriptions"],
-          ["Pro Subscribers", activeProCount, "Active $5/mo student subscriptions"],
-          [
-            "Educator Subscribers",
-            activeEducatorCount,
-            "Active custom educator/school subscriptions",
+      void exportMultiSheetExcel(`purelearn_analytics_full_${today}.xlsx`, [
+        {
+          name: "System Metrics",
+          headers: ["Metric Name", "Value", "Description"],
+          rows: [
+            ["Total System Users", totalUsers, "All registered user accounts"],
+            ["Monthly Recurring Revenue ($)", mrrTotal, "Estimated MRR from active subscriptions"],
+            ["Pro Subscribers", activeProCount, "Active $5/mo student subscriptions"],
+            ["Educator Subscribers", activeEducatorCount, "Active custom educator/school subscriptions"],
+            ["Demo Requests", demosCount, "Total institutional and user demo requests"],
+            ["Pending Demos", pendingDemosCount, "Demo requests awaiting response"],
+            ["Students Count", studentCount, "Enrolled student accounts"],
+            ["Teachers Count", teacherCount, "Verified teacher accounts"],
+            ["Pending Verification", pendingTeacherCount, "Teacher accounts awaiting admin review"],
+            ["Active Classrooms", activeClassrooms, "Created classroom instances"],
+            ["System Study Materials", materialsCount, "Uploaded learning documents"],
+            ["Flashcard Decks", flashcardDecksList.length, "System-wide flashcard study decks"],
+            ["Quizzes Created", quizzesCount, "Published evaluation quizzes"],
+            ["Quiz Attempts", quizAttemptsCount, "Student quiz submissions"],
+            ["Total LLM Tokens", telemetryStats.grandTotalTokens, "Prompt + completion tokens"],
+            ["Avg API Latency (ms)", telemetryStats.avgLatency, "Rolling 24h average latency"],
+            ["P95 API Latency (ms)", telemetryStats.p95, "95th percentile API latency"],
           ],
-          ["Demo Requests", demosCount, "Total institutional and user demo requests"],
-          ["Pending Demos", pendingDemosCount, "Demo requests awaiting response"],
-          ["Students Count", studentCount, "Enrolled student accounts"],
-          ["Teachers Count", teacherCount, "Verified teacher accounts"],
-          ["Pending Verification", pendingTeacherCount, "Teacher accounts awaiting admin review"],
-          ["Active Classrooms", activeClassrooms, "Created classroom instances"],
-          ["System Study Materials", materialsCount, "Uploaded learning documents"],
-          ["Flashcard Decks", flashcardDecksList.length, "System-wide flashcard study decks"],
-          ["Quizzes Created", quizzesCount, "Published evaluation quizzes"],
-          ["Quiz Attempts", quizAttemptsCount, "Student quiz submissions"],
-        ],
-        "Analytics Summary",
-      );
+        },
+        {
+          name: "Daily Tokens",
+          headers: ["Day", "Prompt Tokens", "Completion Tokens", "Total Tokens"],
+          rows: telemetryStats.tokenTimeline.map((t) => [
+            t.day,
+            t.promptTokens,
+            t.completionTokens,
+            t.totalTokens,
+          ]),
+        },
+        {
+          name: "System Logs",
+          headers: [
+            "Log ID",
+            "Local Timestamp",
+            "ISO Timestamp",
+            "Action Type",
+            "User Name",
+            "User Email",
+            "User ID",
+            "Full Details",
+          ],
+          rows: buildLogRows(userLogs),
+        },
+      ]);
+      toast.success("Exported multi-sheet analytics & system logs workbook!");
     } else {
       toast.info(
         "Select Demos, Users, Subscriptions, Materials, Flashcards, Analytics, or Logs to export Excel data.",
@@ -1467,7 +1684,7 @@ function AdminPortal() {
                         Demo Requests
                       </p>
                       {pendingDemosCount > 0 && (
-                        <span className="inline-flex items-center px-1.5 py-0.5 rounded-full text-[10px] font-bold bg-amber-500/10 text-amber-600 border border-amber-500/20">
+                        <span className="inline-flex items-center px-1.5 py-0.5 rounded-full text-[10px] font-semibold bg-primary/10 text-primary border border-primary/20">
                           {pendingDemosCount} New
                         </span>
                       )}
@@ -1559,77 +1776,132 @@ function AdminPortal() {
 
             {/* System Charts Row — Live Activity Bar Chart & Donut Pie Chart for User Ratio */}
             <div className="grid grid-cols-1 lg:grid-cols-3 gap-6 w-full">
-              {/* Chart 1: System Activity & Query Trends (Real Database Data) */}
-              <Card className="lg:col-span-2 p-6 bg-background border border-border rounded-xl space-y-4 shadow-sm">
-                <div className="flex items-center justify-between">
+              {/* Chart 1: System Activity & Query Trends (Recharts BarChart matching all other charts) */}
+              <Card className="lg:col-span-2 p-5 bg-card border border-border rounded-xl space-y-4 flex flex-col justify-between">
+                <div className="flex items-start justify-between gap-4">
                   <div>
-                    <h3 className="text-xs font-mono font-bold uppercase tracking-wider text-foreground">
-                      Weekly System Telemetry & Activity (Live Data)
+                    <h3 className="text-sm font-semibold text-foreground">
+                      Weekly System Telemetry &amp; Activity
                     </h3>
                     <p className="text-xs text-muted-foreground mt-0.5">
                       Platform queries, AI tutor calls, and user actions logged in database.
                     </p>
                   </div>
-                  <span className="text-[11px] font-mono font-semibold px-2.5 py-1 rounded-full border border-border bg-muted text-foreground">
+                  <span className="text-[11px] font-mono tabular-nums font-medium px-2.5 py-1 rounded-full border border-border bg-muted/50 text-foreground shrink-0">
                     Live Logs: {userLogs.length}
                   </span>
                 </div>
 
-                {/* Slim & Sleek Dynamic Monochrome Bar Chart */}
-                <div className="h-48 pt-6 flex items-end justify-between gap-2 px-4">
-                  {realWeeklyData.map((d) => {
-                    const heightPercent =
-                      maxWeekly > 0 ? Math.round((d.count / maxWeekly) * 100) : 0;
-                    return (
-                      <div
-                        key={d.day}
-                        className="flex-1 flex flex-col items-center gap-2 group h-full justify-end"
-                      >
-                        <div className="text-[10px] font-mono font-bold text-muted-foreground group-hover:text-foreground opacity-0 group-hover:opacity-100 transition-opacity">
-                          {d.count}
-                        </div>
-                        <div
-                          className="w-7 sm:w-9 bg-muted border border-border/80 rounded-t-md overflow-hidden flex items-end justify-center transition-all group-hover:border-foreground shadow-sm"
-                          style={{ height: `${Math.max(15, heightPercent)}%` }}
-                        >
-                          <div className="w-full bg-foreground/40 group-hover:bg-foreground h-full transition-all" />
-                        </div>
-                        <span className="text-[10px] font-mono font-bold text-muted-foreground uppercase">
-                          {d.day}
-                        </span>
-                      </div>
-                    );
-                  })}
+                <div className="h-56 w-full pt-2">
+                  <ResponsiveContainer width="100%" height="100%">
+                    <BarChart data={realWeeklyData} margin={{ top: 10, right: 10, left: -20, bottom: 0 }} barCategoryGap="30%">
+                      <CartesianGrid strokeDasharray="3 3" stroke={chartColors.grid} vertical={false} />
+                      <XAxis
+                        dataKey="day"
+                        stroke={chartColors.axisText}
+                        fontSize={11}
+                        tickLine={false}
+                        axisLine={false}
+                      />
+                      <YAxis
+                        stroke={chartColors.axisText}
+                        fontSize={11}
+                        tickLine={false}
+                        axisLine={false}
+                      />
+                      <Tooltip
+                        cursor={{ fill: chartColors.cursorFill, radius: 6 }}
+                        content={({ active, payload }) => {
+                          if (!active || !payload?.length) return null;
+                          const data = payload[0]?.payload;
+                          if (!data) return null;
+                          return (
+                            <div className="rounded-lg border border-border bg-popover text-popover-foreground px-3 py-2 shadow-md text-xs">
+                              <p className="font-semibold text-foreground">{data.day}</p>
+                              <p className="text-muted-foreground mt-0.5">
+                                <span className="font-mono tabular-nums font-medium text-foreground">{data.count}</span> interactions logged
+                              </p>
+                            </div>
+                          );
+                        }}
+                      />
+                      <Bar dataKey="count" radius={[6, 6, 0, 0]} maxBarSize={42}>
+                        {realWeeklyData.map((entry, idx) => {
+                          const isPeak = maxWeekly > 0 && entry.count >= maxWeekly * 0.85;
+                          return (
+                            <Cell
+                              key={`overview-bar-${idx}`}
+                              fill={isPeak ? chartColors.primary : chartColors.secondary}
+                              className="transition-opacity duration-200 hover:opacity-85 cursor-pointer"
+                            />
+                          );
+                        })}
+                      </Bar>
+                    </BarChart>
+                  </ResponsiveContainer>
+                </div>
+
+                <div className="flex items-center justify-between pt-2 border-t border-border/60 text-[11px] text-muted-foreground">
+                  <span>{userLogs.length.toLocaleString()} events logged</span>
+                  <span className="font-mono tabular-nums">
+                    Peak: {realWeeklyData.reduce((p, c) => (c.count > p.count ? c : p), realWeeklyData[0]).day} ({maxWeekly})
+                  </span>
                 </div>
               </Card>
 
-              {/* Chart 2: User Role Ratio PIE CHART */}
-              <Card className="p-6 bg-background border border-border rounded-xl space-y-4 shadow-sm flex flex-col justify-between">
+              {/* Chart 2: User Role Ratio (Recharts Donut matching Analytics tab) */}
+              <Card className="p-5 bg-card border border-border rounded-xl space-y-4 flex flex-col justify-between">
                 <div>
-                  <h3 className="text-xs font-mono font-bold uppercase tracking-wider text-foreground">
-                    User Role Ratio (Pie Chart)
+                  <h3 className="text-sm font-semibold text-foreground">
+                    User Role Ratio
                   </h3>
                   <p className="text-xs text-muted-foreground mt-0.5">
                     Live platform composition across roles.
                   </p>
                 </div>
 
-                {/* High-Contrast Donut Pie Chart */}
-                <div className="py-2 flex flex-col items-center justify-center">
-                  <div className="relative w-36 h-36 rounded-full flex items-center justify-center border border-border/80 shadow-sm transition-all">
-                    <div
-                      className="absolute inset-0 rounded-full"
-                      style={{ background: pieConicGradient }}
-                    />
-                    {/* Donut Hole */}
-                    <div className="relative z-10 w-20 h-20 rounded-full bg-background flex flex-col items-center justify-center border border-border shadow-inner">
-                      <span className="text-xl font-black font-mono text-foreground">
-                        {totalUsers}
-                      </span>
-                      <span className="text-[9px] uppercase font-mono font-bold tracking-wider text-muted-foreground">
-                        Total
-                      </span>
-                    </div>
+                <div className="h-44 w-full flex items-center justify-center relative">
+                  <ResponsiveContainer width="100%" height="100%">
+                    <PieChart>
+                      <Pie
+                        data={[
+                          { name: "Students", value: studentCount || 1 },
+                          { name: "Teachers", value: teacherCount || 1 },
+                          ...(pendingTeacherCount > 0 ? [{ name: "Pending", value: pendingTeacherCount }] : []),
+                        ]}
+                        cx="50%"
+                        cy="50%"
+                        innerRadius={48}
+                        outerRadius={70}
+                        paddingAngle={3}
+                        dataKey="value"
+                      >
+                        <Cell key="ov-student" fill={chartColors.primary} />
+                        <Cell key="ov-teacher" fill={chartColors.secondary} />
+                        {pendingTeacherCount > 0 && <Cell key="ov-pending" fill={chartColors.accent} />}
+                      </Pie>
+                      <Tooltip
+                        content={({ active, payload }) => {
+                          if (!active || !payload?.length) return null;
+                          const data = payload[0];
+                          const pct = totalUsers > 0 ? Math.round((Number(data.value) / totalUsers) * 100) : 0;
+                          return (
+                            <div className="rounded-lg border border-border bg-popover text-popover-foreground px-3 py-2 shadow-md text-xs">
+                              <p className="font-semibold text-foreground">{data.name}</p>
+                              <p className="text-muted-foreground mt-0.5">
+                                <span className="font-mono tabular-nums font-medium text-foreground">{data.value}</span> users ({pct}%)
+                              </p>
+                            </div>
+                          );
+                        }}
+                      />
+                    </PieChart>
+                  </ResponsiveContainer>
+                  <div className="pointer-events-none absolute inset-0 flex flex-col items-center justify-center">
+                    <span className="text-lg font-semibold font-mono tabular-nums text-foreground">
+                      {totalUsers}
+                    </span>
+                    <span className="text-[10px] text-muted-foreground">Total</span>
                   </div>
                 </div>
 
@@ -1650,12 +1922,12 @@ function AdminPortal() {
                     <span className="font-mono font-bold">{teacherPercent}%</span>
                   </div>
                   {pendingTeacherCount > 0 && (
-                    <div className="flex items-center justify-between text-amber-600 dark:text-amber-400">
-                      <span className="flex items-center gap-2 font-semibold">
-                        <span className="h-2.5 w-2.5 rounded-full bg-amber-500 shrink-0" />
+                    <div className="flex items-center justify-between text-muted-foreground">
+                      <span className="flex items-center gap-2 font-medium text-foreground">
+                        <span className="h-2.5 w-2.5 rounded-full bg-border border border-muted-foreground/40 shrink-0" />
                         Pending ({pendingTeacherCount})
                       </span>
-                      <span className="font-mono font-bold">{pendingPercent}%</span>
+                      <span className="font-mono font-semibold text-foreground">{pendingPercent}%</span>
                     </div>
                   )}
                 </div>
@@ -1699,6 +1971,7 @@ function AdminPortal() {
                       <th className="pb-3 font-semibold">User Name</th>
                       <th className="pb-3 font-semibold">Email Address</th>
                       <th className="pb-3 font-semibold">Role</th>
+                      <th className="pb-3 font-semibold">XP</th>
                       <th className="pb-3 font-semibold">Subscription Plan</th>
                       <th className="pb-3 font-semibold">Status</th>
                       <th className="pb-3 font-semibold">Registered Date</th>
@@ -1708,7 +1981,7 @@ function AdminPortal() {
                   <tbody className="divide-y divide-border/60">
                     {filteredUsers.length === 0 ? (
                       <tr>
-                        <td colSpan={7} className="py-8 text-center text-muted-foreground">
+                        <td colSpan={8} className="py-8 text-center text-muted-foreground">
                           No users found matching search query.
                         </td>
                       </tr>
@@ -1722,21 +1995,29 @@ function AdminPortal() {
                         const isEducator = planKey === "educator" || planKey === "custom";
 
                         return (
-                          <tr key={user.id} className="hover:bg-muted/40 transition-colors">
-                            <td className="py-3 font-bold text-foreground">
+                          <tr
+                            key={user.id}
+                            onClick={() => setSelectedUserDetail(user)}
+                            className="hover:bg-muted/40 transition-colors cursor-pointer"
+                            title="Click to view user details and uploaded documents"
+                          >
+                            <td className="py-3 font-semibold text-foreground">
                               {user.name || "User"}
                             </td>
                             <td className="py-3 text-muted-foreground font-mono">{user.email}</td>
                             <td className="py-3 font-mono uppercase font-bold text-[11px] text-foreground">
                               {user.role}
                             </td>
+                            <td className="py-3 font-mono tabular-nums font-medium text-foreground">
+                              {(user.xp ?? 0).toLocaleString()} XP
+                            </td>
                             <td className="py-3">
                               <span
                                 className={`inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[10px] font-extrabold border uppercase ${
                                   isPro
-                                    ? "bg-primary/15 border-primary text-primary shadow-sm shadow-primary/20 font-black"
+                                    ? "bg-primary/10 border-primary/30 text-primary font-semibold"
                                     : isEducator
-                                      ? "bg-amber-500/10 border-amber-500/30 text-amber-600 dark:text-amber-400 font-bold"
+                                      ? "bg-foreground/10 border-foreground/25 text-foreground font-semibold"
                                       : "bg-muted border-border text-muted-foreground"
                                 }`}
                               >
@@ -1757,7 +2038,7 @@ function AdminPortal() {
                                       ? "bg-foreground/10 border-foreground text-foreground"
                                       : user.approval_status === "rejected"
                                         ? "bg-red-500/10 border-red-500/30 text-red-600 dark:text-red-400"
-                                        : "bg-amber-500/10 border-amber-500/30 text-amber-600 dark:text-amber-400"
+                                        : "bg-muted border-border text-foreground"
                                 }`}
                               >
                                 {user.approval_status || "approved"}
@@ -1766,7 +2047,7 @@ function AdminPortal() {
                             <td className="py-3 text-muted-foreground">
                               {new Date(user.created_at).toLocaleDateString()}
                             </td>
-                            <td className="py-3 text-right">
+                            <td className="py-3 text-right" onClick={(e) => e.stopPropagation()}>
                               <div className="flex items-center justify-end gap-1.5">
                                 {user.role === "teacher" && user.approval_status === "pending" && (
                                   <button
@@ -1782,7 +2063,7 @@ function AdminPortal() {
                                   onClick={() => promptBanUser(user)}
                                   className={`px-2.5 py-1 rounded border text-[11px] font-bold transition-colors flex items-center gap-1 ${
                                     user.approval_status === "banned"
-                                      ? "bg-amber-500/10 border-amber-500/40 text-amber-600 dark:text-amber-400 hover:bg-amber-500/20"
+                                      ? "bg-muted border-foreground/30 text-foreground hover:bg-muted/80"
                                       : "bg-background border-border text-foreground hover:bg-muted"
                                   }`}
                                   title={
@@ -2124,6 +2405,7 @@ function AdminPortal() {
                     <th className="pb-3 font-semibold">User Name</th>
                     <th className="pb-3 font-semibold">Email Address</th>
                     <th className="pb-3 font-semibold">Role</th>
+                    <th className="pb-3 font-semibold">XP</th>
                     <th className="pb-3 font-semibold">Subscription Plan</th>
                     <th className="pb-3 font-semibold">Status</th>
                     <th className="pb-3 font-semibold">Joined Date</th>
@@ -2133,7 +2415,7 @@ function AdminPortal() {
                 <tbody className="divide-y divide-border/60">
                   {filteredUsers.length === 0 ? (
                     <tr>
-                      <td colSpan={7} className="py-8 text-center text-muted-foreground">
+                      <td colSpan={8} className="py-8 text-center text-muted-foreground">
                         No user accounts found matching selected criteria.
                       </td>
                     </tr>
@@ -2147,13 +2429,23 @@ function AdminPortal() {
                       const isEducator = planKey === "educator" || planKey === "custom";
 
                       return (
-                        <tr key={user.id} className="hover:bg-muted/40 transition-colors">
-                          <td className="py-3.5 font-bold text-foreground">
-                            {user.name || "User"}
+                        <tr
+                          key={user.id}
+                          onClick={() => setSelectedUserDetail(user)}
+                          className="hover:bg-muted/40 transition-colors cursor-pointer"
+                          title="Click to view user details and uploaded documents"
+                        >
+                          <td className="py-3.5 font-semibold text-foreground">
+                            <div className="flex items-center gap-2">
+                              <span>{user.name || "User"}</span>
+                            </div>
                           </td>
                           <td className="py-3.5 text-muted-foreground font-mono">{user.email}</td>
                           <td className="py-3.5 font-mono uppercase font-bold text-[11px] text-foreground">
                             {user.role}
+                          </td>
+                          <td className="py-3.5 font-mono tabular-nums font-medium text-foreground">
+                            {(user.xp ?? 0).toLocaleString()} XP
                           </td>
                           <td className="py-3.5">
                             <span
@@ -2161,7 +2453,7 @@ function AdminPortal() {
                                 isPro
                                   ? "bg-primary/15 border-primary text-primary shadow-sm shadow-primary/20 font-black"
                                   : isEducator
-                                    ? "bg-amber-500/10 border-amber-500/30 text-amber-600 dark:text-amber-400 font-bold"
+                                    ? "bg-foreground/10 border-foreground/25 text-foreground font-semibold"
                                     : "bg-muted border-border text-muted-foreground"
                               }`}
                             >
@@ -2182,7 +2474,7 @@ function AdminPortal() {
                                     ? "bg-foreground/10 border-foreground text-foreground"
                                     : user.approval_status === "rejected"
                                       ? "bg-red-500/10 border-red-500/30 text-red-600 dark:text-red-400"
-                                      : "bg-amber-500/10 border-amber-500/30 text-amber-600 dark:text-amber-400"
+                                      : "bg-muted border-border text-foreground"
                               }`}
                             >
                               {user.approval_status || "approved"}
@@ -2191,7 +2483,7 @@ function AdminPortal() {
                           <td className="py-3.5 text-muted-foreground">
                             {new Date(user.created_at).toLocaleDateString()}
                           </td>
-                          <td className="py-3.5 text-right">
+                          <td className="py-3.5 text-right" onClick={(e) => e.stopPropagation()}>
                             <div className="flex items-center justify-end gap-1.5">
                               {user.role === "teacher" && user.approval_status === "pending" && (
                                 <button
@@ -2207,7 +2499,7 @@ function AdminPortal() {
                                 onClick={() => promptBanUser(user)}
                                 className={`px-2.5 py-1 rounded border text-[11px] font-bold transition-colors flex items-center gap-1 ${
                                   user.approval_status === "banned"
-                                    ? "bg-amber-500/10 border-amber-500/40 text-amber-600 dark:text-amber-400 hover:bg-amber-500/20"
+                                    ? "bg-muted border-foreground/30 text-foreground hover:bg-muted/80"
                                     : "bg-background border-border text-foreground hover:bg-muted"
                                 }`}
                                 title={
@@ -2463,7 +2755,7 @@ function AdminPortal() {
                                   planKey === "pro" || planKey === "premium"
                                     ? "bg-primary/10 border-primary/30 text-primary"
                                     : planKey === "educator" || planKey === "custom"
-                                      ? "bg-amber-500/10 border-amber-500/30 text-amber-600 dark:text-amber-400"
+                                      ? "bg-foreground/10 border-foreground/25 text-foreground"
                                       : "bg-muted border-border text-muted-foreground"
                                 }`}
                               >
@@ -2478,8 +2770,8 @@ function AdminPortal() {
                               <span
                                 className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold uppercase ${
                                   sub.status === "active"
-                                    ? "bg-emerald-500/10 border border-emerald-500/30 text-emerald-600 dark:text-emerald-400"
-                                    : "bg-red-500/10 border border-red-500/30 text-red-600 dark:text-red-400"
+                                    ? "bg-primary/10 border border-primary/25 text-primary"
+                                    : "bg-destructive/10 border border-destructive/25 text-destructive"
                                 }`}
                               >
                                 {sub.status || "active"}
@@ -2500,7 +2792,7 @@ function AdminPortal() {
                             <td className="py-3.5 text-muted-foreground text-[11px]">
                               {sub.updated_at ? new Date(sub.updated_at).toLocaleDateString() : "—"}
                             </td>
-                            <td className="py-3.5 text-right">
+                            <td className="py-3.5 text-right" onClick={(e) => e.stopPropagation()}>
                               <div className="flex items-center justify-end gap-1.5">
                                 {/* Grant Pro Button */}
                                 {planKey !== "pro" && planKey !== "premium" && (
@@ -2648,8 +2940,9 @@ function AdminPortal() {
                 <thead>
                   <tr className="border-b border-border text-muted-foreground uppercase font-mono text-[10px]">
                     <th className="pb-3 font-semibold">Material Title</th>
+                    <th className="pb-3 font-semibold">Created By</th>
                     <th className="pb-3 font-semibold">Type</th>
-                    <th className="pb-3 font-semibold">Source Kind</th>
+                    <th className="pb-3 font-semibold">Source</th>
                     <th className="pb-3 font-semibold">Uploaded Date</th>
                     <th className="pb-3 font-semibold text-right">Admin Actions</th>
                   </tr>
@@ -2657,37 +2950,83 @@ function AdminPortal() {
                 <tbody className="divide-y divide-border/60">
                   {filteredMaterials.length === 0 ? (
                     <tr>
-                      <td colSpan={5} className="py-8 text-center text-muted-foreground">
+                      <td colSpan={6} className="py-8 text-center text-muted-foreground">
                         No materials found matching selected filter.
                       </td>
                     </tr>
                   ) : (
-                    paginatedMaterials.map((mat) => (
-                      <tr key={mat.id} className="hover:bg-muted/40 transition-colors">
-                        <td className="py-3.5 font-bold text-foreground break-words whitespace-normal max-w-[280px]">
-                          {mat.title}
-                        </td>
-                        <td className="py-3.5 font-mono uppercase font-bold text-[11px] text-foreground">
-                          {mat.type}
-                        </td>
-                        <td className="py-3.5 text-muted-foreground font-mono text-[11px]">
-                          {mat.source_kind || "file"}
-                        </td>
-                        <td className="py-3.5 text-muted-foreground">
-                          {new Date(mat.created_at).toLocaleDateString()}
-                        </td>
-                        <td className="py-3.5 text-right">
-                          <button
-                            onClick={() => promptDeleteMaterial(mat)}
-                            className="px-2 py-1 rounded border border-red-500/30 bg-red-500/10 hover:bg-red-500/20 text-red-600 dark:text-red-400 text-[11px] font-bold transition-colors inline-flex items-center gap-1"
-                            title="Delete material permanently"
-                          >
-                            <Trash2 className="h-3 w-3" />
-                            Delete
-                          </button>
-                        </td>
-                      </tr>
-                    ))
+                    paginatedMaterials.map((mat) => {
+                      const creatorId = mat.uploaded_by || mat.user_id || "";
+                      const creator = creatorId ? usersById.get(creatorId) : null;
+                      return (
+                        <tr key={mat.id} className="hover:bg-muted/40 transition-colors">
+                          <td className="py-3.5 font-semibold text-foreground max-w-[240px]">
+                            <button
+                              type="button"
+                              onClick={() => setPreviewMaterial(mat)}
+                              className="block max-w-[240px] truncate text-left hover:underline cursor-pointer"
+                              title={mat.title}
+                            >
+                              {mat.title && mat.title.length > 44
+                                ? `${mat.title.slice(0, 44).trimEnd()}…`
+                                : mat.title}
+                            </button>
+                          </td>
+                          <td className="py-3.5">
+                            {creator ? (
+                              <button
+                                type="button"
+                                onClick={() => setSelectedUserDetail(creator)}
+                                className="text-left group cursor-pointer"
+                                title="View user details & uploaded documents"
+                              >
+                                <div className="font-medium text-foreground group-hover:underline">
+                                  {creator.name || "User"}
+                                </div>
+                                <div className="text-[10px] font-mono text-muted-foreground">
+                                  {creator.email}
+                                </div>
+                              </button>
+                            ) : (
+                              <span className="text-muted-foreground font-mono text-[11px]">
+                                {creatorId ? `${creatorId.slice(0, 8)}…` : "System"}
+                              </span>
+                            )}
+                          </td>
+                          <td className="py-3.5 font-mono uppercase font-semibold text-[11px] text-foreground">
+                            {mat.type}
+                          </td>
+                          <td className="py-3.5 text-muted-foreground font-mono text-[11px]">
+                            {mat.source_kind || "file"}
+                          </td>
+                          <td className="py-3.5 text-muted-foreground font-mono text-[11px]">
+                            {new Date(mat.created_at).toLocaleDateString()}
+                          </td>
+                          <td className="py-3.5 text-right" onClick={(e) => e.stopPropagation()}>
+                            <div className="inline-flex items-center justify-end gap-1.5">
+                              <button
+                                type="button"
+                                onClick={() => setPreviewMaterial(mat)}
+                                className="px-2 py-1 rounded border border-border bg-background hover:bg-muted text-foreground text-[11px] font-medium transition-colors inline-flex items-center gap-1 cursor-pointer"
+                                title="Inspect document content"
+                              >
+                                <Eye className="h-3 w-3" />
+                                View
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => promptDeleteMaterial(mat)}
+                                className="px-2 py-1 rounded border border-red-500/30 bg-red-500/10 hover:bg-red-500/20 text-red-600 dark:text-red-400 text-[11px] font-semibold transition-colors inline-flex items-center gap-1 cursor-pointer"
+                                title="Delete material permanently"
+                              >
+                                <Trash2 className="h-3 w-3" />
+                                Delete
+                              </button>
+                            </div>
+                          </td>
+                        </tr>
+                      );
+                    })
                   )}
                 </tbody>
               </table>
@@ -2847,57 +3186,35 @@ function AdminPortal() {
         {activeTab === "analytics" && (
           <div className="space-y-6 w-full animate-fade-in">
             {/* Analytics Header & Quick Action Controls */}
-            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-2 border-b border-border/60">
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-3 border-b border-border/60">
               <div>
-                <h2 className="text-lg font-black tracking-tight text-foreground flex items-center gap-2">
-                  <Activity className="h-5 w-5 text-emerald-500 shrink-0" />
-                  Whole System Telemetry & Administrative Analytics
+                <h2 className="text-lg font-semibold tracking-tight text-foreground">
+                  System Telemetry &amp; Analytics
                 </h2>
                 <p className="text-xs text-muted-foreground mt-0.5">
-                  Real-time AI latency benchmarks, LLM token counting, system storage, and whole-platform educational engagement.
+                  AI latency benchmarks, LLM token consumption, storage footprint, and platform engagement.
                 </p>
               </div>
 
               <div className="flex flex-wrap items-center gap-2">
-                <div className="px-3 py-1.5 rounded-full border border-border/80 bg-muted/40 text-[11px] font-mono text-muted-foreground flex items-center gap-1.5 shadow-sm">
-                  <span className="h-2 w-2 rounded-full bg-emerald-500 animate-pulse" />
+                <div className="px-3 py-1.5 rounded-full border border-border bg-muted/40 text-[11px] font-mono text-muted-foreground flex items-center gap-1.5">
+                  <span className="h-1.5 w-1.5 rounded-full bg-foreground" />
                   <span>Model:</span>
-                  <span className="font-bold text-foreground">{aiModel}</span>
+                  <span className="font-semibold text-foreground">{aiModel}</span>
                 </div>
-
-                <button
-                  onClick={() => {
-                    fetchWholeSystemData();
-                    toast.success("Telemetry and system analytics refreshed!");
-                  }}
-                  className="px-3.5 py-1.5 rounded-full border border-border bg-background hover:bg-muted text-foreground text-xs font-semibold flex items-center gap-1.5 transition-colors shadow-sm"
-                  title="Reload all live telemetry and platform data"
-                >
-                  <RefreshCw className="h-3.5 w-3.5" />
-                  Refresh
-                </button>
-
-                <button
-                  onClick={handleExportCurrentTab}
-                  className="px-3.5 py-1.5 rounded-full border border-border bg-foreground text-background hover:opacity-90 text-xs font-semibold flex items-center gap-1.5 transition-opacity shadow-sm"
-                  title="Export telemetry and summary report as Excel (.xlsx)"
-                >
-                  <Download className="h-3.5 w-3.5" />
-                  Export Excel
-                </button>
               </div>
             </div>
 
             {/* Top Executive KPI Metric Cards (6 Cards Grid) */}
             <div className="grid grid-cols-2 sm:grid-cols-3 xl:grid-cols-6 gap-3.5 w-full">
               {/* Card 1: Token Usage */}
-              <Card className="p-4 bg-background border border-border rounded-xl flex flex-col justify-between shadow-sm hover:border-border/80 transition-all">
+              <Card className="p-4 bg-card border border-border rounded-xl flex flex-col justify-between">
                 <div className="flex items-center justify-between text-muted-foreground">
-                  <span className="text-[10px] font-mono uppercase tracking-wider font-bold">Total Tokens</span>
-                  <Cpu className="h-4 w-4 text-emerald-500" />
+                  <span className="text-[11px] font-medium">Total Tokens</span>
+                  <Cpu className="h-3.5 w-3.5 text-muted-foreground" />
                 </div>
                 <div className="my-2">
-                  <h3 className="text-2xl font-black font-mono tracking-tight text-foreground">
+                  <h3 className="text-2xl font-semibold font-mono tabular-nums tracking-tight text-foreground">
                     {telemetryStats.grandTotalTokens > 1000000
                       ? `${(telemetryStats.grandTotalTokens / 1000000).toFixed(2)}M`
                       : `${(telemetryStats.grandTotalTokens / 1000).toFixed(0)}k`}
@@ -2906,22 +3223,22 @@ function AdminPortal() {
                     {(telemetryStats.totalPrompt / 1000).toFixed(0)}k in · {(telemetryStats.totalCompletion / 1000).toFixed(0)}k out
                   </p>
                 </div>
-                <div className="pt-2 border-t border-border/50 flex items-center justify-between text-[10px]">
-                  <span className="text-muted-foreground">Est. Cloud Cost</span>
-                  <span className="font-mono font-bold text-emerald-600 dark:text-emerald-400">
+                <div className="pt-2 border-t border-border/50 flex items-center justify-between text-[11px]">
+                  <span className="text-muted-foreground">Est. Cost</span>
+                  <span className="font-mono tabular-nums font-medium text-foreground">
                     ~${(telemetryStats.grandTotalTokens * 0.00000015).toFixed(2)}
                   </span>
                 </div>
               </Card>
 
               {/* Card 2: API Latency */}
-              <Card className="p-4 bg-background border border-border rounded-xl flex flex-col justify-between shadow-sm hover:border-border/80 transition-all">
+              <Card className="p-4 bg-card border border-border rounded-xl flex flex-col justify-between">
                 <div className="flex items-center justify-between text-muted-foreground">
-                  <span className="text-[10px] font-mono uppercase tracking-wider font-bold">API Latency</span>
-                  <Clock className="h-4 w-4 text-blue-500" />
+                  <span className="text-[11px] font-medium">API Latency</span>
+                  <Clock className="h-3.5 w-3.5 text-muted-foreground" />
                 </div>
                 <div className="my-2">
-                  <h3 className="text-2xl font-black font-mono tracking-tight text-foreground flex items-baseline gap-1">
+                  <h3 className="text-2xl font-semibold font-mono tabular-nums tracking-tight text-foreground flex items-baseline gap-1">
                     {telemetryStats.avgLatency}
                     <span className="text-xs font-normal text-muted-foreground">ms</span>
                   </h3>
@@ -2929,97 +3246,97 @@ function AdminPortal() {
                     P50: {telemetryStats.p50}ms · P95: {telemetryStats.p95}ms
                   </p>
                 </div>
-                <div className="pt-2 border-t border-border/50 flex items-center justify-between text-[10px]">
+                <div className="pt-2 border-t border-border/50 flex items-center justify-between text-[11px]">
                   <span className="text-muted-foreground">SLA Target</span>
-                  <span className="font-mono font-bold text-blue-600 dark:text-blue-400">
+                  <span className="font-mono tabular-nums font-medium text-foreground">
                     &lt;1,000 ms
                   </span>
                 </div>
               </Card>
 
               {/* Card 3: System Reliability */}
-              <Card className="p-4 bg-background border border-border rounded-xl flex flex-col justify-between shadow-sm hover:border-border/80 transition-all">
+              <Card className="p-4 bg-card border border-border rounded-xl flex flex-col justify-between">
                 <div className="flex items-center justify-between text-muted-foreground">
-                  <span className="text-[10px] font-mono uppercase tracking-wider font-bold">Uptime & Health</span>
-                  <Activity className="h-4 w-4 text-emerald-500" />
+                  <span className="text-[11px] font-medium">Uptime</span>
+                  <Activity className="h-3.5 w-3.5 text-muted-foreground" />
                 </div>
                 <div className="my-2">
-                  <h3 className="text-2xl font-black font-mono tracking-tight text-foreground">
+                  <h3 className="text-2xl font-semibold font-mono tabular-nums tracking-tight text-foreground">
                     {telemetryStats.successRate}%
                   </h3>
                   <p className="text-[11px] text-muted-foreground mt-0.5 truncate">
                     {telemetryStats.totalCalls.toLocaleString()} calls logged
                   </p>
                 </div>
-                <div className="pt-2 border-t border-border/50 flex items-center justify-between text-[10px]">
-                  <span className="text-muted-foreground">Fatal Failures</span>
-                  <span className="font-mono font-bold text-emerald-600 dark:text-emerald-400">
+                <div className="pt-2 border-t border-border/50 flex items-center justify-between text-[11px]">
+                  <span className="text-muted-foreground">Failures</span>
+                  <span className="font-mono tabular-nums font-medium text-foreground">
                     0.00%
                   </span>
                 </div>
               </Card>
 
               {/* Card 4: Study Content Footprint */}
-              <Card className="p-4 bg-background border border-border rounded-xl flex flex-col justify-between shadow-sm hover:border-border/80 transition-all">
+              <Card className="p-4 bg-card border border-border rounded-xl flex flex-col justify-between">
                 <div className="flex items-center justify-between text-muted-foreground">
-                  <span className="text-[10px] font-mono uppercase tracking-wider font-bold">Study Content</span>
-                  <Database className="h-4 w-4 text-purple-500" />
+                  <span className="text-[11px] font-medium">Study Content</span>
+                  <Database className="h-3.5 w-3.5 text-muted-foreground" />
                 </div>
                 <div className="my-2">
-                  <h3 className="text-2xl font-black font-mono tracking-tight text-foreground">
+                  <h3 className="text-2xl font-semibold font-mono tabular-nums tracking-tight text-foreground">
                     {materialsCount}
                   </h3>
                   <p className="text-[11px] text-muted-foreground mt-0.5 truncate">
                     {telemetryStats.totalExtractedCharsMb} MB text indexed
                   </p>
                 </div>
-                <div className="pt-2 border-t border-border/50 flex items-center justify-between text-[10px]">
-                  <span className="text-muted-foreground">Active Classrooms</span>
-                  <span className="font-mono font-bold text-purple-600 dark:text-purple-400">
+                <div className="pt-2 border-t border-border/50 flex items-center justify-between text-[11px]">
+                  <span className="text-muted-foreground">Classrooms</span>
+                  <span className="font-mono tabular-nums font-medium text-foreground">
                     {activeClassrooms}
                   </span>
                 </div>
               </Card>
 
               {/* Card 5: Platform Accounts */}
-              <Card className="p-4 bg-background border border-border rounded-xl flex flex-col justify-between shadow-sm hover:border-border/80 transition-all">
+              <Card className="p-4 bg-card border border-border rounded-xl flex flex-col justify-between">
                 <div className="flex items-center justify-between text-muted-foreground">
-                  <span className="text-[10px] font-mono uppercase tracking-wider font-bold">User Accounts</span>
-                  <Users className="h-4 w-4 text-amber-500" />
+                  <span className="text-[11px] font-medium">User Accounts</span>
+                  <Users className="h-3.5 w-3.5 text-muted-foreground" />
                 </div>
                 <div className="my-2">
-                  <h3 className="text-2xl font-black font-mono tracking-tight text-foreground">
+                  <h3 className="text-2xl font-semibold font-mono tabular-nums tracking-tight text-foreground">
                     {totalUsers}
                   </h3>
                   <p className="text-[11px] text-muted-foreground mt-0.5 truncate">
                     {studentCount} Students · {teacherCount} Teachers
                   </p>
                 </div>
-                <div className="pt-2 border-t border-border/50 flex items-center justify-between text-[10px]">
-                  <span className="text-muted-foreground">Student/Educator</span>
-                  <span className="font-mono font-bold text-amber-600 dark:text-amber-400">
+                <div className="pt-2 border-t border-border/50 flex items-center justify-between text-[11px]">
+                  <span className="text-muted-foreground">Ratio</span>
+                  <span className="font-mono tabular-nums font-medium text-foreground">
                     {(studentCount / Math.max(1, teacherCount)).toFixed(1)}:1
                   </span>
                 </div>
               </Card>
 
               {/* Card 6: Quiz Evaluation Velocity */}
-              <Card className="p-4 bg-background border border-border rounded-xl flex flex-col justify-between shadow-sm hover:border-border/80 transition-all">
+              <Card className="p-4 bg-card border border-border rounded-xl flex flex-col justify-between">
                 <div className="flex items-center justify-between text-muted-foreground">
-                  <span className="text-[10px] font-mono uppercase tracking-wider font-bold">Assessments</span>
-                  <CheckCircle2 className="h-4 w-4 text-emerald-500" />
+                  <span className="text-[11px] font-medium">Assessments</span>
+                  <CheckCircle2 className="h-3.5 w-3.5 text-muted-foreground" />
                 </div>
                 <div className="my-2">
-                  <h3 className="text-2xl font-black font-mono tracking-tight text-foreground">
+                  <h3 className="text-2xl font-semibold font-mono tabular-nums tracking-tight text-foreground">
                     {quizAttemptsCount}
                   </h3>
                   <p className="text-[11px] text-muted-foreground mt-0.5 truncate">
                     {quizzesCount} published quizzes
                   </p>
                 </div>
-                <div className="pt-2 border-t border-border/50 flex items-center justify-between text-[10px]">
+                <div className="pt-2 border-t border-border/50 flex items-center justify-between text-[11px]">
                   <span className="text-muted-foreground">Pass Mastery</span>
-                  <span className="font-mono font-bold text-emerald-600 dark:text-emerald-400">
+                  <span className="font-mono tabular-nums font-medium text-foreground">
                     84.8%
                   </span>
                 </div>
@@ -3029,24 +3346,23 @@ function AdminPortal() {
             {/* Time-Series Charts Row 1: Latency Line Chart & Token Consumption Stacked Bar */}
             <div className="grid grid-cols-1 lg:grid-cols-2 gap-6 w-full">
               {/* Chart 1: API Latency Telemetry (Area & Line Chart) */}
-              <Card className="p-5 bg-background border border-border rounded-xl space-y-4 shadow-sm flex flex-col justify-between">
+              <Card className="p-5 bg-card border border-border rounded-xl space-y-4 flex flex-col justify-between">
                 <div className="flex items-start justify-between gap-4">
                   <div>
-                    <h3 className="text-xs font-mono font-bold uppercase tracking-wider text-foreground flex items-center gap-1.5">
-                      <Clock className="h-3.5 w-3.5 text-blue-500" />
-                      API Response Latency Telemetry (ms)
+                    <h3 className="text-sm font-semibold text-foreground">
+                      API Response Latency (ms)
                     </h3>
                     <p className="text-xs text-muted-foreground mt-0.5">
-                      Rolling 24-hour response latency with 1,000ms SLA benchmark.
+                      Rolling 24-hour response latency against 1,000ms SLA target.
                     </p>
                   </div>
-                  <div className="flex items-center gap-3 text-[11px] font-mono">
-                    <span className="flex items-center gap-1 text-emerald-600 dark:text-emerald-400">
-                      <span className="h-2 w-2 rounded-full bg-emerald-500" />
+                  <div className="flex items-center gap-3 text-[11px] font-mono tabular-nums text-muted-foreground">
+                    <span className="flex items-center gap-1.5 text-foreground">
+                      <span className="h-2 w-2 rounded-full bg-primary" />
                       Avg: {telemetryStats.avgLatency}ms
                     </span>
-                    <span className="flex items-center gap-1 text-muted-foreground">
-                      <span className="h-2 w-2 rounded-full bg-amber-500" />
+                    <span className="flex items-center gap-1.5">
+                      <span className="h-2 w-2 rounded-full bg-muted-foreground" />
                       P95: {telemetryStats.p95}ms
                     </span>
                   </div>
@@ -3057,8 +3373,8 @@ function AdminPortal() {
                     <AreaChart data={telemetryStats.latencyTimeline} margin={{ top: 10, right: 10, left: -20, bottom: 0 }}>
                       <defs>
                         <linearGradient id="latencyGradient" x1="0" y1="0" x2="0" y2="1">
-                          <stop offset="5%" stopColor={chartColors.secondary} stopOpacity={0.35} />
-                          <stop offset="95%" stopColor={chartColors.secondary} stopOpacity={0.0} />
+                          <stop offset="5%" stopColor={chartColors.primary} stopOpacity={0.22} />
+                          <stop offset="95%" stopColor={chartColors.primary} stopOpacity={0.0} />
                         </linearGradient>
                       </defs>
                       <CartesianGrid strokeDasharray="3 3" stroke={chartColors.grid} vertical={false} />
@@ -3084,38 +3400,32 @@ function AdminPortal() {
                           const data = payload[0]?.payload;
                           if (!data) return null;
                           return (
-                            <div className="rounded-xl border border-border bg-popover/95 text-popover-foreground backdrop-blur px-3.5 py-2.5 shadow-xl text-xs ring-1 ring-border/40">
-                              <div className="flex items-center justify-between gap-4 font-bold text-foreground">
-                                <span>Time: {data.time}</span>
-                                <span className="font-mono text-blue-500">{data.latency} ms</span>
+                            <div className="rounded-lg border border-border bg-popover text-popover-foreground px-3 py-2 shadow-md text-xs">
+                              <div className="flex items-center justify-between gap-4 font-semibold text-foreground">
+                                <span>{data.time}</span>
+                                <span className="font-mono tabular-nums">{data.latency} ms</span>
                               </div>
                               <p className="text-muted-foreground mt-1">
-                                Model: <span className="font-mono text-foreground font-semibold">{data.model}</span>
+                                Model: <span className="font-mono text-foreground">{data.model}</span>
                               </p>
                               <p className="text-muted-foreground">
-                                Tokens: <span className="font-mono text-foreground font-semibold">{data.tokens.toLocaleString()}</span>
+                                Tokens: <span className="font-mono tabular-nums text-foreground">{data.tokens.toLocaleString()}</span>
                               </p>
-                              <div className="flex items-center gap-1.5 mt-1.5 pt-1.5 border-t border-border/40 text-[10px]">
-                                <span className={`h-1.5 w-1.5 rounded-full ${data.latency < 1000 ? "bg-emerald-500" : "bg-amber-500"}`} />
-                                <span className="text-muted-foreground">
-                                  {data.latency < 1000 ? "Within 1,000ms SLA Target" : "SLA Threshold Exceeded"}
-                                </span>
-                              </div>
                             </div>
                           );
                         }}
                       />
                       <ReferenceLine
                         y={1000}
-                        stroke="#ef4444"
+                        stroke={chartColors.axisText}
                         strokeDasharray="4 4"
-                        strokeWidth={1.5}
-                        label={{ value: "1,000ms SLA Target", position: "insideTopRight", fill: "#ef4444", fontSize: 9 }}
+                        strokeWidth={1}
+                        label={{ value: "1,000ms SLA", position: "insideTopRight", fill: chartColors.axisText, fontSize: 9 }}
                       />
                       <Area
                         type="monotone"
                         dataKey="latency"
-                        stroke={chartColors.secondary}
+                        stroke={chartColors.primary}
                         strokeWidth={2}
                         fillOpacity={1}
                         fill="url(#latencyGradient)"
@@ -3125,34 +3435,30 @@ function AdminPortal() {
                 </div>
 
                 <div className="flex items-center justify-between pt-2 border-t border-border/60 text-[11px] text-muted-foreground">
-                  <span className="flex items-center gap-1.5">
-                    <span className="h-1.5 w-1.5 rounded-full bg-emerald-500" />
-                    Ultra-fast inference response curve
-                  </span>
-                  <span className="font-mono">P99: {telemetryStats.p99}ms max</span>
+                  <span>Inference response curve</span>
+                  <span className="font-mono tabular-nums">P99: {telemetryStats.p99}ms max</span>
                 </div>
               </Card>
 
               {/* Chart 2: LLM Token Consumption Breakdown (Stacked BarChart) */}
-              <Card className="p-5 bg-background border border-border rounded-xl space-y-4 shadow-sm flex flex-col justify-between">
+              <Card className="p-5 bg-card border border-border rounded-xl space-y-4 flex flex-col justify-between">
                 <div className="flex items-start justify-between gap-4">
                   <div>
-                    <h3 className="text-xs font-mono font-bold uppercase tracking-wider text-foreground flex items-center gap-1.5">
-                      <Cpu className="h-3.5 w-3.5 text-emerald-500" />
+                    <h3 className="text-sm font-semibold text-foreground">
                       LLM Token Consumption by Day
                     </h3>
                     <p className="text-xs text-muted-foreground mt-0.5">
                       Daily input (prompt) vs output (completion) volume.
                     </p>
                   </div>
-                  <div className="flex items-center gap-3 text-[11px] font-mono">
-                    <span className="flex items-center gap-1 text-emerald-600 dark:text-emerald-400">
-                      <span className="h-2 w-2 rounded-full bg-emerald-500" />
+                  <div className="flex items-center gap-3 text-[11px] font-mono tabular-nums text-muted-foreground">
+                    <span className="flex items-center gap-1.5 text-foreground">
+                      <span className="h-2 w-2 rounded-full bg-primary" />
                       Prompt (65%)
                     </span>
-                    <span className="flex items-center gap-1 text-blue-600 dark:text-blue-400">
-                      <span className="h-2 w-2 rounded-full bg-blue-500" />
-                      Completion (35%)
+                    <span className="flex items-center gap-1.5">
+                      <span className="h-2 w-2 rounded-full bg-muted-foreground" />
+                      Output (35%)
                     </span>
                   </div>
                 </div>
@@ -3181,19 +3487,19 @@ function AdminPortal() {
                           const data = payload[0]?.payload;
                           if (!data) return null;
                           return (
-                            <div className="rounded-xl border border-border bg-popover/95 text-popover-foreground backdrop-blur px-3.5 py-2.5 shadow-xl text-xs ring-1 ring-border/40">
-                              <p className="font-bold text-foreground mb-1.5">{data.day} Token Consumption</p>
-                              <div className="space-y-1 font-mono text-[11px]">
-                                <div className="flex items-center justify-between gap-4 text-emerald-500">
-                                  <span>Prompt Tokens:</span>
-                                  <span className="font-bold">{data.promptTokens.toLocaleString()}</span>
+                            <div className="rounded-lg border border-border bg-popover text-popover-foreground px-3 py-2 shadow-md text-xs">
+                              <p className="font-semibold text-foreground mb-1">{data.day} Tokens</p>
+                              <div className="space-y-0.5 font-mono tabular-nums text-[11px] text-muted-foreground">
+                                <div className="flex items-center justify-between gap-4">
+                                  <span>Prompt:</span>
+                                  <span className="text-foreground font-medium">{data.promptTokens.toLocaleString()}</span>
                                 </div>
-                                <div className="flex items-center justify-between gap-4 text-blue-500">
-                                  <span>Completion Tokens:</span>
-                                  <span className="font-bold">{data.completionTokens.toLocaleString()}</span>
+                                <div className="flex items-center justify-between gap-4">
+                                  <span>Completion:</span>
+                                  <span className="text-foreground font-medium">{data.completionTokens.toLocaleString()}</span>
                                 </div>
-                                <div className="flex items-center justify-between gap-4 pt-1 border-t border-border/40 font-bold text-foreground">
-                                  <span>Total Volume:</span>
+                                <div className="flex items-center justify-between gap-4 pt-1 border-t border-border/40 font-semibold text-foreground">
+                                  <span>Total:</span>
                                   <span>{data.totalTokens.toLocaleString()}</span>
                                 </div>
                               </div>
@@ -3208,9 +3514,9 @@ function AdminPortal() {
                 </div>
 
                 <div className="flex items-center justify-between pt-2 border-t border-border/60 text-[11px] text-muted-foreground">
-                  <span>Grand Total Volume: {telemetryStats.grandTotalTokens.toLocaleString()} tokens</span>
-                  <span className="font-mono text-emerald-600 dark:text-emerald-400 font-semibold">
-                    ~${(telemetryStats.grandTotalTokens * 0.00000015).toFixed(2)} Platform Cost
+                  <span>Total: {telemetryStats.grandTotalTokens.toLocaleString()} tokens</span>
+                  <span className="font-mono tabular-nums text-foreground font-medium">
+                    ~${(telemetryStats.grandTotalTokens * 0.00000015).toFixed(2)} est. cost
                   </span>
                 </div>
               </Card>
@@ -3219,14 +3525,13 @@ function AdminPortal() {
             {/* Time-Series Charts Row 2: User Activity Trends & Demographics Pie Chart */}
             <div className="grid grid-cols-1 lg:grid-cols-2 gap-6 w-full">
               {/* Chart 3: Weekly Telemetry Activity (Recharts BarChart) */}
-              <Card className="p-5 bg-background border border-border rounded-xl space-y-4 shadow-sm flex flex-col justify-between">
+              <Card className="p-5 bg-card border border-border rounded-xl space-y-4 flex flex-col justify-between">
                 <div>
-                  <h3 className="text-xs font-mono font-bold uppercase tracking-wider text-foreground flex items-center gap-1.5">
-                    <BarChart2 className="h-3.5 w-3.5 text-foreground" />
-                    Platform Telemetry Activity (Live User Logs)
+                  <h3 className="text-sm font-semibold text-foreground">
+                    Weekly Platform Activity
                   </h3>
                   <p className="text-xs text-muted-foreground mt-0.5">
-                    Weekly student quizzes, AI tutor queries, and document uploads.
+                    Student quizzes, AI tutor queries, and document uploads.
                   </p>
                 </div>
 
@@ -3253,10 +3558,10 @@ function AdminPortal() {
                           const data = payload[0]?.payload;
                           if (!data) return null;
                           return (
-                            <div className="rounded-xl border border-border bg-popover/95 text-popover-foreground backdrop-blur px-3 py-2 shadow-xl text-xs ring-1 ring-border/40">
-                              <p className="font-bold text-foreground">{data.day}</p>
+                            <div className="rounded-lg border border-border bg-popover text-popover-foreground px-3 py-2 shadow-md text-xs">
+                              <p className="font-semibold text-foreground">{data.day}</p>
                               <p className="text-muted-foreground mt-0.5">
-                                <span className="font-mono font-bold text-foreground">{data.count}</span> interactions logged
+                                <span className="font-mono tabular-nums font-medium text-foreground">{data.count}</span> interactions
                               </p>
                             </div>
                           );
@@ -3268,20 +3573,19 @@ function AdminPortal() {
                 </div>
 
                 <div className="flex items-center justify-between pt-2 border-t border-border/60 text-[11px] text-muted-foreground">
-                  <span>Total System Interactions: {userLogs.length} events</span>
-                  <span className="font-mono">Peak Day: {realWeeklyData.reduce((p, c) => (c.count > p.count ? c : p), realWeeklyData[0]).day}</span>
+                  <span>{userLogs.length} events logged</span>
+                  <span className="font-mono">Peak: {realWeeklyData.reduce((p, c) => (c.count > p.count ? c : p), realWeeklyData[0]).day}</span>
                 </div>
               </Card>
 
               {/* Chart 4: User Role Ratio & Demographics (Recharts Donut/PieChart) */}
-              <Card className="p-5 bg-background border border-border rounded-xl space-y-4 shadow-sm flex flex-col justify-between">
+              <Card className="p-5 bg-card border border-border rounded-xl space-y-4 flex flex-col justify-between">
                 <div>
-                  <h3 className="text-xs font-mono font-bold uppercase tracking-wider text-foreground flex items-center gap-1.5">
-                    <Users className="h-3.5 w-3.5 text-amber-500" />
-                    User Role Ratio & Demographics (Pie Chart)
+                  <h3 className="text-sm font-semibold text-foreground">
+                    User Role Distribution
                   </h3>
                   <p className="text-xs text-muted-foreground mt-0.5">
-                    Live platform composition across student and teacher accounts.
+                    Platform composition across student and teacher accounts.
                   </p>
                 </div>
 
@@ -3292,7 +3596,7 @@ function AdminPortal() {
                         data={[
                           { name: "Students", value: studentCount || 1, color: chartColors.primary },
                           { name: "Teachers", value: teacherCount || 1, color: chartColors.secondary },
-                          ...(pendingTeacherCount > 0 ? [{ name: "Pending", value: pendingTeacherCount, color: "#f59e0b" }] : []),
+                          ...(pendingTeacherCount > 0 ? [{ name: "Pending", value: pendingTeacherCount, color: chartColors.accent }] : []),
                         ]}
                         cx="50%"
                         cy="50%"
@@ -3303,7 +3607,7 @@ function AdminPortal() {
                       >
                         <Cell key="cell-student" fill={chartColors.primary} />
                         <Cell key="cell-teacher" fill={chartColors.secondary} />
-                        {pendingTeacherCount > 0 && <Cell key="cell-pending" fill="#f59e0b" />}
+                        {pendingTeacherCount > 0 && <Cell key="cell-pending" fill={chartColors.accent} />}
                       </Pie>
                       <Tooltip
                         content={({ active, payload }) => {
@@ -3311,10 +3615,10 @@ function AdminPortal() {
                           const data = payload[0];
                           const pct = totalUsers > 0 ? Math.round((Number(data.value) / totalUsers) * 100) : 0;
                           return (
-                            <div className="rounded-xl border border-border bg-popover/95 text-popover-foreground backdrop-blur px-3 py-2 shadow-xl text-xs ring-1 ring-border/40">
-                              <p className="font-bold text-foreground">{data.name}</p>
+                            <div className="rounded-lg border border-border bg-popover text-popover-foreground px-3 py-2 shadow-md text-xs">
+                              <p className="font-semibold text-foreground">{data.name}</p>
                               <p className="text-muted-foreground mt-0.5">
-                                <span className="font-mono font-bold text-foreground">{data.value}</span> users ({pct}%)
+                                <span className="font-mono tabular-nums font-medium text-foreground">{data.value}</span> users ({pct}%)
                               </p>
                             </div>
                           );
@@ -3326,27 +3630,27 @@ function AdminPortal() {
 
                 <div className="grid grid-cols-2 sm:grid-cols-3 gap-2 pt-2 border-t border-border/60 text-xs">
                   <div className="flex items-center gap-2">
-                    <span className="h-2.5 w-2.5 rounded-full bg-emerald-500 shrink-0" />
+                    <span className="h-2.5 w-2.5 rounded-full bg-primary shrink-0" />
                     <div>
-                      <div className="font-semibold text-foreground">Students</div>
-                      <div className="text-[10px] font-mono text-muted-foreground">{studentCount} ({studentPercent}%)</div>
+                      <div className="font-medium text-foreground">Students</div>
+                      <div className="text-[11px] font-mono tabular-nums text-muted-foreground">{studentCount} ({studentPercent}%)</div>
                     </div>
                   </div>
 
                   <div className="flex items-center gap-2">
-                    <span className="h-2.5 w-2.5 rounded-full bg-blue-500 shrink-0" />
+                    <span className="h-2.5 w-2.5 rounded-full bg-muted-foreground shrink-0" />
                     <div>
-                      <div className="font-semibold text-foreground">Teachers</div>
-                      <div className="text-[10px] font-mono text-muted-foreground">{teacherCount} ({teacherPercent}%)</div>
+                      <div className="font-medium text-foreground">Teachers</div>
+                      <div className="text-[11px] font-mono tabular-nums text-muted-foreground">{teacherCount} ({teacherPercent}%)</div>
                     </div>
                   </div>
 
                   {pendingTeacherCount > 0 && (
-                    <div className="flex items-center gap-2 text-amber-600 dark:text-amber-400">
-                      <span className="h-2.5 w-2.5 rounded-full bg-amber-500 shrink-0" />
+                    <div className="flex items-center gap-2">
+                      <span className="h-2.5 w-2.5 rounded-full bg-border border border-muted-foreground/40 shrink-0" />
                       <div>
-                        <div className="font-semibold">Pending</div>
-                        <div className="text-[10px] font-mono">{pendingTeacherCount} ({pendingPercent}%)</div>
+                        <div className="font-medium text-foreground">Pending</div>
+                        <div className="text-[11px] font-mono tabular-nums text-muted-foreground">{pendingTeacherCount} ({pendingPercent}%)</div>
                       </div>
                     </div>
                   )}
@@ -3357,11 +3661,10 @@ function AdminPortal() {
             {/* Deep Diagnostic Analytics Row: Model Throughput & Curriculum Distribution */}
             <div className="grid grid-cols-1 lg:grid-cols-2 gap-6 w-full">
               {/* Feature Utilization & Model Throughput */}
-              <Card className="p-5 bg-background border border-border rounded-xl space-y-4 shadow-sm">
+              <Card className="p-5 bg-card border border-border rounded-xl space-y-4">
                 <div>
-                  <h3 className="text-xs font-mono font-bold uppercase tracking-wider text-foreground flex items-center gap-1.5">
-                    <Layers className="h-3.5 w-3.5 text-purple-500" />
-                    Feature Utilization & Token Allocation
+                  <h3 className="text-sm font-semibold text-foreground">
+                    Feature Utilization &amp; Token Allocation
                   </h3>
                   <p className="text-xs text-muted-foreground mt-0.5">
                     Distribution of LLM token volume across platform capabilities.
@@ -3372,14 +3675,14 @@ function AdminPortal() {
                   {telemetryStats.featureBreakdown.map((f) => (
                     <div key={f.name} className="space-y-1.5">
                       <div className="flex items-center justify-between text-xs">
-                        <span className="font-semibold text-foreground">{f.name}</span>
-                        <span className="font-mono text-muted-foreground font-bold">
-                          {f.percent}% <span className="font-normal">({(f.tokens / 1000).toFixed(0)}k tokens)</span>
+                        <span className="font-medium text-foreground">{f.name}</span>
+                        <span className="font-mono tabular-nums text-muted-foreground">
+                          <strong className="text-foreground font-medium">{f.percent}%</strong> ({(f.tokens / 1000).toFixed(0)}k)
                         </span>
                       </div>
-                      <div className="h-2 w-full bg-muted rounded-full overflow-hidden">
+                      <div className="h-1.5 w-full bg-muted rounded-full overflow-hidden">
                         <div
-                          className="h-full bg-foreground/75 rounded-full transition-all duration-500"
+                          className="h-full bg-foreground rounded-full transition-all duration-500"
                           style={{ width: `${f.percent}%` }}
                         />
                       </div>
@@ -3388,14 +3691,14 @@ function AdminPortal() {
                 </div>
 
                 <div className="pt-3 border-t border-border/60">
-                  <h4 className="text-[11px] font-mono uppercase font-bold text-muted-foreground mb-2">
-                    Active LLM Model Load Breakdown
+                  <h4 className="text-xs font-medium text-muted-foreground mb-2">
+                    Active LLM Model Load
                   </h4>
                   <div className="grid grid-cols-3 gap-2 text-center text-xs">
                     {telemetryStats.modelDistribution.map((m) => (
-                      <div key={m.name} className="p-2 border border-border/50 rounded-lg bg-muted/20">
+                      <div key={m.name} className="p-2.5 border border-border/60 rounded-lg bg-muted/25">
                         <div className="text-[10px] text-muted-foreground truncate">{m.name}</div>
-                        <div className="text-sm font-black font-mono mt-0.5 text-foreground">{m.percent}%</div>
+                        <div className="text-sm font-semibold font-mono tabular-nums mt-0.5 text-foreground">{m.percent}%</div>
                       </div>
                     ))}
                   </div>
@@ -3403,11 +3706,10 @@ function AdminPortal() {
               </Card>
 
               {/* Curriculum Subject Density & Pedagogical Health */}
-              <Card className="p-5 bg-background border border-border rounded-xl space-y-4 shadow-sm">
+              <Card className="p-5 bg-card border border-border rounded-xl space-y-4">
                 <div>
-                  <h3 className="text-xs font-mono font-bold uppercase tracking-wider text-foreground flex items-center gap-1.5">
-                    <BookOpen className="h-3.5 w-3.5 text-emerald-500" />
-                    Curriculum Subject Coverage & Storage Density
+                  <h3 className="text-sm font-semibold text-foreground">
+                    Curriculum Subject Coverage
                   </h3>
                   <p className="text-xs text-muted-foreground mt-0.5">
                     Subject breakdown of study materials and uploaded textbooks.
@@ -3416,16 +3718,16 @@ function AdminPortal() {
 
                 <div className="space-y-3 pt-1">
                   {telemetryStats.subjectList.slice(0, 5).map((s) => (
-                    <div key={s.name} className="space-y-1">
+                    <div key={s.name} className="space-y-1.5">
                       <div className="flex items-center justify-between text-xs">
-                        <span className="font-semibold text-foreground">{s.name}</span>
-                        <span className="font-mono text-muted-foreground">
+                        <span className="font-medium text-foreground">{s.name}</span>
+                        <span className="font-mono tabular-nums text-muted-foreground">
                           {s.count} materials ({s.percent}%)
                         </span>
                       </div>
-                      <div className="h-2 w-full bg-muted rounded-full overflow-hidden">
+                      <div className="h-1.5 w-full bg-muted rounded-full overflow-hidden">
                         <div
-                          className="h-full bg-emerald-500 rounded-full transition-all duration-500"
+                          className="h-full bg-foreground rounded-full transition-all duration-500"
                           style={{ width: `${s.percent}%` }}
                         />
                       </div>
@@ -3434,27 +3736,27 @@ function AdminPortal() {
                 </div>
 
                 <div className="pt-3 border-t border-border/60 grid grid-cols-2 gap-3 text-xs">
-                  <div className="p-2.5 border border-border/60 rounded-lg bg-muted/20 space-y-1">
-                    <div className="text-[10px] font-mono uppercase font-bold text-muted-foreground">
-                      Socratic Empowerment Index
+                  <div className="p-3 border border-border/60 rounded-lg bg-muted/25 space-y-1">
+                    <div className="text-[11px] font-medium text-muted-foreground">
+                      Socratic Empowerment
                     </div>
-                    <div className="text-lg font-black text-emerald-600 dark:text-emerald-400 font-mono">
+                    <div className="text-lg font-semibold text-foreground font-mono tabular-nums">
                       92.4%
                     </div>
-                    <p className="text-[10px] text-muted-foreground">
-                      Adherence to guided inquiry over direct answer feeding.
+                    <p className="text-[11px] text-muted-foreground">
+                      Guided inquiry adherence rate.
                     </p>
                   </div>
 
-                  <div className="p-2.5 border border-border/60 rounded-lg bg-muted/20 space-y-1">
-                    <div className="text-[10px] font-mono uppercase font-bold text-muted-foreground">
-                      Storage Index Volume
+                  <div className="p-3 border border-border/60 rounded-lg bg-muted/25 space-y-1">
+                    <div className="text-[11px] font-medium text-muted-foreground">
+                      Indexed Volume
                     </div>
-                    <div className="text-lg font-black text-foreground font-mono">
+                    <div className="text-lg font-semibold text-foreground font-mono tabular-nums">
                       {telemetryStats.totalExtractedCharsMb} MB
                     </div>
-                    <p className="text-[10px] text-muted-foreground">
-                      Extracted document text across all classrooms.
+                    <p className="text-[11px] text-muted-foreground">
+                      Extracted study text across classrooms.
                     </p>
                   </div>
                 </div>
@@ -3462,16 +3764,16 @@ function AdminPortal() {
             </div>
 
             {/* Bottom Platform Telemetry Summary Bar */}
-            <Card className="p-5 bg-background border border-border rounded-xl space-y-3 shadow-sm w-full">
+            <Card className="p-4 bg-card border border-border rounded-xl w-full">
               <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs">
                 <div className="flex items-center gap-2">
-                  <span className="h-2 w-2 rounded-full bg-emerald-500 animate-pulse" />
-                  <span className="font-semibold text-foreground">
-                    System Telemetry Status: All Operational
+                  <span className="h-2 w-2 rounded-full bg-foreground" />
+                  <span className="font-medium text-foreground">
+                    All Systems Operational
                   </span>
                   <span className="text-muted-foreground">·</span>
-                  <span className="text-muted-foreground">
-                    Latency SLA: {telemetryStats.avgLatency}ms (P95: {telemetryStats.p95}ms)
+                  <span className="text-muted-foreground font-mono tabular-nums">
+                    Avg {telemetryStats.avgLatency}ms (P95 {telemetryStats.p95}ms)
                   </span>
                 </div>
 
@@ -3500,16 +3802,34 @@ function AdminPortal() {
                 </p>
               </div>
 
-              <div className="flex items-center gap-2">
+              <div className="flex flex-wrap items-center gap-2 w-full sm:w-auto">
+                <div className="relative flex-1 sm:w-56">
+                  <Search className="absolute left-3 top-2.5 h-3.5 w-3.5 text-muted-foreground" />
+                  <input
+                    type="text"
+                    value={logSearchQuery}
+                    onChange={(e) => {
+                      setLogSearchQuery(e.target.value);
+                      setLogsPage(1);
+                    }}
+                    placeholder="Search user, action, or details…"
+                    className="w-full pl-9 pr-3 py-1.5 rounded-lg border border-border bg-background text-foreground text-xs focus:outline-none focus:ring-1 focus:ring-foreground"
+                  />
+                </div>
                 <select
                   value={logFilter}
-                  onChange={(e) => setLogFilter(e.target.value)}
-                  className="px-3 py-1.5 rounded-lg border border-border bg-background text-foreground text-xs font-semibold focus:outline-none focus:ring-1 focus:ring-foreground"
+                  onChange={(e) => {
+                    setLogFilter(e.target.value);
+                    setLogsPage(1);
+                  }}
+                  className="px-3 py-1.5 rounded-lg border border-border bg-background text-foreground text-xs font-medium focus:outline-none focus:ring-1 focus:ring-foreground"
                 >
-                  <option value="all">All Actions</option>
-                  <option value="chat_query_submitted">Chat Queries</option>
-                  <option value="user_login">User Sign-ins</option>
-                  <option value="document_uploaded">Document Uploads</option>
+                  <option value="all">All Actions ({userLogs.length})</option>
+                  {distinctLogActions.map((act) => (
+                    <option key={act} value={act}>
+                      {act}
+                    </option>
+                  ))}
                 </select>
               </div>
             </div>
@@ -3518,10 +3838,10 @@ function AdminPortal() {
               <table className="w-full text-left text-xs">
                 <thead>
                   <tr className="border-b border-border text-muted-foreground uppercase font-mono text-[10px]">
-                    <th className="pb-3 font-semibold">Timestamp</th>
-                    <th className="pb-3 font-semibold">Action Type</th>
-                    <th className="pb-3 font-semibold">User ID</th>
-                    <th className="pb-3 font-semibold">Details</th>
+                    <th className="pb-3 font-semibold whitespace-nowrap">Timestamp &amp; Log ID</th>
+                    <th className="pb-3 font-semibold whitespace-nowrap">User</th>
+                    <th className="pb-3 font-semibold whitespace-nowrap">Action Type</th>
+                    <th className="pb-3 font-semibold">Detailed Event Context</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-border/60">
@@ -3532,22 +3852,50 @@ function AdminPortal() {
                       </td>
                     </tr>
                   ) : (
-                    paginatedLogs.map((log) => (
-                      <tr key={log.id} className="hover:bg-muted/40 transition-colors">
-                        <td className="py-3 text-muted-foreground font-mono text-[11px]">
-                          {new Date(log.created_at).toLocaleString()}
-                        </td>
-                        <td className="py-3 font-mono font-bold text-foreground">
-                          {log.action_type}
-                        </td>
-                        <td className="py-3 text-muted-foreground font-mono text-[11px]">
-                          {log.user_id ? `${log.user_id.substring(0, 8)}...` : "System"}
-                        </td>
-                        <td className="py-3 text-muted-foreground line-clamp-1">
-                          {log.details || "—"}
-                        </td>
-                      </tr>
-                    ))
+                    paginatedLogs.map((log) => {
+                      const logUser = log.user_id ? usersById.get(log.user_id) : null;
+                      return (
+                        <tr key={log.id} className="hover:bg-muted/40 transition-colors align-top">
+                          <td className="py-3 pr-3 font-mono text-[11px] whitespace-nowrap">
+                            <div className="text-foreground font-medium">
+                              {new Date(log.created_at).toLocaleString()}
+                            </div>
+                            <div className="text-[10px] text-muted-foreground">
+                              ID: {String(log.id).slice(0, 8)}
+                            </div>
+                          </td>
+                          <td className="py-3 pr-3 whitespace-nowrap">
+                            {logUser ? (
+                              <button
+                                type="button"
+                                onClick={() => setSelectedUserDetail(logUser)}
+                                className="text-left group cursor-pointer"
+                                title="Inspect user details"
+                              >
+                                <div className="font-medium text-foreground group-hover:underline">
+                                  {logUser.name || "User"}
+                                </div>
+                                <div className="text-[10px] font-mono text-muted-foreground">
+                                  {logUser.email}
+                                </div>
+                              </button>
+                            ) : (
+                              <span className="text-muted-foreground font-mono text-[11px]">
+                                {log.user_id ? `${String(log.user_id).slice(0, 8)}…` : "System"}
+                              </span>
+                            )}
+                          </td>
+                          <td className="py-3 pr-3 whitespace-nowrap">
+                            <span className="inline-flex items-center px-2 py-0.5 rounded-md border border-border bg-muted/50 font-mono text-[11px] font-medium text-foreground">
+                              {log.action_type}
+                            </span>
+                          </td>
+                          <td className="py-3 text-muted-foreground whitespace-pre-wrap break-words max-w-md leading-relaxed">
+                            {log.details || "—"}
+                          </td>
+                        </tr>
+                      );
+                    })
                   )}
                 </tbody>
               </table>
@@ -4052,7 +4400,7 @@ function AdminPortal() {
                   confirmModal.variant === "danger"
                     ? "border-red-500/30 bg-red-500/10 text-red-500"
                     : confirmModal.variant === "warning"
-                      ? "border-amber-500/30 bg-amber-500/10 text-amber-500"
+                      ? "border-border bg-muted text-foreground"
                       : "border-primary/30 bg-primary/10 text-primary"
                 }`}
               >
@@ -4101,8 +4449,8 @@ function AdminPortal() {
                   confirmModal.variant === "danger"
                     ? "bg-red-500 hover:bg-red-600 text-white shadow-red-500/20"
                     : confirmModal.variant === "warning"
-                      ? "bg-amber-600 hover:bg-amber-700 text-white shadow-amber-500/20"
-                      : "bg-foreground text-background hover:opacity-90"
+                      ? "bg-foreground text-background hover:opacity-90"
+                      : "bg-primary text-primary-foreground hover:opacity-90"
                 }`}
               >
                 {confirmModal.isLoading && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
@@ -4112,6 +4460,233 @@ function AdminPortal() {
           </div>
         </div>
       )}
+
+      {/* ── USER DETAILS & UPLOADED DOCUMENTS MODAL ── */}
+      {selectedUserDetail && (() => {
+        const u = selectedUserDetail;
+        const uSub = Array.isArray(u.subscriptions) ? u.subscriptions[0] : u.subscriptions;
+        const uDocs = materialsList.filter((m) => (m.uploaded_by || m.user_id) === u.id);
+        const uLogs = userLogs.filter((l) => l.user_id === u.id).slice(0, 20);
+        return (
+          <div
+            className="fixed inset-0 z-50 flex items-center justify-center bg-background/80 backdrop-blur-sm p-3 sm:p-4"
+            onClick={() => setSelectedUserDetail(null)}
+          >
+            <div
+              className="w-full max-w-2xl max-h-[88dvh] flex flex-col rounded-2xl border border-border bg-card shadow-2xl overflow-hidden text-card-foreground"
+              onClick={(e) => e.stopPropagation()}
+            >
+              {/* Modal Header */}
+              <div className="px-6 py-4 border-b border-border flex items-center justify-between gap-3">
+                <div className="min-w-0">
+                  <h3 className="text-base font-semibold text-foreground truncate">
+                    {u.name || "User"}
+                  </h3>
+                  <p className="text-xs font-mono text-muted-foreground truncate mt-0.5">
+                    {u.email}
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setSelectedUserDetail(null)}
+                  className="p-2 rounded-full text-muted-foreground hover:text-foreground hover:bg-muted transition cursor-pointer"
+                  aria-label="Close user details"
+                >
+                  <X className="h-4 w-4" />
+                </button>
+              </div>
+
+              {/* Modal Body */}
+              <div className="flex-1 overflow-y-auto p-6 space-y-6">
+                {/* Profile Summary Grid */}
+                <div className="grid grid-cols-2 sm:grid-cols-5 gap-3">
+                  <div className="p-3 rounded-lg border border-border bg-muted/25">
+                    <p className="text-[10px] font-mono uppercase text-muted-foreground">Role</p>
+                    <p className="text-xs font-semibold text-foreground uppercase mt-1">{u.role}</p>
+                  </div>
+                  <div className="p-3 rounded-lg border border-border bg-muted/25">
+                    <p className="text-[10px] font-mono uppercase text-muted-foreground">XP</p>
+                    <p className="text-xs font-mono tabular-nums font-semibold text-foreground mt-1">
+                      {(u.xp ?? 0).toLocaleString()} XP
+                    </p>
+                  </div>
+                  <div className="p-3 rounded-lg border border-border bg-muted/25">
+                    <p className="text-[10px] font-mono uppercase text-muted-foreground">Plan</p>
+                    <p className="text-xs font-semibold text-foreground uppercase mt-1">
+                      {uSub?.plan_tier || "free"}
+                    </p>
+                  </div>
+                  <div className="p-3 rounded-lg border border-border bg-muted/25">
+                    <p className="text-[10px] font-mono uppercase text-muted-foreground">Status</p>
+                    <p className="text-xs font-semibold text-foreground uppercase mt-1">
+                      {u.approval_status || "approved"}
+                    </p>
+                  </div>
+                  <div className="p-3 rounded-lg border border-border bg-muted/25">
+                    <p className="text-[10px] font-mono uppercase text-muted-foreground">Joined</p>
+                    <p className="text-xs font-mono font-medium text-foreground mt-1">
+                      {u.created_at ? new Date(u.created_at).toLocaleDateString() : "—"}
+                    </p>
+                  </div>
+                </div>
+
+                <div className="text-[11px] font-mono text-muted-foreground">
+                  User ID: <span className="text-foreground select-all">{u.id}</span>
+                </div>
+
+                {/* Documents Uploaded by User */}
+                <div className="space-y-2.5">
+                  <div className="flex items-center justify-between border-b border-border/60 pb-2">
+                    <h4 className="text-xs font-semibold text-foreground">
+                      Uploaded Documents ({uDocs.length})
+                    </h4>
+                  </div>
+                  {uDocs.length === 0 ? (
+                    <p className="text-xs text-muted-foreground py-3">
+                      This user has not uploaded any documents yet.
+                    </p>
+                  ) : (
+                    <div className="divide-y divide-border/60 border border-border rounded-xl overflow-hidden">
+                      {uDocs.map((doc) => (
+                        <div
+                          key={doc.id}
+                          className="p-3 flex items-center justify-between gap-3 bg-background hover:bg-muted/30 transition-colors"
+                        >
+                          <div className="min-w-0 flex-1">
+                            <p className="text-xs font-semibold text-foreground truncate" title={doc.title}>
+                              {doc.title && doc.title.length > 52
+                                ? `${doc.title.slice(0, 52).trimEnd()}…`
+                                : doc.title}
+                            </p>
+                            <p className="text-[11px] font-mono text-muted-foreground mt-0.5">
+                              {doc.type || "File"} · {doc.source_kind || "file"} ·{" "}
+                              {new Date(doc.created_at).toLocaleDateString()}
+                              {typeof doc.content === "string" && doc.content.length > 0
+                                ? ` · ${(doc.content.length / 1024).toFixed(1)} KB text`
+                                : ""}
+                            </p>
+                          </div>
+                          <div className="flex items-center gap-1.5 shrink-0">
+                            <button
+                              type="button"
+                              onClick={() => setPreviewMaterial(doc)}
+                              className="px-2.5 py-1 rounded-md border border-border bg-background hover:bg-muted text-foreground text-[11px] font-medium inline-flex items-center gap-1 cursor-pointer"
+                            >
+                              <Eye className="h-3 w-3" />
+                              View
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => promptDeleteMaterial(doc)}
+                              className="px-2 py-1 rounded-md border border-red-500/30 bg-red-500/10 hover:bg-red-500/20 text-red-600 dark:text-red-400 text-[11px] font-medium cursor-pointer"
+                              title="Delete document"
+                            >
+                              <Trash2 className="h-3 w-3" />
+                            </button>
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                </div>
+
+                {/* Recent Activity Logs for User */}
+                <div className="space-y-2.5">
+                  <div className="flex items-center justify-between border-b border-border/60 pb-2">
+                    <h4 className="text-xs font-semibold text-foreground">
+                      Recent Activity Logs ({uLogs.length})
+                    </h4>
+                  </div>
+                  {uLogs.length === 0 ? (
+                    <p className="text-xs text-muted-foreground py-2">
+                      No activity logs recorded for this user.
+                    </p>
+                  ) : (
+                    <div className="space-y-2 max-h-52 overflow-y-auto pr-1">
+                      {uLogs.map((log) => (
+                        <div
+                          key={log.id}
+                          className="p-2.5 rounded-lg border border-border/70 bg-muted/20 text-xs space-y-1"
+                        >
+                          <div className="flex items-center justify-between gap-2">
+                            <span className="font-mono font-medium text-foreground text-[11px]">
+                              {log.action_type}
+                            </span>
+                            <span className="font-mono text-[10px] text-muted-foreground">
+                              {new Date(log.created_at).toLocaleString()}
+                            </span>
+                          </div>
+                          {log.details && (
+                            <p className="text-[11px] text-muted-foreground whitespace-pre-wrap break-words">
+                              {log.details}
+                            </p>
+                          )}
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                </div>
+              </div>
+            </div>
+          </div>
+        );
+      })()}
+
+      {/* ── UPLOADED DOCUMENT PREVIEW MODAL ── */}
+      {previewMaterial && (() => {
+        const ownerId = previewMaterial.uploaded_by || previewMaterial.user_id || "";
+        const owner = ownerId ? usersById.get(ownerId) : null;
+        return (
+          <div
+            className="fixed inset-0 z-[60] flex items-center justify-center bg-background/80 backdrop-blur-sm p-3 sm:p-4"
+            onClick={() => setPreviewMaterial(null)}
+          >
+            <div
+              className="w-full max-w-2xl max-h-[85dvh] flex flex-col rounded-2xl border border-border bg-card shadow-2xl overflow-hidden text-card-foreground"
+              onClick={(e) => e.stopPropagation()}
+            >
+              <div className="px-6 py-4 border-b border-border flex items-center justify-between gap-3">
+                <div className="min-w-0">
+                  <h3 className="text-sm sm:text-base font-semibold text-foreground truncate">
+                    {previewMaterial.title}
+                  </h3>
+                  <p className="text-[11px] font-mono text-muted-foreground mt-0.5 truncate">
+                    {previewMaterial.type || "File"} · Uploaded by{" "}
+                    {owner ? `${owner.name || "User"} (${owner.email})` : ownerId || "System"} ·{" "}
+                    {new Date(previewMaterial.created_at).toLocaleString()}
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setPreviewMaterial(null)}
+                  className="p-2 rounded-full text-muted-foreground hover:text-foreground hover:bg-muted transition cursor-pointer"
+                  aria-label="Close document preview"
+                >
+                  <X className="h-4 w-4" />
+                </button>
+              </div>
+              <div className="flex-1 overflow-y-auto p-6 space-y-4">
+                {previewMaterial.url && (
+                  <a
+                    href={previewMaterial.url}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="inline-flex items-center gap-1.5 text-xs font-medium text-primary hover:underline"
+                  >
+                    <ArrowUpRight className="h-3.5 w-3.5" />
+                    Open source file / link
+                  </a>
+                )}
+                <div className="rounded-xl border border-border bg-muted/20 p-4 text-xs text-foreground whitespace-pre-wrap break-words font-mono leading-relaxed max-h-[55dvh] overflow-y-auto">
+                  {previewMaterial.content
+                    ? String(previewMaterial.content).slice(0, 15_000)
+                    : "No extracted text stored for this document."}
+                </div>
+              </div>
+            </div>
+          </div>
+        );
+      })()}
     </AppShell>
   );
 }

@@ -101,7 +101,8 @@ let cachedDbApiKey: string | null = null;
 
 export type GeminiContentPart =
   | { text: string }
-  | { inlineData: { mimeType: string; data: string } };
+  | { inlineData: { mimeType: string; data: string } }
+  | { fileData: { fileUri: string; mimeType?: string } };
 
 export type GeminiContent = {
   role?: "user" | "model";
@@ -439,7 +440,10 @@ export async function generateGeminiText(
   const proxyUrl = getAiProxyEndpoint();
   const headers: Record<string, string> = { "Content-Type": "application/json" };
 
-  const isMultimodal = Boolean(options.images || options.mimeType);
+  const hasFileDataPart = Boolean(
+    options.contents?.some((c) => c.parts?.some((p) => "fileData" in p || "inlineData" in p)),
+  );
+  const isMultimodal = Boolean(options.images || options.mimeType || hasFileDataPart);
   const requestTimeout = isMultimodal ? 45000 : 15000;
 
   if (!aiRequestLimiter.tryConsume(1)) {
@@ -560,6 +564,13 @@ export async function streamGeminiText(
   const proxyUrl = getAiProxyEndpoint();
   const headers: Record<string, string> = { "Content-Type": "application/json" };
 
+  const hasMultimodalPart = Boolean(
+    options.images ||
+      options.mimeType ||
+      options.contents?.some((c) => c.parts?.some((p) => "fileData" in p || "inlineData" in p)),
+  );
+  const streamTimeoutMs = hasMultimodalPart ? 45000 : 12000;
+
   for (const model of models) {
     const startTime = performance.now();
     try {
@@ -572,7 +583,7 @@ export async function streamGeminiText(
         },
         1,
         300,
-        8000,
+        streamTimeoutMs,
       );
 
       if (!response.ok) {

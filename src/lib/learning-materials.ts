@@ -2,6 +2,7 @@ import { FileText, File, Image, Link, Mic, Presentation, Video, Youtube } from "
 import { supabase } from "@/lib/supabase";
 import { CacheManager } from "@/lib/cache";
 import { isIpynbFile, parseIpynbSafely, MAX_IPYNB_BYTES } from "@/lib/ipynb-parser";
+import { extractYouTubeVideoId, parseLinkViaServer } from "@/lib/link-parser";
 
 export type MaterialType =
   "PDF" | "Word" | "Image" | "Slides" | "Audio" | "Video" | "YouTube" | "Link" | "Text" | "File";
@@ -576,42 +577,100 @@ async function enrichMaterialInBackground({
       }
     } else if (link) {
       try {
-        const prompt = `You are a world-class professor creating comprehensive study notes from a web resource.
+        const ytId = extractYouTubeVideoId(link);
+        if (ytId) {
+          const canonicalYtUrl = `https://www.youtube.com/watch?v=${ytId}`;
+          const existingMeta = baseContent ? `\n\nExtracted Video Metadata & Chapters:\n${baseContent.slice(0, 6000)}` : "";
+          const ytPrompt = `You are a world-class professor creating a pristine, complete, 100% accurate study guide by watching and listening to this YouTube video.
 
-**Resource URL:** ${link}
-**Resource Title:** ${savedTitle}
+**Video Title:** ${savedTitle}
+**Video URL:** ${canonicalYtUrl}${existingMeta}
 
 ## YOUR TASK:
-Produce **extensive, richly formatted study notes** that a university student can use to deeply understand the content at this link.
+Watch and listen carefully to the ENTIRE video — every spoken explanation, every visual diagram, every formula on screen, and every example — and produce an authoritative, deeply structured study guide covering EVERYTHING taught in the video. Never fabricate details that are not in the video.
 
 ## STRUCTURE YOUR OUTPUT AS FOLLOWS:
-### 1. Overview & Big Picture
-### 2. Core Theory & Concepts
-### 3. Formulas, Equations & Definitions
-### 4. Examples & Applications
-### 5. Summary & Takeaways
+## 1. Executive Summary & Core Thesis
+## 2. Timestamped Chapter-by-Chapter Breakdown
+   - Walk through every section of the video in order with timestamps (e.g., **[0:00]**, **[3:35]**), capturing all key arguments, definitions, and visual demonstrations.
+## 3. Formulas, Equations, Code & Key Definitions
+   - Include every mathematical equation (in clean KaTeX \`$...$\` / \`$$...$$\`), code block, or formal definition shown or explained in the video.
+## 4. Worked Examples & Real-World Applications
+## 5. High-Yield Exam & Study Takeaways
 
-Use clean markdown formatting throughout. Be thorough.`;
-        const result = await generateGeminiText(prompt, 3000);
-        if (result?.text?.trim()) {
-          baseContent = result.text.trim();
-          await supabase
-            .from("materials")
-            .update({ content: baseContent, updated_at: new Date().toISOString() })
-            .eq("id", savedId);
+Use clean markdown formatting throughout. Be thorough and 100% faithful to the video.`;
 
-          CacheManager.invalidate("materials_");
-          CacheManager.invalidate(`material_${savedId}`);
-          if (typeof window !== "undefined") {
-            window.dispatchEvent(
-              new CustomEvent("materials:enriched", {
-                detail: { id: savedId, content: baseContent },
-              }),
-            );
+          const result = await generateGeminiText({
+            preferredModel: "gemini-2.5-flash",
+            contents: [
+              {
+                role: "user",
+                parts: [
+                  { fileData: { fileUri: canonicalYtUrl } },
+                  { text: ytPrompt },
+                ],
+              },
+            ],
+            maxOutputTokens: 4096,
+            temperature: 0.4,
+          });
+
+          if (result?.text?.trim()) {
+            baseContent = result.text.trim();
+            await supabase
+              .from("materials")
+              .update({ content: baseContent, updated_at: new Date().toISOString() })
+              .eq("id", savedId);
+
+            CacheManager.invalidate("materials_");
+            CacheManager.invalidate(`material_${savedId}`);
+            if (typeof window !== "undefined") {
+              window.dispatchEvent(
+                new CustomEvent("materials:enriched", {
+                  detail: { id: savedId, content: baseContent },
+                }),
+              );
+            }
+          }
+        } else {
+          const sourceExcerpt = baseContent ? `\n\nExtracted Source Text:\n${baseContent.slice(0, 14_000)}` : "";
+          const prompt = `You are a world-class professor creating comprehensive study notes strictly grounded in this web resource.
+
+**Resource URL:** ${link}
+**Resource Title:** ${savedTitle}${sourceExcerpt}
+
+## YOUR TASK:
+Produce **extensive, richly formatted study notes** grounded strictly in the source content above so a university student can deeply understand every concept at this link.
+
+## STRUCTURE YOUR OUTPUT AS FOLLOWS:
+## 1. Overview & Big Picture
+## 2. Core Theory & Concepts
+## 3. Formulas, Equations & Definitions
+## 4. Examples & Applications
+## 5. Summary & Takeaways
+
+Use clean markdown formatting throughout. Be thorough and accurate.`;
+          const result = await generateGeminiText(prompt, 3200);
+          if (result?.text?.trim()) {
+            baseContent = result.text.trim();
+            await supabase
+              .from("materials")
+              .update({ content: baseContent, updated_at: new Date().toISOString() })
+              .eq("id", savedId);
+
+            CacheManager.invalidate("materials_");
+            CacheManager.invalidate(`material_${savedId}`);
+            if (typeof window !== "undefined") {
+              window.dispatchEvent(
+                new CustomEvent("materials:enriched", {
+                  detail: { id: savedId, content: baseContent },
+                }),
+              );
+            }
           }
         }
       } catch {
-        // Keep instant link stub if enrichment fails
+        // Keep instant parsed link content if enrichment fails
       }
     }
 
@@ -694,17 +753,21 @@ export async function uploadLearningMaterial({
   const userId = await getAuthenticatedUserId();
 
   const type = detectMaterialType({ file: file || undefined, link, content });
-  const normalizedTitle = title?.trim() || file?.name || link?.trim() || "Untitled study material";
+  let normalizedTitle = title?.trim() || file?.name || link?.trim() || "Untitled study material";
   let storagePath: string | null = null;
   let publicUrl: string | null = link?.trim() || null;
 
   onProgress?.({
     stage: "uploading",
     percent: 25,
-    label: file ? `Uploading ${file.name}…` : "Preparing link…",
+    label: file
+      ? `Uploading ${file.name}…`
+      : type === "YouTube"
+        ? "Extracting YouTube transcript & chapters…"
+        : "Parsing web link content…",
   });
 
-  // For plain-text and .ipynb files, parse locally (~5ms) IN PARALLEL with cloud storage upload
+  // For plain-text, .ipynb files, and YouTube/web links, extract pristine content in parallel
   const storagePromise = file
     ? (async () => {
         const candidatePath = `${userId}/${Date.now()}-${cleanFileName(file.name)}`;
@@ -730,20 +793,32 @@ export async function uploadLearningMaterial({
       })()
     : Promise.resolve({ storagePath: null, publicUrl });
 
-  const fastTextPromise =
+  const fastTextPromise: Promise<{ text: string | null; parsedTitle?: string }> =
     file && isIpynbFile(file)
       ? (async () => {
           if (file.size > MAX_IPYNB_BYTES) {
             throw new Error("Jupyter Notebook exceeds the 10 MB size limit.");
           }
           const raw = await file.text();
-          return parseIpynbSafely(raw, file.name);
+          return { text: parseIpynbSafely(raw, file.name) };
         })()
       : file && isPlainTextFile(file)
-        ? file.text().catch(() => null)
-        : Promise.resolve(content?.trim() || null);
+        ? file.text().then((t) => ({ text: t })).catch(() => ({ text: null }))
+        : link && !content?.trim()
+          ? parseLinkViaServer(link).then((parsed) =>
+              parsed
+                ? { text: parsed.markdown, parsedTitle: parsed.title }
+                : { text: null },
+            )
+          : Promise.resolve({ text: content?.trim() || null });
 
-  const [storageResult, fastText] = await Promise.all([storagePromise, fastTextPromise]);
+  const [storageResult, fastResult] = await Promise.all([storagePromise, fastTextPromise]);
+  const fastText = fastResult.text;
+  if (fastResult.parsedTitle && (!title?.trim() || title.trim() === link?.trim())) {
+    normalizedTitle = type === "YouTube"
+      ? `YouTube: ${fastResult.parsedTitle}`
+      : fastResult.parsedTitle;
+  }
   storagePath = storageResult.storagePath;
   if (storageResult.publicUrl) {
     publicUrl = storageResult.publicUrl;

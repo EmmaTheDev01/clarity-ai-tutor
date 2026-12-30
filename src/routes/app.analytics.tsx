@@ -45,13 +45,13 @@ function daysAgo(n: number): string {
 }
 
 const SUBJECT_COLOURS = [
-  "hsl(215,70%,60%)",
-  "hsl(280,60%,65%)",
-  "hsl(145,55%,55%)",
-  "hsl(35,80%,60%)",
-  "hsl(5,70%,60%)",
-  "hsl(195,65%,55%)",
-  "hsl(320,55%,60%)",
+  "var(--primary)",
+  "color-mix(in oklab, var(--primary) 72%, var(--background))",
+  "color-mix(in oklab, var(--primary) 50%, var(--background))",
+  "color-mix(in oklab, var(--primary) 34%, var(--background))",
+  "color-mix(in oklab, var(--muted-foreground) 65%, var(--background))",
+  "color-mix(in oklab, var(--muted-foreground) 42%, var(--background))",
+  "var(--border)",
 ];
 
 interface AnalyticsStat {

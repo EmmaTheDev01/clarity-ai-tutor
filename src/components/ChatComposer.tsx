@@ -1,17 +1,28 @@
-import React, { forwardRef, useImperativeHandle, useMemo, useRef, useState } from "react";
+import React, { forwardRef, useEffect, useImperativeHandle, useMemo, useRef, useState } from "react";
 import {
+  CheckCircle2,
+  Globe,
   Headphones,
   HelpCircle,
   Layers,
+  Loader2,
   Mic,
   MicOff,
   Paperclip,
   Send,
   SlidersHorizontal,
+  Youtube,
   Zap,
 } from "lucide-react";
 import { Textarea } from "@/components/ui-kit";
 import { SafeChatInputPreview } from "@/components/SafeChatInputPreview";
+import {
+  extractUrlsFromText,
+  getCachedParsedLink,
+  isYouTubeUrl,
+  parseLinkViaServer,
+  type ParsedLinkResult,
+} from "@/lib/link-parser";
 
 export const MATERIAL_COMMANDS = [
   { id: "quiz", cmd: "@quiz", label: "Material Quiz", desc: "Generate & launch Socratic quiz", icon: HelpCircle },
@@ -59,10 +70,53 @@ export const ChatComposer = React.memo(
   ) {
     const [inputText, setInputText] = useState("");
     const [activeCommandIdx, setActiveCommandIdx] = useState(0);
+    const [detectedLinkState, setDetectedLinkState] = useState<{
+      url: string;
+      status: "parsing" | "ready" | "error";
+      data?: ParsedLinkResult;
+    } | null>(null);
     const textareaRef = useRef<HTMLTextAreaElement>(null);
     const attachInputRef = useRef<HTMLInputElement>(null);
     const latestTextRef = useRef("");
     latestTextRef.current = inputText;
+
+    const detectedUrl = useMemo(() => {
+      const urls = extractUrlsFromText(inputText);
+      return urls[0] || null;
+    }, [inputText]);
+
+    // Immediately recognize and pre-parse YouTube / web links as soon as added to the chat box
+    useEffect(() => {
+      if (!detectedUrl) {
+        setDetectedLinkState(null);
+        return;
+      }
+
+      const cached = getCachedParsedLink(detectedUrl);
+      if (cached) {
+        setDetectedLinkState({ url: detectedUrl, status: "ready", data: cached });
+        return;
+      }
+
+      let cancelled = false;
+      setDetectedLinkState({ url: detectedUrl, status: "parsing" });
+
+      const timer = setTimeout(() => {
+        void parseLinkViaServer(detectedUrl).then((parsed) => {
+          if (cancelled) return;
+          if (parsed) {
+            setDetectedLinkState({ url: detectedUrl, status: "ready", data: parsed });
+          } else {
+            setDetectedLinkState({ url: detectedUrl, status: "error" });
+          }
+        });
+      }, 220);
+
+      return () => {
+        cancelled = true;
+        clearTimeout(timer);
+      };
+    }, [detectedUrl]);
 
     useImperativeHandle(
       ref,
@@ -172,6 +226,79 @@ export const ChatComposer = React.memo(
                   </button>
                 );
               })}
+            </div>
+          </div>
+        )}
+
+        {/* Instant Link Recognition & Pre-Parse Preview Card */}
+        {detectedLinkState && (
+          <div className="mb-2 flex items-center gap-2.5 rounded-xl border border-border bg-muted/40 px-3 py-2 text-xs animate-in fade-in slide-in-from-bottom-1 duration-150">
+            {detectedLinkState.status === "ready" && detectedLinkState.data?.thumbnail ? (
+              <img
+                src={detectedLinkState.data.thumbnail}
+                alt={detectedLinkState.data.title}
+                className="h-9 w-14 rounded-md object-cover border border-border shrink-0"
+              />
+            ) : (
+              <div className="h-8 w-8 rounded-lg bg-background border border-border flex items-center justify-center shrink-0">
+                {detectedLinkState.status === "parsing" ? (
+                  <Loader2 className="h-4 w-4 animate-spin text-primary" />
+                ) : isYouTubeUrl(detectedLinkState.url) ? (
+                  <Youtube className="h-4 w-4 text-primary" />
+                ) : (
+                  <Globe className="h-4 w-4 text-primary" />
+                )}
+              </div>
+            )}
+            <div className="min-w-0 flex-1">
+              {detectedLinkState.status === "parsing" ? (
+                <>
+                  <p className="font-semibold text-foreground truncate">
+                    {isYouTubeUrl(detectedLinkState.url)
+                      ? "Analyzing YouTube video & extracting transcript…"
+                      : "Reading web link content…"}
+                  </p>
+                  <p className="text-[11px] text-muted-foreground truncate">{detectedLinkState.url}</p>
+                </>
+              ) : detectedLinkState.status === "ready" && detectedLinkState.data ? (
+                <>
+                  <p className="font-semibold text-foreground truncate">{detectedLinkState.data.title}</p>
+                  <div className="flex flex-wrap items-center gap-1.5 text-[11px] text-muted-foreground mt-0.5">
+                    {detectedLinkState.data.author && (
+                      <span className="truncate max-w-[140px]">{detectedLinkState.data.author}</span>
+                    )}
+                    {detectedLinkState.data.durationFormatted && (
+                      <>
+                        <span>•</span>
+                        <span className="font-mono tabular-nums">{detectedLinkState.data.durationFormatted}</span>
+                      </>
+                    )}
+                    {detectedLinkState.data.hasTranscript ? (
+                      <span className="inline-flex items-center gap-1 text-emerald-600 dark:text-emerald-400 font-semibold">
+                        <CheckCircle2 className="h-3 w-3" />
+                        Transcript ready ({detectedLinkState.data.transcriptWordCount.toLocaleString()} words)
+                      </span>
+                    ) : detectedLinkState.data.kind === "youtube" ? (
+                      <span className="inline-flex items-center gap-1 text-emerald-600 dark:text-emerald-400 font-semibold">
+                        <CheckCircle2 className="h-3 w-3" />
+                        {detectedLinkState.data.chapters && detectedLinkState.data.chapters.length > 0
+                          ? `${detectedLinkState.data.chapters.length} chapters • Full video ready`
+                          : "Full video analysis ready"}
+                      </span>
+                    ) : (
+                      <span className="inline-flex items-center gap-1 text-primary font-semibold">
+                        <CheckCircle2 className="h-3 w-3" />
+                        Content parsed
+                      </span>
+                    )}
+                  </div>
+                </>
+              ) : (
+                <>
+                  <p className="font-semibold text-foreground truncate">Link recognized</p>
+                  <p className="text-[11px] text-muted-foreground truncate">{detectedLinkState.url}</p>
+                </>
+              )}
             </div>
           </div>
         )}

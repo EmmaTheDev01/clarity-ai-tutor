@@ -4,6 +4,7 @@ import viteReact from "@vitejs/plugin-react";
 import tailwindcss from "@tailwindcss/vite";
 import { fileURLToPath } from "node:url";
 import { dirname, resolve } from "node:path";
+import parseLinkHandler from "./api/parse-link";
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = dirname(__filename);
@@ -342,6 +343,49 @@ function contactApiPlugin(env: Record<string, string>): Plugin {
         }
         return (env.GEMINI_API_KEY || env.VITE_GEMINI_API_KEY || process.env.GEMINI_API_KEY || "").trim();
       };
+
+      // Server-side YouTube & Web Link parser (/api/parse-link) matching Vercel Edge runtime
+      server.middlewares.use("/api/parse-link", (req, res) => {
+        if (req.method === "OPTIONS") {
+          res.statusCode = 204;
+          res.end();
+          return;
+        }
+        if (req.method !== "POST") {
+          res.statusCode = 405;
+          res.setHeader("Content-Type", "application/json");
+          res.end(JSON.stringify({ error: "Method not allowed" }));
+          return;
+        }
+
+        let body = "";
+        req.on("data", (chunk) => {
+          body += chunk;
+        });
+
+        req.on("end", async () => {
+          try {
+            const webReq = new Request("http://localhost:8080/api/parse-link", {
+              method: "POST",
+              headers: {
+                "Content-Type": "application/json",
+                Origin: req.headers.origin || "http://localhost:8080",
+              },
+              body,
+            });
+            const webRes = await parseLinkHandler(webReq);
+            res.statusCode = webRes.status;
+            webRes.headers.forEach((value, key) => {
+              res.setHeader(key, value);
+            });
+            res.end(await webRes.text());
+          } catch (err: any) {
+            res.statusCode = 500;
+            res.setHeader("Content-Type", "application/json");
+            res.end(JSON.stringify({ error: err?.message || "Link parser failed" }));
+          }
+        });
+      });
 
       // Server-side AI proxy (/api/ai) so browser Network tab never sees generativelanguage.googleapis.com or API keys
       server.middlewares.use("/api/ai", (req, res) => {

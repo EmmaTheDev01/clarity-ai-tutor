@@ -44,6 +44,18 @@ function sanitizeLanguageTag(raw: unknown): string {
  */
 function sanitizeNotebookMarkdown(md: string): string {
   return md
+    // Strip embedded base64 data-URI images (including multi-line wrapped links) so raw base64 never floods notes
+    .replace(
+      /!\[([^\]]*)\]\s*\(\s*data:image\/[a-zA-Z0-9.+-]+;base64,[A-Za-z0-9+/=\s]+\)/gi,
+      (_match, alt: string) => `\n> *Embedded figure: ${(alt || "Image").trim()}*\n`,
+    )
+    // Strip Jupyter attachment: image links that cannot resolve outside the notebook file
+    .replace(
+      /!\[([^\]]*)\]\s*\(\s*attachment:[^)]+\)/gi,
+      (_match, alt: string) => `\n> *Embedded figure: ${(alt || "Image").trim()}*\n`,
+    )
+    // Strip any stray raw base64 image data URIs
+    .replace(/data:image\/[a-zA-Z0-9.+-]+;base64,[A-Za-z0-9+/=\s]{60,}/gi, "[Embedded image omitted]")
     // Strip script, iframe, object, embed, style, form tags and their inner contents
     .replace(/<(script|iframe|object|embed|style|form)\b[^>]*>[\s\S]*?<\/\1>/gi, "")
     .replace(/<(script|iframe|object|embed|style|form)\b[^>]*\/?>/gi, "")
@@ -54,6 +66,7 @@ function sanitizeNotebookMarkdown(md: string): string {
     .replace(/\bdata\s*:\s*text\/html/gi, "blocked:text/html")
     // Strip remaining raw HTML tags while keeping LaTeX inequalities like x < y
     .replace(/<\/?[a-z][a-z0-9-]*(?:\s+[^>]*)?>/gi, "")
+    .replace(/\n{3,}/g, "\n\n")
     .trim();
 }
 

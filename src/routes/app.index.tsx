@@ -40,6 +40,7 @@ import { ChatFeedbackControls } from "@/components/ChatFeedbackControls";
 import { useCognitiveMode } from "@/hooks/use-cognitive-mode";
 import { ListSkeleton } from "@/components/ui/data-skeleton";
 import { detectVoiceCommand, VOICE_COMMAND_EXAMPLES } from "@/lib/voice-commands";
+import { extractUrlsFromText, extractYouTubeVideoId, isYouTubeUrl, parseLinkViaServer } from "@/lib/link-parser";
 
 const getStoredItem = (key: string, fallback = "") => {
   if (typeof window === "undefined" || !window.localStorage) return fallback;
@@ -1364,11 +1365,11 @@ ${(targetDoc.content || "").slice(0, 4000)}`;
       return;
     }
 
-    // Detect if the message contains a URL
-    const urlRegex = /(https?:\/\/[^\s]+)/g;
-    const urlMatches = trimmed.match(urlRegex);
+    // Detect if the message contains any YouTube or web URL (including bare youtube.com / youtu.be / www.)
+    const urlMatches = extractUrlsFromText(trimmed);
     let resolvedDoc: LearningMaterial | null = activeDoc;
     let linkPromptOverride = "";
+    let youtubeFileUri: string | null = null;
 
     const userMessageText = trimmed || (filesToSend.length > 0
       ? `Attached ${filesToSend.map((f) => f.name).join(", ")} for our study session.`
@@ -1523,37 +1524,31 @@ ${(targetDoc.content || "").slice(0, 4000)}`;
       }
     }
 
-    if (urlMatches && urlMatches.length > 0) {
+    if (urlMatches.length > 0) {
       const url = urlMatches[0];
-      const toastId = toast.loading(`Analyzing link: ${url}...`);
+      const isYt = isYouTubeUrl(url);
+      const toastId = toast.loading(
+        isYt ? "Extracting YouTube video transcript & chapters…" : `Analyzing link: ${url}…`,
+      );
       try {
-        // Attempt to resolve real page title via proxy-safe / oEmbed fetch
-        let resolvedTitle = url.replace(/https?:\/\/(www\.)?/, "").split("/")[0] || "Web Link";
-        try {
-          if (url.includes("youtube.com") || url.includes("youtu.be")) {
-            const oembedResp = await fetch(`https://www.youtube.com/oembed?url=${encodeURIComponent(url)}&format=json`);
-            if (oembedResp.ok) {
-              const oembedJson = (await oembedResp.json()) as { title?: string; author_name?: string };
-              if (oembedJson.title) {
-                resolvedTitle = `YouTube: ${oembedJson.title}`;
-              }
-            }
-          } else {
-            const noembedResp = await fetch(`https://noembed.com/embed?url=${encodeURIComponent(url)}`);
-            if (noembedResp.ok) {
-              const noembedJson = (await noembedResp.json()) as { title?: string };
-              if (noembedJson.title) {
-                resolvedTitle = noembedJson.title.trim().substring(0, 80);
-              }
-            }
-          }
-        } catch {
-          // Title fetch is best-effort — fall back to URL slug
+        // Hits instant cache if ChatComposer already pre-parsed the link while the student typed!
+        const parsedLink = await parseLinkViaServer(url);
+
+        const resolvedTitle = parsedLink?.title
+          ? parsedLink.kind === "youtube"
+            ? `YouTube: ${parsedLink.title}`
+            : parsedLink.title.slice(0, 90)
+          : url.replace(/https?:\/\/(www\.)?/, "").split("/")[0] || "Web Link";
+
+        const ytId = parsedLink?.videoId || extractYouTubeVideoId(url);
+        if (ytId) {
+          youtubeFileUri = `https://www.youtube.com/watch?v=${ytId}`;
         }
 
         const linkMaterial = await uploadLearningMaterial({
-          link: url,
+          link: parsedLink?.canonicalUrl || url,
           title: resolvedTitle,
+          content: parsedLink?.markdown || undefined,
         });
 
         // Add material to library panel without switching the active chat context
@@ -1578,14 +1573,23 @@ ${(targetDoc.content || "").slice(0, 4000)}`;
           }
         }
 
-        // Inject link content into the current chat prompt override
-        const extractedSummary = linkMaterial.content
-          ? `\n\nExtracted content from the link:\n${linkMaterial.content.substring(0, 3000)}`
+        // Inject rich extracted video transcript / chapters / web text (up to 14,000 chars) for accurate breakdown
+        const rawSource = parsedLink?.markdown || linkMaterial.content || "";
+        const extractedSummary = rawSource
+          ? `\n\nVERIFIED EXTRACTED CONTENT FROM THIS LINK:\n${rawSource.substring(0, 14_000)}`
           : "";
-        linkPromptOverride = `\n\nADDITIONAL CONTEXT — LINK ADDED IN THIS CHAT: The student has added the URL "${url}" (page title: "${resolvedTitle}") to this conversation. Treat its content as the primary study material for the remainder of this session.${extractedSummary}\n\nBegin your response by summarising the core theory, key concepts, and takeaways from this link using rich markdown formatting. Then guide the student Socratically from there. Ensure you append a notebook summary at the end.`;
 
-        toast.success(`"${resolvedTitle}" added to this chat.`, { id: toastId });
-      } catch (err) {
+        linkPromptOverride = parsedLink?.kind === "youtube"
+          ? `\n\nADDITIONAL CONTEXT — YOUTUBE VIDEO ADDED IN THIS CHAT: The student shared the YouTube video "${parsedLink.title}" (${parsedLink.canonicalUrl}${parsedLink.author ? ` by ${parsedLink.author}` : ""}${parsedLink.durationFormatted ? `, duration ${parsedLink.durationFormatted}` : ""}). Treat the verified transcript, chapters, and description below as the authoritative primary source.${extractedSummary}\n\nProvide a pristine, structured, accurate breakdown of EVERYTHING covered in this YouTube video using clean markdown: (1) Executive Summary, (2) Key Concepts & Step-by-Step Breakdown with timestamps where available, (3) Formulas / Examples / Evidence mentioned in the video, and (4) High-Yield Study Takeaways. Stay 100% faithful to the actual video content and never fabricate details not present in the source. Then guide the student Socratically from there.`
+          : `\n\nADDITIONAL CONTEXT — LINK ADDED IN THIS CHAT: The student has added the URL "${url}" (page title: "${resolvedTitle}") to this conversation. Treat its extracted content below as the primary study material.${extractedSummary}\n\nBegin your response with a crisp, accurate breakdown of the core theory, key concepts, and takeaways from this link using rich markdown formatting. Then guide the student Socratically from there.`;
+
+        toast.success(
+          parsedLink?.hasTranscript
+            ? `"${resolvedTitle}" parsed (${parsedLink.transcriptWordCount.toLocaleString()} words extracted)!`
+            : `"${resolvedTitle}" added to this chat.`,
+          { id: toastId },
+        );
+      } catch {
         toast.error("Could not fetch or analyze the link. Using direct chat instead.", { id: toastId });
       }
     }
@@ -1845,6 +1849,9 @@ ${baseContent || "None provided."}
       }
 
       const currentUserParts: GeminiContentPart[] = [];
+      if (youtubeFileUri) {
+        currentUserParts.push({ fileData: { fileUri: youtubeFileUri } });
+      }
       if (imagesToSend.length > 0) {
         imagesToSend.forEach((img) => {
           currentUserParts.push({ inlineData: { mimeType: img.mimeType, data: img.base64 } });
@@ -2658,14 +2665,14 @@ ${baseContent || "None provided."}
                     <button
                       type="button"
                       onClick={() => setShowAddMaterialForm((visible) => !visible)}
-                      className={`inline-flex items-center justify-center rounded-md border p-2 transition ${showAddMaterialForm
+                      className={`inline-flex items-center justify-center rounded-md border p-2 transition cursor-pointer ${showAddMaterialForm
                         ? "border-primary bg-primary/10 text-primary hover:bg-primary/20"
                         : "border-border bg-background text-foreground hover:bg-muted"
                         }`}
-                      title="Add learning material"
-                      aria-label="Add learning material"
+                      title={showAddMaterialForm ? "Close add material" : "Add learning material"}
+                      aria-label={showAddMaterialForm ? "Close add material" : "Add learning material"}
                     >
-                      <Plus className="h-4 w-4" />
+                      {showAddMaterialForm ? <X className="h-4 w-4" /> : <Plus className="h-4 w-4" />}
                     </button>
                   </div>
                 </div>

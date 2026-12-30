@@ -1,4 +1,4 @@
-import { createFileRoute, Link } from "@tanstack/react-router";
+import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { useEffect, useRef, useState } from "react";
 import {
   ArrowLeft,
@@ -17,6 +17,7 @@ import {
   X,
   Mic,
   MicOff,
+  Headphones,
 } from "lucide-react";
 import { AppShell } from "@/components/app-shell";
 import { Card, Textarea, Pill } from "@/components/ui-kit";
@@ -27,13 +28,35 @@ import { toast } from "sonner";
 import { MarkdownRenderer } from "@/components/markdown";
 import { SafeChatInputPreview } from "@/components/SafeChatInputPreview";
 import { ChatFeedbackControls } from "@/components/ChatFeedbackControls";
-import { pregeneratePodcastInBackground } from "@/hooks/use-socratic-audio";
+import { useSocraticAudio, pregeneratePodcastInBackground } from "@/hooks/use-socratic-audio";
+import { SocraticAudioModal, SocraticAudioMiniPopup } from "@/components/SocraticAudioModal";
 import { cleanMaterialText, sampleContent, extractMaterialHeadings } from "@/components/MaterialQuizModal";
 import { useCognitiveMode } from "@/hooks/use-cognitive-mode";
 import { useSpeechRecognition } from "@/hooks/use-speech-recognition";
 import { detectVoiceCommand } from "@/lib/voice-commands";
 import { CacheManager } from "@/lib/cache";
 import { exportMultiSheetExcel } from "@/lib/excel-export";
+
+const formatSummaryMarkdown = (raw: string): string => {
+  if (!raw) return "";
+  return raw
+    // Replace embedded base64 data-URI images (including multi-line wrapped links) with clean figure callouts
+    .replace(
+      /!\[([^\]]*)\]\s*\(\s*data:image\/[a-zA-Z0-9.+-]+;base64,[A-Za-z0-9+/=\s]+\)/gi,
+      (_match, alt: string) => `\n> **Embedded figure:** ${(alt || "Screenshot / Diagram").trim()}\n`,
+    )
+    // Replace unresolved notebook attachment: image links
+    .replace(
+      /!\[([^\]]*)\]\s*\(\s*attachment:[^)]+\)/gi,
+      (_match, alt: string) => `\n> **Embedded figure:** ${(alt || "Notebook figure").trim()}\n`,
+    )
+    // Remove any stray raw base64 data-URI strings
+    .replace(/data:image\/[a-zA-Z0-9.+-]+;base64,[A-Za-z0-9+/=\s]{60,}/gi, "*[Embedded image omitted for clean reading]*")
+    // Normalize excessive whitespace while preserving markdown structure
+    .replace(/\r\n/g, "\n")
+    .replace(/\n{3,}/g, "\n\n")
+    .trim();
+};
 
 const getErrorMessage = (err: unknown, fallback: string) =>
   err instanceof Error ? err.message : fallback;
@@ -95,10 +118,48 @@ const tabs = ["Summary", "Chat", "Quiz", "Flashcards"] as const;
 function DocumentWorkspace() {
   const { mode: cognitiveProfile } = useCognitiveMode();
   const { id } = Route.useParams();
+  const navigate = useNavigate();
   const [tab, setTab] = useState<(typeof tabs)[number]>("Summary");
   const [material, setMaterial] = useState<LearningMaterial | null>(null);
   const [isLoading, setIsLoading] = useState(true);
   const [notFound, setNotFound] = useState(false);
+  const [currentUserId, setCurrentUserId] = useState<string | null>(null);
+  const [isCurrentUserAdmin, setIsCurrentUserAdmin] = useState(false);
+  const audioSession = useSocraticAudio();
+
+  useEffect(() => {
+    let active = true;
+    void supabase.auth.getSession().then(async ({ data }) => {
+      const uid = data.session?.user?.id || null;
+      if (!active || !uid) return;
+      setCurrentUserId(uid);
+      const { data: prof } = await supabase
+        .from("profiles")
+        .select("role")
+        .eq("id", uid)
+        .maybeSingle();
+      if (active && prof?.role === "admin") {
+        setIsCurrentUserAdmin(true);
+      }
+    });
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  const handleLaunchPodcast = () => {
+    if (!material) return;
+    const cleanSource = formatSummaryMarkdown(material.content || "");
+    const canDownload = Boolean(
+      isCurrentUserAdmin && currentUserId && material.uploadedBy && material.uploadedBy === currentUserId,
+    );
+    audioSession.openModal({
+      title: material.title || "Study Material",
+      content: cleanSource || material.title || "Core Study Material",
+      id: material.id,
+      canDownload,
+    });
+  };
 
   useEffect(() => {
     let active = true;
@@ -214,20 +275,32 @@ function DocumentWorkspace() {
     }
   };
 
-  const outlineHeadings = material?.content ? extractMaterialHeadings(material.content) : [];
+  const cleanFormattedContent = material?.content ? formatSummaryMarkdown(material.content) : "";
+  const outlineHeadings = cleanFormattedContent ? extractMaterialHeadings(cleanFormattedContent) : [];
 
   return (
     <AppShell
       title="Document"
       actions={
-        <button
-          type="button"
-          onClick={handleExport}
-          disabled={!material}
-          className="hidden items-center gap-2 rounded-full border border-border bg-background px-3 py-2 text-sm text-foreground hover:bg-muted disabled:opacity-50 md:inline-flex"
-        >
-          <Download className="h-3.5 w-3.5" /> Export Excel
-        </button>
+        <div className="hidden items-center gap-2 md:inline-flex">
+          <button
+            type="button"
+            onClick={handleLaunchPodcast}
+            disabled={!material}
+            className="inline-flex items-center gap-2 rounded-full bg-primary px-3.5 py-2 text-sm font-medium text-primary-foreground hover:opacity-90 disabled:opacity-50 transition cursor-pointer shadow-xs"
+            title="Generate & listen to The Pure Learn podcast for this material"
+          >
+            <Headphones className="h-3.5 w-3.5" /> Make Podcast
+          </button>
+          <button
+            type="button"
+            onClick={handleExport}
+            disabled={!material}
+            className="inline-flex items-center gap-2 rounded-full border border-border bg-background px-3 py-2 text-sm text-foreground hover:bg-muted disabled:opacity-50 cursor-pointer"
+          >
+            <Download className="h-3.5 w-3.5" /> Export Excel
+          </button>
+        </div>
       }
     >
       <Link
@@ -270,16 +343,29 @@ function DocumentWorkspace() {
                 </div>
               </div>
             </div>
-            <button
-              type="button"
-              onClick={handleExport}
-              disabled={!material}
-              className="rounded-full border border-border p-2 hover:bg-muted disabled:opacity-50 md:hidden"
-              aria-label="Export material to Excel"
-              title="Export Excel (.xlsx)"
-            >
-              <Download className="h-4 w-4" />
-            </button>
+            <div className="flex items-center gap-2 md:hidden">
+              <button
+                type="button"
+                onClick={handleLaunchPodcast}
+                disabled={!material}
+                className="inline-flex items-center gap-1.5 rounded-full bg-primary px-3 py-1.5 text-xs font-medium text-primary-foreground hover:opacity-90 disabled:opacity-50 cursor-pointer"
+                aria-label="Make Podcast"
+                title="Make Podcast"
+              >
+                <Headphones className="h-3.5 w-3.5" />
+                <span>Podcast</span>
+              </button>
+              <button
+                type="button"
+                onClick={handleExport}
+                disabled={!material}
+                className="rounded-full border border-border p-2 hover:bg-muted disabled:opacity-50"
+                aria-label="Export material to Excel"
+                title="Export Excel (.xlsx)"
+              >
+                <Download className="h-4 w-4" />
+              </button>
+            </div>
           </div>
 
           {/* Tabs */}
@@ -287,8 +373,15 @@ function DocumentWorkspace() {
             {tabs.map((t) => (
               <button
                 key={t}
-                onClick={() => setTab(t)}
-                className={`relative px-4 py-2.5 text-sm font-medium transition ${
+                type="button"
+                onClick={() => {
+                  if (t === "Chat") {
+                    void navigate({ to: "/app", search: { material: material?.id || id } });
+                    return;
+                  }
+                  setTab(t);
+                }}
+                className={`relative px-4 py-2.5 text-sm font-medium transition cursor-pointer ${
                   tab === t ? "text-foreground" : "text-muted-foreground hover:text-foreground"
                 }`}
               >
@@ -330,7 +423,9 @@ function DocumentWorkspace() {
                           className="flex w-full items-center justify-between rounded-full px-3 py-2 text-left text-muted-foreground hover:bg-elevated hover:text-foreground"
                         >
                           <span className="break-words whitespace-normal flex-1 pr-2 text-xs">{heading}</span>
-                          <span className="text-[11px] shrink-0 text-muted-foreground/70">§{i + 1}</span>
+                          <span className="inline-flex h-5 min-w-5 items-center justify-center rounded-md bg-muted/70 px-1.5 text-[10px] font-mono font-medium tabular-nums text-muted-foreground shrink-0">
+                            {i + 1}
+                          </span>
                         </button>
                       </li>
                     ))}
@@ -370,6 +465,24 @@ function DocumentWorkspace() {
           </div>
         </>
       )}
+
+      {/* Docked Mini Podcast Player when modal is minimized */}
+      {audioSession.isPopupVisible && !audioSession.isModalOpen && audioSession.turns.length > 0 && (
+        <div className="fixed bottom-4 left-1/2 -translate-x-1/2 z-40 w-[calc(100%-1.5rem)] max-w-2xl">
+          <SocraticAudioMiniPopup
+            session={audioSession}
+            onExpand={() => audioSession.reopenModal()}
+            onClose={() => audioSession.closePopup()}
+          />
+        </div>
+      )}
+
+      {/* Full Podcast Modal */}
+      <SocraticAudioModal
+        isOpen={audioSession.isModalOpen}
+        onClose={() => audioSession.closeModal()}
+        session={audioSession}
+      />
     </AppShell>
   );
 }
@@ -508,8 +621,8 @@ Address subtle traps and frequent student misconceptions.`;
       <h3 className="text-lg font-semibold break-words whitespace-normal">{material?.title || "Material overview"}</h3>
 
       {material?.content ? (
-        <div className="mt-4 border-t border-border/40 pt-4 break-words min-w-0 overflow-hidden">
-          <MarkdownRenderer content={material.content} cognitiveProfile={cognitiveProfile} />
+        <div className="mt-4 border-t border-border/40 pt-4 break-words min-w-0 max-w-full overflow-x-auto [&_pre]:overflow-x-auto [&_code]:break-words">
+          <MarkdownRenderer content={formatSummaryMarkdown(material.content)} cognitiveProfile={cognitiveProfile} />
         </div>
       ) : (
         <div className="mt-4 border-t border-border/40 pt-4 flex flex-col items-start gap-3">
