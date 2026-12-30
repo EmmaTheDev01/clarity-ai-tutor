@@ -118,6 +118,7 @@ export type GeminiOptions = {
   temperature?: number;
   responseSchema?: object;
   responseMimeType?: string;
+  preferredModel?: string;
 };
 
 export function isAdminUser(): boolean {
@@ -428,7 +429,10 @@ export async function generateGeminiText(
       ? { prompt: promptOrOptions, maxOutputTokens: maxTokens }
       : promptOrOptions;
 
-  const models = getCandidateModels();
+  const baseModels = getCandidateModels();
+  const models = options.preferredModel
+    ? Array.from(new Set([options.preferredModel, ...baseModels]))
+    : baseModels;
   const failures: string[] = [];
 
   const bodyPayload = buildPayload(options);
@@ -546,7 +550,10 @@ export async function streamGeminiText(
 ): Promise<{ text: string; model: string }> {
   warmSystemSettingsNonBlocking();
 
-  const models = getCandidateModels();
+  const baseModels = getCandidateModels();
+  const models = options.preferredModel
+    ? Array.from(new Set([options.preferredModel, ...baseModels]))
+    : baseModels;
   const failures: string[] = [];
 
   const bodyPayload = buildPayload(options);

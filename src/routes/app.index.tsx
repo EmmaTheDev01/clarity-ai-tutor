@@ -469,7 +469,7 @@ function Dashboard() {
         title: activeDoc.title,
         content: activeDoc.content,
       });
-    }, 3500);
+    }, 1000);
     return () => clearTimeout(timer);
   }, [activeDoc?.id, activeDoc?.title, activeDoc?.content]);
 

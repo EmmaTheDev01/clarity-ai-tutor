@@ -167,19 +167,53 @@ function buildTurnProgressOffsets(turns: SocraticTurn[]): number[] {
   });
 }
 
-// Keep segments compact (2 turns = 1 Host + 1 Expert exchange) so each Gemini TTS
-// request finishes in ~5–9s (well under Vercel's 25s Edge timeout) and starts playing fast.
+// Progressive Fast-Start Segmentation:
+// - Segment 0 = Turn 0 ONLY (1 punchy fun-fact opener, single speaker → synthesizes in ~2.5–4s!)
+// - Segments 1+ = 2 turns each (1 Host + 1 Expert exchange → prefetches seamlessly while playing)
 const SEGMENT_SIZE = 2;
 
 // Module-level shared caches + strict 1-request-at-a-time TTS serial queue
 const SHARED_AUDIO_BLOB_CACHE = new Map<string, string>();
 const SHARED_IN_FLIGHT_TTS = new Map<string, Promise<string | null>>();
+const SHARED_IN_FLIGHT_SCRIPT = new Map<string, Promise<SocraticTurn[]>>();
 const PREGEN_COMPLETED_KEYS = new Set<string>();
 const PREGEN_IN_FLIGHT_KEYS = new Set<string>();
+const BROWSER_TTS_CACHE_NAME = "purelearn-tts-audio-v1";
 let pregenActive = false;
 let pregenPendingTask: (() => Promise<void>) | null = null;
 let ttsSerialTail: Promise<void> = Promise.resolve();
 const TTS_COOLDOWN_STORAGE_KEY = "purelearn_tts_429_until";
+
+async function readPersistentAudioCache(cacheKey: string): Promise<string | null> {
+  if (typeof window === "undefined" || !("caches" in window)) return null;
+  try {
+    const cache = await window.caches.open(BROWSER_TTS_CACHE_NAME);
+    const reqUrl = `https://purelearn.local/tts-cache/${encodeURIComponent(cacheKey)}`;
+    const match = await cache.match(reqUrl);
+    if (!match) return null;
+    const blob = await match.blob();
+    if (!blob || blob.size < 100) return null;
+    return URL.createObjectURL(blob);
+  } catch {
+    return null;
+  }
+}
+
+function writePersistentAudioCache(cacheKey: string, blob: Blob, contentType: string) {
+  if (typeof window === "undefined" || !("caches" in window)) return;
+  void (async () => {
+    try {
+      const cache = await window.caches.open(BROWSER_TTS_CACHE_NAME);
+      const reqUrl = `https://purelearn.local/tts-cache/${encodeURIComponent(cacheKey)}`;
+      await cache.put(
+        reqUrl,
+        new Response(blob, { headers: { "Content-Type": contentType || "audio/wav" } }),
+      );
+    } catch {
+      // ignore quota / private mode errors
+    }
+  })();
+}
 
 function enqueueSingleTtsRequest<T>(fn: () => Promise<T>): Promise<T> {
   const run = ttsSerialTail.then(fn, fn);
@@ -218,8 +252,23 @@ function buildPodcastCacheKey(title: string, content: string, id?: string | null
   return `notes_audio_v7_funfact_${id || encodeURIComponent(resolvedTitle.slice(0, 30))}_${contentSig}`;
 }
 
+function getSegmentIndexForTurn(turnIndex: number): number {
+  if (turnIndex <= 0) return 0;
+  return 1 + Math.floor((turnIndex - 1) / SEGMENT_SIZE);
+}
+
+function getTotalSegmentsShared(turnCount: number): number {
+  if (turnCount <= 0) return 0;
+  if (turnCount === 1) return 1;
+  return 1 + Math.ceil((turnCount - 1) / SEGMENT_SIZE);
+}
+
 function getSegmentSliceShared(allTurns: SocraticTurn[], segmentIndex: number) {
-  const startTurn = segmentIndex * SEGMENT_SIZE;
+  if (segmentIndex <= 0) {
+    const endTurn = Math.min(allTurns.length, 1);
+    return { startTurn: 0, endTurn, slice: allTurns.slice(0, endTurn) };
+  }
+  const startTurn = 1 + (segmentIndex - 1) * SEGMENT_SIZE;
   const endTurn = Math.min(allTurns.length, startTurn + SEGMENT_SIZE);
   return { startTurn, endTurn, slice: allTurns.slice(startTurn, endTurn) };
 }
@@ -268,9 +317,10 @@ CRITICAL RULES:
      * "Did you know..." (use only occasionally, NOT as a default!)
    - Craft a vivid, true, specific fun fact directly connected to "${resolvedTitle}" using whichever natural opener fits best.
 
-2. FULL-LENGTH, RICH EPISODE (DO NOT MAKE IT SHORT!):
-   - Generate **14 to 20 substantial conversational turns** so the episode feels like a real, complete podcast — NOT a rushed 30-second summary!
-   - Each turn should be **4 to 6 natural, flowing spoken sentences** (~75 to 120 words per turn), giving concepts room to breathe with stories, analogies, humor, and crystal-clear explanations.
+2. FULL-LENGTH, RICH EPISODE (FAST HOOK + DEEP BODY):
+   - Generate **14 to 18 substantial conversational turns** so the episode feels like a real, complete podcast — NOT a rushed 30-second summary!
+   - **Turn 1 (Host opener)**: Keep Turn 1 crisp and punchy (**2 to 3 sentences, ~35 to 55 words**) so the episode launches immediately with an electrifying fun fact!
+   - **Turns 2 to 18**: Each turn should be **3 to 5 natural, flowing spoken sentences** (~60 to 100 words per turn), giving concepts room to breathe with stories, analogies, humor, and crystal-clear explanations.
 
 3. GENUINE HUMAN HUMOR, WIT & REAL CONVERSATIONAL BANTER:
    - Make it feel like two smart, funny friends recording a hit show (think Radiolab meets Ologies meets Veritasium):
@@ -297,11 +347,12 @@ ${cleanContent || "Foundational academic overview of " + resolvedTitle}`;
     title: string;
     turns: SocraticTurn[];
   }>({
+    preferredModel: "gemini-3.5-flash-lite",
     systemInstruction:
-      "You produce full-length (14-20 turns), witty, warm, deeply human and fact-first educational podcast conversations in valid JSON schema starting with a surprising real-world fun fact using varied, natural opening hooks (not always 'Did you know').",
+      "You produce full-length (14-18 turns), witty, warm, deeply human and fact-first educational podcast conversations in valid JSON schema starting with a punchy surprising real-world fun fact using varied, natural opening hooks (not always 'Did you know').",
     prompt,
     responseSchema: schema,
-    maxOutputTokens: 6144,
+    maxOutputTokens: 5120,
     temperature: 0.85,
   });
 
@@ -309,6 +360,20 @@ ${cleanContent || "Foundational academic overview of " + resolvedTitle}`;
     return res.data.turns;
   }
   throw new Error("No conversation turns returned");
+}
+
+function getOrGeneratePodcastTurnsScript(
+  cacheKey: string,
+  resolvedTitle: string,
+  content: string,
+): Promise<SocraticTurn[]> {
+  const existing = SHARED_IN_FLIGHT_SCRIPT.get(cacheKey);
+  if (existing) return existing;
+  const promise = generatePodcastTurnsScript(resolvedTitle, content).finally(() => {
+    SHARED_IN_FLIGHT_SCRIPT.delete(cacheKey);
+  });
+  SHARED_IN_FLIGHT_SCRIPT.set(cacheKey, promise);
+  return promise;
 }
 
 async function synthesizeSegmentAudioShared(
@@ -345,19 +410,29 @@ async function synthesizeSegmentAudioShared(
   const inFlight = SHARED_IN_FLIGHT_TTS.get(cacheKey);
   if (inFlight) return inFlight;
 
-  const promise = enqueueSingleTtsRequest(async () => {
-    if (!options?.bypassCooldown && Date.now() < getTtsCooldownUntil()) {
-      return null;
+  const promise = (async () => {
+    // Instant hit (<20ms) from persistent browser Cache API across reloads / revisits
+    const persistedUrl = await readPersistentAudioCache(cacheKey);
+    if (persistedUrl) {
+      SHARED_AUDIO_BLOB_CACHE.set(cacheKey, persistedUrl);
+      return persistedUrl;
     }
 
-    for (let attempt = 0; attempt < 2; attempt++) {
-      try {
-        const controller = new AbortController();
-        const timer = setTimeout(() => controller.abort(), 26000);
-        const res = await fetch(getTtsEndpoint(), {
-          method: "POST",
-          headers: getTtsHeaders(),
-          body: JSON.stringify({
+    return enqueueSingleTtsRequest(async () => {
+      if (!options?.bypassCooldown && Date.now() < getTtsCooldownUntil()) {
+        return null;
+      }
+
+      const isSingleTurn = structuredTurns.length === 1;
+      const singleSpeakerVoice =
+        structuredTurns[0]?.speaker === "Expert" ? expertVoice : hostVoice;
+      const requestBody = isSingleTurn
+        ? {
+            text: structuredTurns[0].text,
+            voiceName: singleSpeakerVoice,
+            model: requestedModel,
+          }
+        : {
             text: transcript,
             turns: structuredTurns,
             model: requestedModel,
@@ -365,48 +440,59 @@ async function synthesizeSegmentAudioShared(
               { speaker: "Host", voiceName: hostVoice },
               { speaker: "Expert", voiceName: expertVoice },
             ],
-          }),
-          signal: controller.signal,
-        });
-        clearTimeout(timer);
+          };
 
-        if (!res.ok) {
-          if (res.status === 429) {
-            // Pause further TTS calls across the session on 429 so we never spam the API
-            setTtsCooldown(5 * 60_000);
+      for (let attempt = 0; attempt < 2; attempt++) {
+        try {
+          const controller = new AbortController();
+          const timer = setTimeout(() => controller.abort(), 26000);
+          const res = await fetch(getTtsEndpoint(), {
+            method: "POST",
+            headers: getTtsHeaders(),
+            body: JSON.stringify(requestBody),
+            signal: controller.signal,
+          });
+          clearTimeout(timer);
+
+          if (!res.ok) {
+            if (res.status === 429) {
+              // Pause further TTS calls across the session on 429 so we never spam the API
+              setTtsCooldown(5 * 60_000);
+              return null;
+            }
+            if (attempt === 0 && res.status >= 500) {
+              await new Promise((r) => setTimeout(r, 700));
+              continue;
+            }
             return null;
           }
-          if (attempt === 0 && res.status >= 500) {
+
+          const contentType = res.headers.get("content-type") || "";
+          if (!contentType.startsWith("audio/")) return null;
+
+          const usedModel = res.headers.get("x-tts-model");
+          if (usedModel) options?.onModelUsed?.(usedModel);
+
+          const blob = await res.blob();
+          if (!blob || blob.size < 100) return null;
+
+          const objectUrl = URL.createObjectURL(blob);
+          SHARED_AUDIO_BLOB_CACHE.set(cacheKey, objectUrl);
+          writePersistentAudioCache(cacheKey, blob, contentType);
+          // Clear any prior 429 cooldown once a request succeeds
+          setTtsCooldown(0);
+          return objectUrl;
+        } catch {
+          if (attempt === 0) {
             await new Promise((r) => setTimeout(r, 700));
             continue;
           }
           return null;
         }
-
-        const contentType = res.headers.get("content-type") || "";
-        if (!contentType.startsWith("audio/")) return null;
-
-        const usedModel = res.headers.get("x-tts-model");
-        if (usedModel) options?.onModelUsed?.(usedModel);
-
-        const blob = await res.blob();
-        if (!blob || blob.size < 100) return null;
-
-        const objectUrl = URL.createObjectURL(blob);
-        SHARED_AUDIO_BLOB_CACHE.set(cacheKey, objectUrl);
-        // Clear any prior 429 cooldown once a request succeeds
-        setTtsCooldown(0);
-        return objectUrl;
-      } catch {
-        if (attempt === 0) {
-          await new Promise((r) => setTimeout(r, 700));
-          continue;
-        }
-        return null;
       }
-    }
-    return null;
-  }).finally(() => {
+      return null;
+    });
+  })().finally(() => {
     SHARED_IN_FLIGHT_TTS.delete(cacheKey);
   });
 
@@ -454,7 +540,7 @@ export function pregeneratePodcastInBackground(material: {
       }
 
       if (!turns) {
-        turns = await generatePodcastTurnsScript(title, content);
+        turns = await getOrGeneratePodcastTurnsScript(cacheKey, title, content);
         try {
           localStorage.setItem(cacheKey, JSON.stringify(turns));
         } catch {
@@ -462,7 +548,7 @@ export function pregeneratePodcastInBackground(material: {
         }
       }
 
-      // Pre-synthesize Segment 0 (first 5 turns) silently so clicking Play is instant
+      // Pre-synthesize Segment 0 (punchy opening hook — ~2.5–4s) silently so clicking Play is instant
       if (turns && turns.length > 0) {
         const url = await synthesizeSegmentAudioShared(turns, 0);
         if (url) {
@@ -799,7 +885,7 @@ export function useSocraticAudio() {
   );
 
   const computeTotalEstimatedDuration = useCallback((allTurns: SocraticTurn[]) => {
-    const totalSegments = Math.ceil(allTurns.length / SEGMENT_SIZE);
+    const totalSegments = getTotalSegmentsShared(allTurns.length);
     let total = 0;
     for (let s = 0; s < totalSegments; s++) {
       const known = segmentDurationsRef.current.get(s);
@@ -839,10 +925,10 @@ export function useSocraticAudio() {
         return;
       }
 
-      const targetSegmentIdx = Math.floor(index / SEGMENT_SIZE);
+      const targetSegmentIdx = getSegmentIndexForTurn(index);
       const { startTurn, slice } = getSegmentSlice(currentTurns, targetSegmentIdx);
       const localTurnIdx = index - startTurn;
-      const totalSegments = Math.ceil(currentTurns.length / SEGMENT_SIZE);
+      const totalSegments = getTotalSegmentsShared(currentTurns.length);
 
       // Auto-scroll transcript to active turn
       setTimeout(() => {
@@ -948,7 +1034,7 @@ export function useSocraticAudio() {
           if (playbackSessionIdRef.current !== sessionId) return;
           const nextSegmentIdx = targetSegmentIdx + 1;
           if (nextSegmentIdx < totalSegments && isPlayingRef.current) {
-            const nextStartTurn = nextSegmentIdx * SEGMENT_SIZE;
+            const { startTurn: nextStartTurn } = getSegmentSlice(currentTurns, nextSegmentIdx);
             setCurrentTurnIndex(nextStartTurn);
             void speakTurn(nextStartTurn);
           } else {
@@ -1012,7 +1098,7 @@ export function useSocraticAudio() {
       }
 
       try {
-        const generatedTurns = await generatePodcastTurnsScript(resolvedTitle, content);
+        const generatedTurns = await getOrGeneratePodcastTurnsScript(cacheKey, resolvedTitle, content);
 
         if (generatedTurns && generatedTurns.length > 0) {
           setTurns(generatedTurns);
@@ -1115,7 +1201,7 @@ export function useSocraticAudio() {
     if (totalDur <= 0 || currentTurns.length === 0) return;
 
     const clamped = Math.max(0, Math.min(totalDur, seconds));
-    const totalSegments = Math.ceil(currentTurns.length / SEGMENT_SIZE);
+    const totalSegments = getTotalSegmentsShared(currentTurns.length);
     let targetSeg = 0;
     let segStartSec = 0;
     for (let s = 0; s < totalSegments; s++) {
