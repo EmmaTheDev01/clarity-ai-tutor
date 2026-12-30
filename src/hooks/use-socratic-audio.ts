@@ -246,6 +246,13 @@ let pregenActive = false;
 let pregenPendingTask: (() => Promise<void>) | null = null;
 let ttsSerialTail: Promise<void> = Promise.resolve();
 const TTS_COOLDOWN_STORAGE_KEY = "purelearn_tts_429_until";
+const PODCAST_INSUFFICIENT_CREDITS_MSG = "You do not have enough credits to listen to podcasts.";
+let lastTtsErrorKind: "quota" | "generic" | null = null;
+
+function isTtsQuotaExceededResponse(status: number, bodyText: string): boolean {
+  if (status === 429) return true;
+  return /exceeded|quota|resource_exhausted|billing/i.test(bodyText);
+}
 
 async function readPersistentAudioCache(cacheKey: string): Promise<string | null> {
   if (typeof window === "undefined" || !("caches" in window)) return null;
@@ -650,11 +657,14 @@ async function synthesizeSegmentAudioShared(
           clearTimeout(timer);
 
           if (!res.ok) {
-            if (res.status === 429) {
-              // Pause further TTS calls across the session on 429 so we never spam the API
+            const errBody = await res.text().catch(() => "");
+            if (isTtsQuotaExceededResponse(res.status, errBody)) {
+              // Pause further background TTS calls across the session on 429/quota exceeded
+              lastTtsErrorKind = "quota";
               setTtsCooldown(5 * 60_000);
               return null;
             }
+            lastTtsErrorKind = "generic";
             if (attempt === 0 && res.status >= 500) {
               await new Promise((r) => setTimeout(r, 700));
               continue;
@@ -663,18 +673,25 @@ async function synthesizeSegmentAudioShared(
           }
 
           const contentType = res.headers.get("content-type") || "";
-          if (!contentType.startsWith("audio/")) return null;
+          if (!contentType.startsWith("audio/")) {
+            lastTtsErrorKind = "generic";
+            return null;
+          }
 
           const usedModel = res.headers.get("x-tts-model");
           if (usedModel) options?.onModelUsed?.(usedModel);
 
           const blob = await res.blob();
-          if (!blob || blob.size < 100) return null;
+          if (!blob || blob.size < 100) {
+            lastTtsErrorKind = "generic";
+            return null;
+          }
 
           const objectUrl = URL.createObjectURL(blob);
           SHARED_AUDIO_BLOB_CACHE.set(cacheKey, objectUrl);
           writePersistentAudioCache(cacheKey, blob, contentType);
-          // Clear any prior 429 cooldown once a request succeeds
+          // Clear any prior 429 cooldown / error state once a request succeeds
+          lastTtsErrorKind = null;
           setTtsCooldown(0);
           return objectUrl;
         } catch {
@@ -799,6 +816,7 @@ export function useSocraticAudio() {
   const [isLoading, setIsLoading] = useState(false);
   const [isSynthesizingAudio, setIsSynthesizingAudio] = useState(false);
   const [hasStartedSpeaking, setHasStartedSpeaking] = useState(false);
+  const [podcastError, setPodcastError] = useState<string | null>(null);
   const [audioEngine, setAudioEngine] = useState<"neural" | "browser">("neural");
   const [turns, setTurns] = useState<SocraticTurn[]>([]);
   const [currentTurnIndex, setCurrentTurnIndex] = useState(0);
@@ -1164,6 +1182,7 @@ export function useSocraticAudio() {
       activeSegmentIdxRef.current = targetSegmentIdx;
 
       // Strict 1-request-at-a-time: fetch ONLY the current segment first (explicit user Play bypasses background 429 cooldown)
+      setPodcastError(null);
       setIsSynthesizingAudio(true);
       const segmentUrl = await fetchSegmentNeuralAudioUrl(currentTurns, targetSegmentIdx, true);
       if (playbackSessionIdRef.current !== sessionId || !isPlayingRef.current) {
@@ -1175,7 +1194,12 @@ export function useSocraticAudio() {
       if (!segmentUrl) {
         // Never fall back to robotic browser speech — stop cleanly so user can retry
         setIsPlaying(false);
-        toast.error("Could not load natural studio voice right now. Please tap Play to retry.");
+        if (lastTtsErrorKind === "quota") {
+          setPodcastError(PODCAST_INSUFFICIENT_CREDITS_MSG);
+          toast.error(PODCAST_INSUFFICIENT_CREDITS_MSG);
+        } else {
+          toast.error("Could not load natural studio voice right now. Please tap Play to retry.");
+        }
         return;
       }
 
@@ -1357,6 +1381,7 @@ export function useSocraticAudio() {
 
   const openModal = useCallback(
     (material: { title: string; content: string; id?: string; canDownload?: boolean }) => {
+      setPodcastError(null);
       setMaterialTitle(material.title || "Active Study Material");
       setMaterialContent(material.content || "");
       setMaterialId(material.id || null);
@@ -1392,7 +1417,11 @@ export function useSocraticAudio() {
           segUrl = await fetchSegmentNeuralAudioUrl(currentTurns, s, true);
         }
         if (!segUrl) {
-          throw new Error(`Could not synthesize segment ${s + 1} of ${totalSegments}.`);
+          throw new Error(
+            lastTtsErrorKind === "quota"
+              ? PODCAST_INSUFFICIENT_CREDITS_MSG
+              : `Could not synthesize segment ${s + 1} of ${totalSegments}.`,
+          );
         }
 
         const res = await fetch(segUrl);
@@ -1643,6 +1672,7 @@ export function useSocraticAudio() {
     isLoading,
     isSynthesizingAudio,
     hasStartedSpeaking,
+    podcastError,
     audioEngine,
     turns,
     currentTurnIndex,

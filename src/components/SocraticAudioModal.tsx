@@ -189,7 +189,11 @@ export function SocraticAudioMiniPopup({
           onClick={onExpand}
           title="Click to expand podcast player"
         >
-          {session.hasStartedSpeaking ? (
+          {session.podcastError && !session.hasStartedSpeaking ? (
+            <p className="text-xs font-medium text-destructive truncate flex-1">
+              {session.podcastError}
+            </p>
+          ) : session.hasStartedSpeaking ? (
             <>
               <span
                 className={`inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-[10px] font-bold border shrink-0 ${
@@ -570,7 +574,13 @@ function SocraticAudioModalContent({
                   className="min-h-[4.5rem] sm:min-h-[5rem] w-full flex items-center justify-center px-2"
                   aria-live="polite"
                 >
-                  {session.hasStartedSpeaking && (session.activeSubtitle || currentTurn?.text) ? (
+                  {session.podcastError && !session.hasStartedSpeaking ? (
+                    <div className="rounded-xl border border-destructive/30 bg-destructive/10 px-4 py-3 text-center">
+                      <p className="text-xs sm:text-sm font-medium text-destructive leading-relaxed">
+                        {session.podcastError}
+                      </p>
+                    </div>
+                  ) : session.hasStartedSpeaking && (session.activeSubtitle || currentTurn?.text) ? (
                     <p
                       key={`${session.currentTurnIndex}-${session.activeSubtitle}`}
                       className="text-sm sm:text-base font-medium text-foreground leading-relaxed animate-in fade-in duration-200"
