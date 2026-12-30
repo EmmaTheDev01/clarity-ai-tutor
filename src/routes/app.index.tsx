@@ -276,6 +276,12 @@ function Dashboard() {
   const [showOnboarding, setShowOnboarding] = useState(false);
   const [onboardingStep, setOnboardingStep] = useState(0);
   const [userDisplayName, setUserDisplayName] = useState("You");
+  const [currentUserId, setCurrentUserId] = useState<string | null>(null);
+  const [isCurrentUserAdmin, setIsCurrentUserAdmin] = useState(false);
+
+  // Admin-only download permission strictly scoped to the admin's own uploaded materials
+  const canDownloadOwnMaterialPodcast = (doc?: LearningMaterial | null): boolean =>
+    Boolean(isCurrentUserAdmin && currentUserId && doc?.uploadedBy && doc.uploadedBy === currentUserId);
   const [userAvatarUrl, setUserAvatarUrl] = useState<string | null>(null);
   const [focusedMsgIndex, setFocusedMsgIndex] = useState<number | null>(null);
 
@@ -538,12 +544,26 @@ function Dashboard() {
       }
 
       const userId = data.session.user.id;
+      setCurrentUserId(userId);
       const cacheKey = `index_dashboard_${userId}`;
       const cached = CacheManager.get(cacheKey);
       if (cached) {
         setUserDisplayName(cached.userDisplayName);
         setUserAvatarUrl(cached.userAvatarUrl);
         setTeacherBlockStatus(cached.teacherBlockStatus);
+        if (typeof cached.isAdmin === "boolean") {
+          setIsCurrentUserAdmin(cached.isAdmin);
+        } else {
+          // Verify admin role against Supabase if not yet in cache
+          void supabase
+            .from("profiles")
+            .select("role")
+            .eq("id", userId)
+            .maybeSingle()
+            .then(({ data: roleRow }) => {
+              setIsCurrentUserAdmin(roleRow?.role === "admin");
+            });
+        }
         setStudentProfile(cached.studentProfile);
         // setCognitiveProfile(cached.cognitiveProfile); // handled by global hook now
         setStreak(cached.streak);
@@ -568,6 +588,7 @@ function Dashboard() {
       let loadedDisplayName = "You";
       let loadedAvatarUrl: string | null = null;
       let loadedBlockStatus: "pending" | "rejected" | null = null;
+      let loadedIsAdmin = false;
       let loadedEdLevel = "Undergraduate";
       let loadedGradeLevel = "2nd Year";
       let loadedCognitiveProfile = "standard";
@@ -600,6 +621,9 @@ function Dashboard() {
           if (profData && (profData as any).approval_status) {
             approvalStatus = (profData as any).approval_status;
           }
+
+          loadedIsAdmin = profData.role === "admin";
+          setIsCurrentUserAdmin(loadedIsAdmin);
 
           loadedBlockStatus = profData.role === "teacher" && (approvalStatus === "pending" || approvalStatus === "rejected") ? approvalStatus : null;
           setTeacherBlockStatus(loadedBlockStatus);
@@ -777,6 +801,7 @@ function Dashboard() {
         userDisplayName: loadedDisplayName,
         userAvatarUrl: loadedAvatarUrl,
         teacherBlockStatus: loadedBlockStatus,
+        isAdmin: loadedIsAdmin,
         studentProfile: {
           educationLevel: loadedEdLevel,
           gradeLevel: loadedGradeLevel,
@@ -1031,6 +1056,7 @@ function Dashboard() {
         title: targetDoc.title || "Active Discussion",
         content: aggregatedContent || targetDoc.title || "Core Concepts",
         id: targetDoc.id,
+        canDownload: canDownloadOwnMaterialPodcast(targetDoc),
       });
       toast.success(`Audio Note Breakdown launched for "${targetDoc.title}"!`);
 
@@ -1224,6 +1250,7 @@ ${(targetDoc.content || "").slice(0, 4000)}`;
           title: targetDoc.title,
           content: targetDoc.content || "",
           id: targetDoc.id,
+          canDownload: canDownloadOwnMaterialPodcast(targetDoc),
         });
 
         const aiMsg: Message = {
@@ -1422,6 +1449,7 @@ ${(targetDoc.content || "").slice(0, 4000)}`;
           type: detectedType,
           size: formatFileSize(firstFile.size),
           updated: "Just now",
+          uploadedBy: currentUserId,
           icon: getMaterialIcon(detectedType),
           content: `# ${firstFile.name}\n\n*Parsing document in background…*`,
         };
@@ -3021,6 +3049,7 @@ ${baseContent || "None provided."}
                       title: activeDoc?.title || "Study Notes & Concept Explanation",
                       content: combinedContent || activeDoc?.content || "Core Study Material",
                       id: activeDoc?.id,
+                      canDownload: canDownloadOwnMaterialPodcast(activeDoc),
                     });
                   }}
                   className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-semibold bg-background border border-border/70 hover:border-primary/50 text-foreground hover:bg-muted transition shrink-0 cursor-pointer"
@@ -3194,6 +3223,7 @@ ${baseContent || "None provided."}
                                     title: msg.commandAction?.materialTitle || activeDoc?.title || "Active Discussion",
                                     content: msg.text || activeDoc?.content || "",
                                     id: msg.commandAction?.materialId || activeDoc?.id,
+                                    canDownload: canDownloadOwnMaterialPodcast(activeDoc),
                                   });
                                 }}
                                 className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-semibold bg-primary text-primary-foreground hover:opacity-90 transition cursor-pointer shadow-xs"
@@ -3230,6 +3260,7 @@ ${baseContent || "None provided."}
                                     title: activeDoc?.title ? `${activeDoc.title} • Explanation` : "Tutor Response Explanation",
                                     content: msg.text,
                                     id: `chat_resp_${msg.id || (msg.timestamp ? msg.timestamp.replace(/[^a-zA-Z0-9]/g, "_") : String(i))}`,
+                                    canDownload: canDownloadOwnMaterialPodcast(activeDoc),
                                   });
                                 }}
                                 className="hover:text-foreground transition cursor-pointer flex items-center gap-1.5 font-medium hover:bg-muted/60 px-2 py-1 rounded-md text-xs text-muted-foreground"

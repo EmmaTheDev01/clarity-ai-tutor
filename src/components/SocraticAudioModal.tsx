@@ -14,6 +14,8 @@ import {
   GraduationCap,
   Check,
   Maximize2,
+  Download,
+  ChevronDown,
 } from "lucide-react";
 import { toast } from "sonner";
 import {
@@ -120,7 +122,7 @@ export function SocraticAudioMiniPopup({
                 ) : (
                   <GraduationCap className="h-2.5 w-2.5 text-primary" />
                 )}
-                {currentTurn.roleName || (currentTurn.speaker === "student" ? "Expert" : "Host")}
+                {currentTurn.roleName || (currentTurn.speaker === "student" ? "Joel" : "Cynthia")}
               </span>
 
               <p className="text-xs text-muted-foreground truncate group-hover:text-foreground transition-colors flex-1">
@@ -263,6 +265,19 @@ function SocraticAudioModalContent({
   session: SocraticAudioSession;
 }) {
   const [loadingStageIdx, setLoadingStageIdx] = useState(0);
+  const [speedMenuOpen, setSpeedMenuOpen] = useState(false);
+  const speedMenuRef = useRef<HTMLDivElement | null>(null);
+
+  useEffect(() => {
+    if (!speedMenuOpen) return;
+    const handleClickOutside = (event: MouseEvent) => {
+      if (speedMenuRef.current && !speedMenuRef.current.contains(event.target as Node)) {
+        setSpeedMenuOpen(false);
+      }
+    };
+    document.addEventListener("mousedown", handleClickOutside);
+    return () => document.removeEventListener("mousedown", handleClickOutside);
+  }, [speedMenuOpen]);
 
   const isPreparingAudio =
     session.isLoading ||
@@ -307,7 +322,33 @@ function SocraticAudioModalContent({
               </p>
             </div>
           </div>
-          <div className="flex items-center gap-1">
+          <div className="flex items-center gap-1.5">
+            {session.canDownloadPodcast && !isPreparingAudio && session.turns.length > 0 && (
+              <button
+                type="button"
+                onClick={() => void session.downloadPodcast()}
+                disabled={session.isDownloadingPodcast}
+                className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-full text-xs font-semibold bg-background border border-border hover:border-primary/50 hover:bg-muted text-foreground disabled:opacity-60 transition cursor-pointer"
+                title="Download full podcast audio (.wav)"
+                aria-label="Download podcast"
+              >
+                {session.isDownloadingPodcast ? (
+                  <>
+                    <Loader2 className="h-3.5 w-3.5 animate-spin text-primary" />
+                    <span className="tabular-nums">
+                      {session.downloadProgress
+                        ? `${session.downloadProgress.completed}/${session.downloadProgress.total}`
+                        : "Preparing…"}
+                    </span>
+                  </>
+                ) : (
+                  <>
+                    <Download className="h-3.5 w-3.5 text-primary" />
+                    <span className="hidden sm:inline">Download</span>
+                  </>
+                )}
+              </button>
+            )}
             <button
               onClick={onClose}
               className="p-2 rounded-full text-muted-foreground hover:text-foreground hover:bg-muted transition cursor-pointer"
@@ -365,10 +406,10 @@ function SocraticAudioModalContent({
                     <div className="min-w-0">
                       <div className="flex items-center gap-1.5">
                         <span className="text-xs font-bold text-foreground">
-                          {currentTurn.roleName}
+                          {currentTurn.roleName || (currentTurn.speaker === "mentor" ? "Cynthia" : "Joel")}
                         </span>
                         <span className="text-[10px] text-muted-foreground uppercase font-semibold">
-                          ({currentTurn.speaker === "mentor" ? "Lead Explainer" : "Concept Analyst"})
+                          (Co-Host)
                         </span>
                       </div>
                       <p className="text-xs text-muted-foreground truncate">
@@ -423,12 +464,12 @@ function SocraticAudioModalContent({
                               : "bg-muted text-muted-foreground border border-border"
                           }`}
                         >
-                          {isMentor ? "M" : "S"}
+                          {isMentor ? "C" : "J"}
                         </div>
                         <div className="flex-1 space-y-0.5">
                           <div className="flex items-center justify-between">
                             <span className="font-bold text-[11px] text-foreground">
-                              {t.roleName}
+                              {t.roleName || (isMentor ? "Cynthia" : "Joel")}
                             </span>
                             {isActive && session.isPlaying && (
                               <span className="flex items-center gap-1 text-[10px] font-semibold text-primary">
@@ -515,30 +556,69 @@ function SocraticAudioModalContent({
             );
           })()}
 
-          <div className="flex items-center justify-between">
-            {/* Speed selection */}
-            <div className="flex items-center gap-1">
-              <span className="text-[10px] font-bold uppercase text-muted-foreground mr-1 hidden sm:inline">
-                Speed:
-              </span>
-              {[0.8, 0.96, 1.1, 1.25].map((spd) => (
-                <button
-                  key={spd}
-                  onClick={() => session.setPlaybackSpeed(spd)}
-                  className={`px-2 py-0.5 rounded text-[10px] font-bold transition cursor-pointer ${
-                    session.playbackSpeed === spd
-                      ? "bg-primary text-primary-foreground"
-                      : "bg-background border border-border text-muted-foreground hover:text-foreground"
+          <div className="grid grid-cols-3 items-center gap-2">
+            {/* Left: Speed Dropdown */}
+            <div className="justify-self-start relative" ref={speedMenuRef}>
+              <button
+                type="button"
+                onClick={() => setSpeedMenuOpen((prev) => !prev)}
+                className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-full bg-background border border-border hover:border-primary/50 hover:bg-muted text-xs font-semibold text-foreground transition cursor-pointer tabular-nums"
+                title="Playback speed"
+                aria-label="Playback speed"
+                aria-expanded={speedMenuOpen}
+                aria-haspopup="listbox"
+              >
+                <span>{session.playbackSpeed === 0.96 ? "1.0x" : `${session.playbackSpeed}x`}</span>
+                <ChevronDown
+                  className={`h-3.5 w-3.5 text-muted-foreground transition-transform ${
+                    speedMenuOpen ? "rotate-180" : ""
                   }`}
+                />
+              </button>
+
+              {speedMenuOpen && (
+                <div
+                  role="listbox"
+                  aria-label="Select playback speed"
+                  className="absolute bottom-full left-0 mb-2 w-28 rounded-xl border border-border bg-card shadow-lg p-1 z-30 animate-in fade-in slide-in-from-bottom-1 duration-150"
                 >
-                  {spd === 0.96 ? "1.0x" : `${spd}x`}
-                </button>
-              ))}
+                  {[
+                    { value: 0.8, label: "0.8x" },
+                    { value: 0.96, label: "1.0x" },
+                    { value: 1.1, label: "1.1x" },
+                    { value: 1.25, label: "1.25x" },
+                    { value: 1.5, label: "1.5x" },
+                  ].map((opt) => {
+                    const isSelected = session.playbackSpeed === opt.value;
+                    return (
+                      <button
+                        key={opt.value}
+                        type="button"
+                        role="option"
+                        aria-selected={isSelected}
+                        onClick={() => {
+                          session.setPlaybackSpeed(opt.value);
+                          setSpeedMenuOpen(false);
+                        }}
+                        className={`w-full flex items-center justify-between px-2.5 py-1.5 rounded-lg text-xs font-semibold transition cursor-pointer tabular-nums ${
+                          isSelected
+                            ? "bg-primary/10 text-primary"
+                            : "text-foreground hover:bg-muted"
+                        }`}
+                      >
+                        <span>{opt.label}</span>
+                        {isSelected && <Check className="h-3.5 w-3.5 text-primary" />}
+                      </button>
+                    );
+                  })}
+                </div>
+              )}
             </div>
 
-            {/* Main playback buttons */}
-            <div className="flex items-center gap-2">
+            {/* Center: Main Playback Controls */}
+            <div className="justify-self-center flex items-center gap-2">
               <button
+                type="button"
                 onClick={session.prevTurn}
                 disabled={session.currentTurnIndex === 0 || session.turns.length === 0}
                 className="p-2 rounded-full border border-border bg-background hover:bg-muted disabled:opacity-30 disabled:cursor-not-allowed transition text-foreground cursor-pointer"
@@ -548,6 +628,7 @@ function SocraticAudioModalContent({
               </button>
 
               <button
+                type="button"
                 onClick={session.togglePlay}
                 disabled={session.turns.length === 0 || session.isLoading}
                 className="h-11 w-11 rounded-full bg-primary text-primary-foreground hover:opacity-90 shadow-md flex items-center justify-center transition disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer"
@@ -557,6 +638,7 @@ function SocraticAudioModalContent({
               </button>
 
               <button
+                type="button"
                 onClick={session.nextTurn}
                 disabled={session.currentTurnIndex >= session.turns.length - 1 || session.turns.length === 0}
                 className="p-2 rounded-full border border-border bg-background hover:bg-muted disabled:opacity-30 disabled:cursor-not-allowed transition text-foreground cursor-pointer"
@@ -566,18 +648,20 @@ function SocraticAudioModalContent({
               </button>
 
               <button
+                type="button"
                 onClick={session.restart}
                 disabled={session.turns.length === 0}
-                className="p-2 rounded-full border border-border bg-background hover:bg-muted disabled:opacity-30 disabled:cursor-not-allowed transition text-muted-foreground hover:text-foreground ml-1 cursor-pointer"
+                className="p-2 rounded-full border border-border bg-background hover:bg-muted disabled:opacity-30 disabled:cursor-not-allowed transition text-muted-foreground hover:text-foreground cursor-pointer"
                 title="Restart Audio"
               >
                 <RotateCcw className="h-4 w-4" />
               </button>
             </div>
 
-            {/* Mute and Re-generate */}
-            <div className="flex items-center gap-1.5">
+            {/* Right: Mute and Re-generate */}
+            <div className="justify-self-end flex items-center gap-1.5">
               <button
+                type="button"
                 onClick={session.toggleMute}
                 className="p-2 rounded-full border border-border bg-background hover:bg-muted text-muted-foreground hover:text-foreground transition cursor-pointer"
                 title={session.isMuted ? "Unmute" : "Mute"}
@@ -585,6 +669,7 @@ function SocraticAudioModalContent({
                 {session.isMuted ? <VolumeX className="h-4 w-4 text-destructive" /> : <Volume2 className="h-4 w-4" />}
               </button>
               <button
+                type="button"
                 onClick={session.regenerateDialogue}
                 disabled={session.isLoading}
                 className="p-2 rounded-full border border-border bg-background hover:bg-muted text-muted-foreground hover:text-foreground transition disabled:opacity-40 cursor-pointer"

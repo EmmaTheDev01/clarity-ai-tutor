@@ -17,6 +17,7 @@ export type LearningMaterial = {
   storagePath?: string | null;
   mimeType?: string | null;
   fileSize?: number | null;
+  uploadedBy?: string | null;
   icon: typeof FileText;
   pinned?: boolean;
 };
@@ -31,6 +32,8 @@ type MaterialRow = {
   storage_path?: string | null;
   mime_type?: string | null;
   file_size?: number | null;
+  uploaded_by?: string | null;
+  user_id?: string | null;
   updated_at?: string | null;
   created_at?: string | null;
   pinned?: boolean | null;
@@ -124,6 +127,7 @@ export const mapMaterialRow = (item: MaterialRow): LearningMaterial => {
     storagePath: item.storage_path,
     mimeType: item.mime_type,
     fileSize: item.file_size,
+    uploadedBy: item.uploaded_by || item.user_id || null,
     icon: getMaterialIcon(type),
     pinned: typeof item.pinned === "boolean" ? item.pinned : pinnedIds.includes(item.id),
   };

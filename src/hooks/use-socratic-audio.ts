@@ -215,6 +215,95 @@ function writePersistentAudioCache(cacheKey: string, blob: Blob, contentType: st
   })();
 }
 
+/**
+ * Extracts raw PCM payload + format metadata from a RIFF/WAVE buffer and stitches
+ * multiple WAV segments losslessly into a single downloadable .wav Blob.
+ */
+function parseWavChunk(buffer: ArrayBuffer): {
+  pcm: Uint8Array;
+  sampleRate: number;
+  channels: number;
+  bitsPerSample: number;
+} | null {
+  if (buffer.byteLength < 44) return null;
+  const view = new DataView(buffer);
+  const readStr = (offset: number, len: number) => {
+    let s = "";
+    for (let i = 0; i < len; i++) s += String.fromCharCode(view.getUint8(offset + i));
+    return s;
+  };
+  if (readStr(0, 4) !== "RIFF" || readStr(8, 4) !== "WAVE") return null;
+
+  let sampleRate = 24000;
+  let channels = 1;
+  let bitsPerSample = 16;
+  let offset = 12;
+
+  while (offset + 8 <= buffer.byteLength) {
+    const chunkId = readStr(offset, 4);
+    const chunkSize = view.getUint32(offset + 4, true);
+    const dataStart = offset + 8;
+    if (chunkId === "fmt " && dataStart + 16 <= buffer.byteLength) {
+      channels = view.getUint16(dataStart + 2, true) || 1;
+      sampleRate = view.getUint32(dataStart + 4, true) || 24000;
+      bitsPerSample = view.getUint16(dataStart + 14, true) || 16;
+    } else if (chunkId === "data") {
+      const safeSize = Math.min(chunkSize, buffer.byteLength - dataStart);
+      if (safeSize > 0) {
+        return {
+          pcm: new Uint8Array(buffer, dataStart, safeSize),
+          sampleRate,
+          channels,
+          bitsPerSample,
+        };
+      }
+    }
+    offset = dataStart + chunkSize + (chunkSize % 2);
+  }
+  return null;
+}
+
+function stitchWavBuffers(buffers: ArrayBuffer[]): Blob | null {
+  const parsed = buffers
+    .map(parseWavChunk)
+    .filter((c): c is NonNullable<ReturnType<typeof parseWavChunk>> => Boolean(c));
+  if (parsed.length === 0) return null;
+
+  const { sampleRate, channels, bitsPerSample } = parsed[0];
+  const totalDataBytes = parsed.reduce((sum, c) => sum + c.pcm.byteLength, 0);
+  const out = new ArrayBuffer(44 + totalDataBytes);
+  const view = new DataView(out);
+  const writeAscii = (offset: number, str: string) => {
+    for (let i = 0; i < str.length; i++) view.setUint8(offset + i, str.charCodeAt(i));
+  };
+
+  const byteRate = (sampleRate * channels * bitsPerSample) / 8;
+  const blockAlign = (channels * bitsPerSample) / 8;
+
+  writeAscii(0, "RIFF");
+  view.setUint32(4, 36 + totalDataBytes, true);
+  writeAscii(8, "WAVE");
+  writeAscii(12, "fmt ");
+  view.setUint32(16, 16, true);
+  view.setUint16(20, 1, true);
+  view.setUint16(22, channels, true);
+  view.setUint32(24, sampleRate, true);
+  view.setUint32(28, byteRate, true);
+  view.setUint16(32, blockAlign, true);
+  view.setUint16(34, bitsPerSample, true);
+  writeAscii(36, "data");
+  view.setUint32(40, totalDataBytes, true);
+
+  const outBytes = new Uint8Array(out);
+  let cursor = 44;
+  for (const chunk of parsed) {
+    outBytes.set(chunk.pcm, cursor);
+    cursor += chunk.pcm.byteLength;
+  }
+
+  return new Blob([out], { type: "audio/wav" });
+}
+
 function enqueueSingleTtsRequest<T>(fn: () => Promise<T>): Promise<T> {
   const run = ttsSerialTail.then(fn, fn);
   // Small 200ms breather between sequential TTS calls so RPM never spikes
@@ -249,7 +338,7 @@ function setTtsCooldown(ms: number) {
 function buildPodcastCacheKey(title: string, content: string, id?: string | null): string {
   const resolvedTitle = title || "Active Study Material";
   const contentSig = (content || "").slice(0, 60).replace(/[^a-zA-Z0-9]/g, "");
-  return `notes_audio_v7_funfact_${id || encodeURIComponent(resolvedTitle.slice(0, 30))}_${contentSig}`;
+  return `notes_audio_v8_cynthia_joel_${id || encodeURIComponent(resolvedTitle.slice(0, 30))}_${contentSig}`;
 }
 
 function getSegmentIndexForTurn(turnIndex: number): number {
@@ -302,41 +391,34 @@ async function generatePodcastTurnsScript(
   };
 
   const cleanContent = (content || "").slice(0, 6500);
-  const prompt = `You are writing a full-length, laugh-out-loud, deeply teachable, studio-quality podcast episode (~5 to 8 minutes spoken) between two charismatic, witty human co-hosts who make complex topics feel effortless, vivid, and genuinely fun to listen to.
+  const prompt = `You are writing a full-length, laugh-out-loud, deeply teachable, studio-quality podcast episode (~5 to 8 minutes spoken) co-hosted by two charismatic, witty best-friend co-hosts named **Cynthia** (female) and **Joel** (male) who make complex topics feel effortless, warm, and genuinely hilarious to listen to.
 
 CRITICAL RULES:
-1. START IMMEDIATELY WITH A SURPRISING, FUN REAL-WORLD FACT — VARY THE OPENING PHRASING:
-   - Turn 1 MUST open straight into a concrete, surprising, unforgettable real-world fun fact tied directly to "${resolvedTitle}" — ZERO boring intros like "Welcome to our breakdown today!"
-   - IMPORTANT: Do NOT always start with "Did you know...". Vary your opening hook naturally across episodes! Examples of fresh, human openers:
-     * "Picture this: right now, a Tesla is processing multi-camera video streams in under two seconds so it can react to traffic in real time."
-     * "Here's something wild..."
-     * "Most people never stop to think about this, but..."
-     * "Wait until you hear this..."
-     * "Quick reality check..."
-     * "So here's a fun fact to kick things off..."
-     * "Did you know..." (use only occasionally, NOT as a default!)
-   - Craft a vivid, true, specific fun fact directly connected to "${resolvedTitle}" using whichever natural opener fits best.
+1. WARM, ENERGETIC INTRO + SURPRISING FUN FACT (VARY THE OPENING HOOK):
+   - **Turn 1 (Cynthia, speaker: "mentor", roleName: "Cynthia")**: Open with a brief, warm, charismatic studio welcome introducing herself and Joel ("Hey everyone, I'm Cynthia, here with Joel..."), immediately paired with a concrete, surprising real-world fun fact tied directly to "${resolvedTitle}". Keep Turn 1 crisp and punchy (**2 to 3 sentences, ~40 to 60 words**) so the show launches with instant energy!
+   - IMPORTANT: Do NOT always say "Did you know...". Vary the fun-fact hook naturally across episodes ("Picture this...", "Here's something wild...", "Quick reality check...", "Wait until you hear this...", "Most people never stop to think about this, but...").
+   - **Turn 2 (Joel, speaker: "student", roleName: "Joel")**: Jump right in with a playful greeting, a quick laugh or witty quip reacting to Cynthia's fun fact ("Haha, love it, Cynthia—..."), and set up why this topic is way cooler than textbooks make it sound.
 
 2. FULL-LENGTH, RICH EPISODE (FAST HOOK + DEEP BODY):
-   - Generate **14 to 18 substantial conversational turns** so the episode feels like a real, complete podcast — NOT a rushed 30-second summary!
-   - **Turn 1 (Host opener)**: Keep Turn 1 crisp and punchy (**2 to 3 sentences, ~35 to 55 words**) so the episode launches immediately with an electrifying fun fact!
+   - Generate **14 to 18 substantial conversational turns** alternating naturally between **Cynthia** and **Joel** so the episode feels like a real, complete podcast — NOT a rushed summary!
    - **Turns 2 to 18**: Each turn should be **3 to 5 natural, flowing spoken sentences** (~60 to 100 words per turn), giving concepts room to breathe with stories, analogies, humor, and crystal-clear explanations.
 
-3. GENUINE HUMAN HUMOR, WIT & REAL CONVERSATIONAL BANTER:
-   - Make it feel like two smart, funny friends recording a hit show (think Radiolab meets Ologies meets Veritasium):
-     * **Host (speaker: "mentor", roleName: "Host")**: Brings wild real-world facts, relatable funny analogies (coffee shop queues, chaotic group projects, overconfident GPS, midnight cramming, etc.), playful reactions ("Wait—hold on, are you serious right now?", "Honestly, whoever named this concept woke up and chose chaos", "Okay, I'm never unseeing that image"), and keeps the energy electric.
-     * **Expert (speaker: "student", roleName: "Expert")**: Riffing right back with dry wit, warm humor, vivid mental models, and crystal-clear breakdowns of the actual science, formulas, and mechanisms so the listener learns deeply without ever feeling lectured.
-   - Use contractions ("don't", "it's", "that's", "here's"), natural spoken interjections, rhetorical pauses, and playful callbacks to earlier jokes or analogies in the episode!
+3. GENUINE HUMAN HUMOR, CHEMISTRY & NATURAL LAUGHTER:
+   - Make **Cynthia** and **Joel** sound like two smart, hilarious friends who genuinely crack each other up (think Radiolab meets Ologies meets Veritasium):
+     * **Cynthia (speaker: "mentor", roleName: "Cynthia")**: Warm, curious, quick-witted storyteller. Drops surprising facts, relatable funny analogies (coffee shop queues, chaotic group projects, overconfident GPS, midnight cramming), playful teasing ("Wait, Joel—haha, are you serious right now?", "Honestly, whoever named this woke up and chose chaos"), and keeps the conversation electric.
+     * **Joel (speaker: "student", roleName: "Joel")**: Sharp, dry-humored, warm explainer. Riffs right back on Cynthia's jokes, laughs naturally when she lands a good one ("Hahaha, okay fair point, Cynthia!", "Heh, I'm never unseeing that image"), and turns the actual science, formulas, and mechanisms into crystal-clear mental models without ever sounding stiff or lecture-y.
+   - **Natural spoken laughter**: Weave genuine, natural spoken chuckles and laughs directly into their dialogue whenever they react to a joke or absurd analogy (e.g., "Haha, wait—", "Heh, okay that's actually brilliant", "Hahaha, I knew you were going to say that!"). Call each other by name (**Cynthia** and **Joel**) naturally throughout the show.
+   - Use contractions ("don't", "it's", "that's", "here's"), natural pauses, and playful callbacks to earlier jokes in the episode!
 
 4. FIVE-ACT EPISODE ARC (COVER EVERYTHING IN THE MATERIAL):
-   - **Act 1 — The Fact Hook (Turns 1–2)**: Drop the mind-blowing fun fact and reveal why this topic secretly runs the world around us.
-   - **Act 2 — The Big Idea & Funny Analogy (Turns 3–6)**: Explain the foundational principles using an unforgettable, humorous everyday analogy.
+   - **Act 1 — Warm Intro & The Fact Hook (Turns 1–2)**: Cynthia welcomes listeners with Joel, drops the mind-blowing fun fact, and Joel riffs on it with humor.
+   - **Act 2 — The Big Idea & Funny Analogy (Turns 3–6)**: Explain the foundational principles using an unforgettable, humorous everyday analogy they both laugh about.
    - **Act 3 — Under the Hood (Turns 7–12)**: Walk through ALL core mechanisms, technical details, formulas, or step-by-step logic from the material in plain, vivid spoken English.
    - **Act 4 — Myth-Busting & Classic Traps (Turns 13–15)**: Lightheartedly roast the classic mistakes and misconceptions students always fall for, and show how to dodge them effortlessly.
-   - **Act 5 — Mic-Drop Takeaways (Final 2–3 Turns)**: Tie everything back to the opening fact with punchy, memorable exam & real-world takeaways that stick in the listener's head.
+   - **Act 5 — Mic-Drop Takeaways & Warm Sign-Off (Final 2–3 Turns)**: Tie everything back to the opening fact with punchy, memorable exam & real-world takeaways and a warm, friendly sign-off from Cynthia and Joel.
 
 5. WRITTEN STRICTLY FOR THE EAR:
-   - ABSOLUTELY NO MARKDOWN formatting, asterisks, hashes, bullet points, or stage directions in brackets/parentheses.
+   - ABSOLUTELY NO MARKDOWN formatting, asterisks, hashes, bullet points, or bracketed/parenthesized stage directions like [laughs] or (chuckles) — write laughter naturally as spoken words ("Haha", "Heh") so the voice model laughs expressively instead of reading brackets aloud.
    - Translate symbols and formulas into natural spoken words (e.g., "squared", "divided by", "approaches zero").
 
 Material Title: "${resolvedTitle}"
@@ -349,15 +431,18 @@ ${cleanContent || "Foundational academic overview of " + resolvedTitle}`;
   }>({
     preferredModel: "gemini-3.5-flash-lite",
     systemInstruction:
-      "You produce full-length (14-18 turns), witty, warm, deeply human and fact-first educational podcast conversations in valid JSON schema starting with a punchy surprising real-world fun fact using varied, natural opening hooks (not always 'Did you know').",
+      "You produce full-length (14-18 turns), witty, warm, deeply human and fact-first educational podcast episodes hosted by Cynthia (female, speaker: 'mentor', roleName: 'Cynthia') and Joel (male, speaker: 'student', roleName: 'Joel'), with a warm intro, natural humor, spoken laughter ('Haha', 'Heh'), and varied real-world fun-fact hooks.",
     prompt,
     responseSchema: schema,
     maxOutputTokens: 5120,
-    temperature: 0.85,
+    temperature: 0.88,
   });
 
   if (res.data.turns && res.data.turns.length > 0) {
-    return res.data.turns;
+    return res.data.turns.map((t) => ({
+      ...t,
+      roleName: t.speaker === "mentor" ? "Cynthia" : "Joel",
+    }));
   }
   throw new Error("No conversation turns returned");
 }
@@ -392,7 +477,7 @@ async function synthesizeSegmentAudioShared(
 
   const structuredTurns = slice
     .map((t) => ({
-      speaker: t.speaker === "mentor" ? "Host" : "Expert",
+      speaker: t.speaker === "mentor" ? "Cynthia" : "Joel",
       text: cleanSpokenText(t.text),
     }))
     .filter((t) => Boolean(t.text));
@@ -425,7 +510,7 @@ async function synthesizeSegmentAudioShared(
 
       const isSingleTurn = structuredTurns.length === 1;
       const singleSpeakerVoice =
-        structuredTurns[0]?.speaker === "Expert" ? expertVoice : hostVoice;
+        structuredTurns[0]?.speaker === "Joel" ? expertVoice : hostVoice;
       const requestBody = isSingleTurn
         ? {
             text: structuredTurns[0].text,
@@ -437,8 +522,8 @@ async function synthesizeSegmentAudioShared(
             turns: structuredTurns,
             model: requestedModel,
             speakers: [
-              { speaker: "Host", voiceName: hostVoice },
-              { speaker: "Expert", voiceName: expertVoice },
+              { speaker: "Cynthia", voiceName: hostVoice },
+              { speaker: "Joel", voiceName: expertVoice },
             ],
           };
 
@@ -597,6 +682,9 @@ export function useSocraticAudio() {
   const [materialTitle, setMaterialTitle] = useState("");
   const [materialContent, setMaterialContent] = useState("");
   const [materialId, setMaterialId] = useState<string | null>(null);
+  const [canDownloadPodcast, setCanDownloadPodcast] = useState(false);
+  const [isDownloadingPodcast, setIsDownloadingPodcast] = useState(false);
+  const [downloadProgress, setDownloadProgress] = useState<{ completed: number; total: number } | null>(null);
 
   const [isLoading, setIsLoading] = useState(false);
   const [isSynthesizingAudio, setIsSynthesizingAudio] = useState(false);
@@ -1114,23 +1202,23 @@ export function useSocraticAudio() {
         const fallbackTurns: SocraticTurn[] = [
           {
             speaker: "mentor",
-            roleName: "Host",
-            text: `Here's something wild: the core ideas behind ${resolvedTitle} quietly power real-world systems making split-second decisions every single day. Once you see the mechanism underneath, the entire subject clicks into place.`,
+            roleName: "Cynthia",
+            text: `Hey everyone, I'm Cynthia, here with Joel! Picture this: the core ideas behind ${resolvedTitle} quietly power real-world systems making split-second decisions every single day, and once you see what's under the hood, the whole topic clicks.`,
           },
           {
             speaker: "student",
-            roleName: "Expert",
-            text: `Exactly, and here is why it works so reliably. Every complex system in ${resolvedTitle} breaks down into a small set of foundational rules that govern how inputs transform into predictable outputs.`,
+            roleName: "Joel",
+            text: `Haha, love the energy, Cynthia! And honestly, it's way less intimidating than textbooks make it sound. Every complex system in ${resolvedTitle} really just boils down to a small set of foundational rules that turn inputs into predictable outcomes.`,
           },
           {
             speaker: "mentor",
-            roleName: "Host",
-            text: `Here's the part most people miss when they first study this: memorizing the surface terms isn't enough. What actually matters is tracing cause and effect from one step to the next.`,
+            roleName: "Cynthia",
+            text: `Heh, thank goodness for that! Because here's the trap most people fall into: memorizing surface terms instead of tracing how one step actually causes the next.`,
           },
           {
             speaker: "student",
-            roleName: "Expert",
-            text: `Right, when you change a single variable or condition, the entire downstream behavior shifts in a measurable way. That cause-and-effect link is the real takeaway you want locked in for exams and real-world problems.`,
+            roleName: "Joel",
+            text: `Exactly right, Cynthia. Change one variable or condition and the whole downstream behavior shifts in a measurable way—that cause-and-effect link is the real superpower to lock in for exams and real-world problems.`,
           },
         ];
         setTurns(fallbackTurns);
@@ -1146,16 +1234,82 @@ export function useSocraticAudio() {
   );
 
   const openModal = useCallback(
-    (material: { title: string; content: string; id?: string }) => {
+    (material: { title: string; content: string; id?: string; canDownload?: boolean }) => {
       setMaterialTitle(material.title || "Active Study Material");
       setMaterialContent(material.content || "");
       setMaterialId(material.id || null);
+      setCanDownloadPodcast(Boolean(material.canDownload));
       setIsModalOpen(true);
       setIsPopupVisible(true);
       void generateDialogue(material.title, material.content, material.id);
     },
     [generateDialogue],
   );
+
+  const downloadPodcast = useCallback(async () => {
+    if (!canDownloadPodcast || isDownloadingPodcast) return;
+    const currentTurns = turnsRef.current;
+    if (!currentTurns || currentTurns.length === 0) {
+      toast.error("Podcast script is not ready yet.");
+      return;
+    }
+
+    const totalSegments = getTotalSegmentsShared(currentTurns.length);
+    if (totalSegments === 0) return;
+
+    setIsDownloadingPodcast(true);
+    setDownloadProgress({ completed: 0, total: totalSegments });
+    const toastId = toast.loading(`Preparing podcast download (0/${totalSegments})...`);
+
+    try {
+      const segmentBuffers: ArrayBuffer[] = [];
+
+      for (let s = 0; s < totalSegments; s++) {
+        let segUrl = segmentUrlsRef.current.get(s) || null;
+        if (!segUrl) {
+          segUrl = await fetchSegmentNeuralAudioUrl(currentTurns, s, true);
+        }
+        if (!segUrl) {
+          throw new Error(`Could not synthesize segment ${s + 1} of ${totalSegments}.`);
+        }
+
+        const res = await fetch(segUrl);
+        const buf = await res.arrayBuffer();
+        segmentBuffers.push(buf);
+
+        const doneCount = s + 1;
+        setDownloadProgress({ completed: doneCount, total: totalSegments });
+        toast.loading(`Preparing podcast download (${doneCount}/${totalSegments})...`, { id: toastId });
+      }
+
+      const combinedWav = stitchWavBuffers(segmentBuffers);
+      if (!combinedWav) {
+        throw new Error("Failed to stitch podcast audio segments.");
+      }
+
+      const safeName = (materialTitle || "purelearn-podcast")
+        .toLowerCase()
+        .replace(/[^a-z0-9]+/g, "-")
+        .replace(/^-+|-+$/g, "")
+        .slice(0, 60) || "purelearn-podcast";
+
+      const downloadUrl = URL.createObjectURL(combinedWav);
+      const link = document.createElement("a");
+      link.href = downloadUrl;
+      link.download = `${safeName}-podcast.wav`;
+      document.body.appendChild(link);
+      link.click();
+      document.body.removeChild(link);
+      setTimeout(() => URL.revokeObjectURL(downloadUrl), 10_000);
+
+      toast.success("Podcast downloaded!", { id: toastId });
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : "Failed to download podcast.", { id: toastId });
+    } finally {
+      setIsDownloadingPodcast(false);
+      setDownloadProgress(null);
+    }
+  }, [canDownloadPodcast, fetchSegmentNeuralAudioUrl, isDownloadingPodcast, materialTitle]);
 
   const closeModal = useCallback(() => {
     setIsModalOpen(false);
@@ -1353,6 +1507,10 @@ export function useSocraticAudio() {
     materialTitle,
     materialContent,
     materialId,
+    canDownloadPodcast,
+    isDownloadingPodcast,
+    downloadProgress,
+    downloadPodcast,
     isLoading,
     isSynthesizingAudio,
     hasStartedSpeaking,
