@@ -7,6 +7,7 @@ import {
   DialogDescription,
 } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
+import { Skeleton } from "@/components/ui/skeleton";
 import { Card } from "@/components/ui/card";
 import { Progress } from "@/components/ui/progress";
 import { SvgBadge, getUnderstandingCategory } from "@/components/ui/svg-badges";
@@ -22,7 +23,7 @@ import {
   BookOpen,
   Award,
   Zap,
-  HelpCircle,
+  X,
   AlertCircle,
   Code2,
   XCircle,
@@ -617,12 +618,11 @@ STRICT TECHNICAL & PEDAGOGICAL RULES:
 
   return (
     <Dialog open={isOpen} onOpenChange={(open) => !open && onClose()}>
-      <DialogContent className="max-w-2xl max-h-[90vh] flex flex-col bg-card border-border shadow-2xl p-0 overflow-hidden sm:rounded-2xl">
+      <DialogContent className="max-w-2xl max-h-[90vh] flex flex-col bg-card border-border shadow-2xl p-0 overflow-hidden sm:rounded-2xl [&>button:last-child]:hidden">
         {/* Header */}
-        <div className="px-6 py-5 border-b border-border/60 flex items-start justify-between shrink-0">
-          <div>
-            <DialogTitle className="text-lg font-bold text-foreground tracking-tight flex items-center gap-2">
-              <HelpCircle className="w-5 h-5 text-primary" />
+        <div className="px-5 sm:px-6 py-4 border-b border-border/60 flex items-center justify-between gap-3 shrink-0">
+          <div className="min-w-0">
+            <DialogTitle className="text-base sm:text-lg font-bold text-foreground tracking-tight">
               Understanding Assessment
             </DialogTitle>
             <DialogDescription className="text-xs text-muted-foreground mt-0.5 line-clamp-1">
@@ -630,38 +630,67 @@ STRICT TECHNICAL & PEDAGOGICAL RULES:
             </DialogDescription>
           </div>
 
-          {!completed && !loading && questions.length > 0 && (
-            <div className="flex items-center gap-2">
-              <button
-                type="button"
-                onClick={() => setRegenerateNonce((n) => n + 1)}
-                className="inline-flex items-center gap-1 text-[11px] font-semibold text-muted-foreground hover:text-foreground px-2.5 py-1 rounded-full border border-border hover:bg-muted transition"
-                title="Generate a fresh set of questions from this material"
-              >
-                <RotateCcw className="w-3 h-3" />
-                New questions
-              </button>
-              <span className="text-xs font-semibold text-primary px-2.5 py-1 rounded-full bg-primary/10 border border-primary/20">
-                {currentIndex + 1} / {questions.length}
-              </span>
-            </div>
-          )}
+          <div className="flex items-center gap-2 shrink-0">
+            {!completed && !loading && questions.length > 0 && (
+              <>
+                <button
+                  type="button"
+                  onClick={() => setRegenerateNonce((n) => n + 1)}
+                  className="inline-flex items-center gap-1 text-[11px] font-semibold text-muted-foreground hover:text-foreground px-2.5 py-1 rounded-full border border-border hover:bg-muted transition cursor-pointer"
+                  title="Generate a fresh set of questions from this material"
+                >
+                  <RotateCcw className="w-3 h-3" />
+                  <span className="hidden sm:inline">New questions</span>
+                </button>
+                <span className="text-xs font-semibold text-primary px-2.5 py-1 rounded-full bg-primary/10 border border-primary/20 tabular-nums">
+                  {currentIndex + 1} / {questions.length}
+                </span>
+              </>
+            )}
+            <button
+              type="button"
+              onClick={onClose}
+              className="p-2 rounded-full text-muted-foreground hover:text-foreground hover:bg-muted transition cursor-pointer"
+              aria-label="Close"
+              title="Close"
+            >
+              <X className="h-4 w-4" />
+            </button>
+          </div>
         </div>
 
         {/* Content Body */}
         <div className="p-6 overflow-y-auto flex-1">
           {loading ? (
-            <div className="py-14 flex flex-col items-center justify-center space-y-4 text-center">
-              <div className="w-14 h-14 rounded-2xl bg-primary/10 flex items-center justify-center animate-pulse border border-primary/20">
-                <HelpCircle className="w-7 h-7 text-primary animate-pulse" />
+            <div className="space-y-5 py-2" aria-label="Loading quiz questions">
+              {/* Progress bar skeleton */}
+              <Skeleton className="h-1.5 w-full rounded-full" />
+
+              {/* Question prompt skeleton */}
+              <div className="space-y-2.5 pt-1">
+                <Skeleton className="h-5 w-11/12 rounded-lg" />
+                <Skeleton className="h-5 w-2/3 rounded-lg" />
               </div>
-              <div>
-                <h4 className="text-sm font-bold text-foreground">
-                  Reading your material & writing questions...
-                </h4>
-                <p className="text-xs text-muted-foreground mt-1 max-w-sm">
-                  Building questions from the concepts inside this material.
+
+              {/* Four answer option card skeletons */}
+              <div className="space-y-2.5 pt-1">
+                {["w-3/4", "w-2/3", "w-4/5", "w-1/2"].map((widthClass, idx) => (
+                  <div
+                    key={idx}
+                    className="flex items-center gap-3 p-3.5 rounded-xl border border-border/60 bg-muted/20"
+                  >
+                    <Skeleton className="h-7 w-7 rounded-full shrink-0" />
+                    <Skeleton className={`h-4 ${widthClass} rounded-md`} />
+                  </div>
+                ))}
+              </div>
+
+              {/* Footer status & button skeleton */}
+              <div className="flex items-center justify-between pt-2">
+                <p className="text-xs font-medium text-muted-foreground">
+                  Reading your material &amp; writing questions…
                 </p>
+                <Skeleton className="h-9 w-28 rounded-full" />
               </div>
             </div>
           ) : emptyNotice ? (

@@ -167,6 +167,69 @@ function buildTurnProgressOffsets(turns: SocraticTurn[]): number[] {
   });
 }
 
+/**
+ * Splits a spoken turn into short, readable real-time subtitle lines (1–2 lines max)
+ * so captions track what the host is actively saying instead of showing walls of text.
+ */
+function splitTurnIntoSubtitleCues(text: string): string[] {
+  const cleaned = cleanSpokenText(text);
+  if (!cleaned) return [];
+  const rawSentences = cleaned
+    .split(/(?<=[.!?])\s+/)
+    .map((s) => s.trim())
+    .filter(Boolean);
+
+  const cues: string[] = [];
+  for (const sentence of rawSentences) {
+    const words = sentence.split(/\s+/);
+    if (words.length <= 15) {
+      cues.push(sentence);
+      continue;
+    }
+    // Break longer sentences naturally on commas/dashes or ~12-word chunks
+    const clauses = sentence
+      .split(/(?<=[,;—–-])\s+/)
+      .map((c) => c.trim())
+      .filter(Boolean);
+    let buffer = "";
+    for (const clause of clauses) {
+      const candidate = buffer ? `${buffer} ${clause}` : clause;
+      if (candidate.split(/\s+/).length <= 15) {
+        buffer = candidate;
+      } else {
+        if (buffer) cues.push(buffer);
+        const cWords = clause.split(/\s+/);
+        if (cWords.length <= 15) {
+          buffer = clause;
+        } else {
+          for (let i = 0; i < cWords.length; i += 12) {
+            cues.push(cWords.slice(i, i + 12).join(" "));
+          }
+          buffer = "";
+        }
+      }
+    }
+    if (buffer) cues.push(buffer);
+  }
+  return cues.length > 0 ? cues : [cleaned];
+}
+
+function pickSubtitleForTurnProgress(text: string, turnProgress01: number): string {
+  const cues = splitTurnIntoSubtitleCues(text);
+  if (cues.length === 0) return "";
+  if (cues.length === 1) return cues[0];
+
+  const weights = cues.map((c) => Math.max(8, c.length));
+  const total = weights.reduce((a, b) => a + b, 0) || 1;
+  const clamped = Math.max(0, Math.min(0.9999, turnProgress01));
+  let acc = 0;
+  for (let i = 0; i < cues.length; i++) {
+    acc += weights[i] / total;
+    if (clamped < acc) return cues[i];
+  }
+  return cues[cues.length - 1];
+}
+
 // Progressive Fast-Start Segmentation:
 // - Segment 0 = Turn 0 ONLY (1 punchy fun-fact opener, single speaker → synthesizes in ~2.5–4s!)
 // - Segments 1+ = 2 turns each (1 Host + 1 Expert exchange → prefetches seamlessly while playing)
@@ -338,7 +401,7 @@ function setTtsCooldown(ms: number) {
 function buildPodcastCacheKey(title: string, content: string, id?: string | null): string {
   const resolvedTitle = title || "Active Study Material";
   const contentSig = (content || "").slice(0, 60).replace(/[^a-zA-Z0-9]/g, "");
-  return `notes_audio_v8_cynthia_joel_${id || encodeURIComponent(resolvedTitle.slice(0, 30))}_${contentSig}`;
+  return `notes_audio_v9_the_pure_learn_${id || encodeURIComponent(resolvedTitle.slice(0, 30))}_${contentSig}`;
 }
 
 function getSegmentIndexForTurn(turnIndex: number): number {
@@ -391,11 +454,11 @@ async function generatePodcastTurnsScript(
   };
 
   const cleanContent = (content || "").slice(0, 6500);
-  const prompt = `You are writing a full-length, laugh-out-loud, deeply teachable, studio-quality podcast episode (~5 to 8 minutes spoken) co-hosted by two charismatic, witty best-friend co-hosts named **Cynthia** (female) and **Joel** (male) who make complex topics feel effortless, warm, and genuinely hilarious to listen to.
+  const prompt = `You are writing a full-length, laugh-out-loud, deeply teachable, studio-quality episode of the podcast **"The Pure Learn"** (~5 to 8 minutes spoken), co-hosted by two charismatic, witty best-friend co-hosts named **Cynthia** (female) and **Joel** (male) who make complex topics feel effortless, warm, and genuinely hilarious to listen to.
 
 CRITICAL RULES:
-1. WARM, ENERGETIC INTRO + SURPRISING FUN FACT (VARY THE OPENING HOOK):
-   - **Turn 1 (Cynthia, speaker: "mentor", roleName: "Cynthia")**: Open with a brief, warm, charismatic studio welcome introducing herself and Joel ("Hey everyone, I'm Cynthia, here with Joel..."), immediately paired with a concrete, surprising real-world fun fact tied directly to "${resolvedTitle}". Keep Turn 1 crisp and punchy (**2 to 3 sentences, ~40 to 60 words**) so the show launches with instant energy!
+1. WARM, ENERGETIC INTRO TO "THE PURE LEARN" + SURPRISING FUN FACT (VARY THE OPENING HOOK):
+   - **Turn 1 (Cynthia, speaker: "mentor", roleName: "Cynthia")**: Open with a brief, warm, charismatic studio welcome to **"The Pure Learn"** introducing herself and Joel ("Hey everyone, welcome to The Pure Learn! I'm Cynthia, here with Joel..."), immediately paired with a concrete, surprising real-world fun fact tied directly to "${resolvedTitle}". Keep Turn 1 crisp and punchy (**2 to 3 sentences, ~40 to 60 words**) so the show launches with instant energy!
    - IMPORTANT: Do NOT always say "Did you know...". Vary the fun-fact hook naturally across episodes ("Picture this...", "Here's something wild...", "Quick reality check...", "Wait until you hear this...", "Most people never stop to think about this, but...").
    - **Turn 2 (Joel, speaker: "student", roleName: "Joel")**: Jump right in with a playful greeting, a quick laugh or witty quip reacting to Cynthia's fun fact ("Haha, love it, Cynthia—..."), and set up why this topic is way cooler than textbooks make it sound.
 
@@ -431,7 +494,7 @@ ${cleanContent || "Foundational academic overview of " + resolvedTitle}`;
   }>({
     preferredModel: "gemini-3.5-flash-lite",
     systemInstruction:
-      "You produce full-length (14-18 turns), witty, warm, deeply human and fact-first educational podcast episodes hosted by Cynthia (female, speaker: 'mentor', roleName: 'Cynthia') and Joel (male, speaker: 'student', roleName: 'Joel'), with a warm intro, natural humor, spoken laughter ('Haha', 'Heh'), and varied real-world fun-fact hooks.",
+      "You produce full-length (14-18 turns), witty, warm, deeply human and fact-first educational episodes of 'The Pure Learn' podcast hosted by Cynthia (female, speaker: 'mentor', roleName: 'Cynthia') and Joel (male, speaker: 'student', roleName: 'Joel'), with a warm intro to The Pure Learn, natural humor, spoken laughter ('Haha', 'Heh'), and varied real-world fun-fact hooks.",
     prompt,
     responseSchema: schema,
     maxOutputTokens: 5120,
@@ -692,6 +755,7 @@ export function useSocraticAudio() {
   const [audioEngine, setAudioEngine] = useState<"neural" | "browser">("neural");
   const [turns, setTurns] = useState<SocraticTurn[]>([]);
   const [currentTurnIndex, setCurrentTurnIndex] = useState(0);
+  const [activeSubtitle, setActiveSubtitle] = useState("");
   const [isPlaying, setIsPlaying] = useState(false);
   const [currentTimeSec, setCurrentTimeSec] = useState(0);
   const [durationSec, setDurationSec] = useState(0);
@@ -1095,6 +1159,10 @@ export function useSocraticAudio() {
         audio.onplaying = () => {
           if (playbackSessionIdRef.current !== sessionId) return;
           setHasStartedSpeaking(true);
+          const initialTurn = slice[localTurnIdx] || slice[0];
+          if (initialTurn) {
+            setActiveSubtitle(pickSubtitleForTurnProgress(initialTurn.text, 0));
+          }
           // Only queue the next segment AFTER the current segment has succeeded and started playing
           if (!nextPrefetched && targetSegmentIdx + 1 < totalSegments && Date.now() >= getTtsCooldownUntil()) {
             nextPrefetched = true;
@@ -1113,8 +1181,14 @@ export function useSocraticAudio() {
           const globalActive = startTurn + localActive;
           if (globalActive !== currentTurnRef.current) {
             setCurrentTurnIndex(globalActive);
-            const el = document.getElementById(`audio-turn-${globalActive}`);
-            el?.scrollIntoView({ behavior: "smooth", block: "nearest" });
+          }
+          const turnObj = slice[localActive];
+          if (turnObj) {
+            const turnStart = offsets[localActive] ?? 0;
+            const turnEnd = offsets[localActive + 1] ?? 1;
+            const turnProgress = (ratio - turnStart) / Math.max(0.001, turnEnd - turnStart);
+            const nextCue = pickSubtitleForTurnProgress(turnObj.text, turnProgress);
+            setActiveSubtitle((prev) => (prev === nextCue ? prev : nextCue));
           }
         };
 
@@ -1152,6 +1226,7 @@ export function useSocraticAudio() {
     async (title: string, content: string, id?: string | null) => {
       setIsLoading(true);
       setHasStartedSpeaking(false);
+      setActiveSubtitle("");
       setTurns([]);
       setCurrentTurnIndex(0);
       setCurrentTimeSec(0);
@@ -1203,7 +1278,7 @@ export function useSocraticAudio() {
           {
             speaker: "mentor",
             roleName: "Cynthia",
-            text: `Hey everyone, I'm Cynthia, here with Joel! Picture this: the core ideas behind ${resolvedTitle} quietly power real-world systems making split-second decisions every single day, and once you see what's under the hood, the whole topic clicks.`,
+            text: `Hey everyone, welcome to The Pure Learn! I'm Cynthia, here with Joel. Picture this: the core ideas behind ${resolvedTitle} quietly power real-world systems making split-second decisions every single day, and once you see what's under the hood, the whole topic clicks.`,
           },
           {
             speaker: "student",
@@ -1382,6 +1457,13 @@ export function useSocraticAudio() {
         if (ratio >= offsets[i]) localActive = i;
       }
       setCurrentTurnIndex(startTurn + localActive);
+      const turnObj = slice[localActive];
+      if (turnObj) {
+        const turnStart = offsets[localActive] ?? 0;
+        const turnEnd = offsets[localActive + 1] ?? 1;
+        const turnProgress = (ratio - turnStart) / Math.max(0.001, turnEnd - turnStart);
+        setActiveSubtitle(pickSubtitleForTurnProgress(turnObj.text, turnProgress));
+      }
     } else {
       const ratio = clamped / totalDur;
       const idx = Math.min(currentTurns.length - 1, Math.floor(ratio * currentTurns.length));
@@ -1517,6 +1599,7 @@ export function useSocraticAudio() {
     audioEngine,
     turns,
     currentTurnIndex,
+    activeSubtitle,
     currentTimeSec,
     durationSec,
     isPlaying,

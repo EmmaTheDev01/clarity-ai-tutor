@@ -23,6 +23,8 @@ import {
   type SocraticTurn,
   type SocraticAudioSession,
 } from "@/hooks/use-socratic-audio";
+import { Skeleton } from "@/components/ui/skeleton";
+import podcastCoverImg from "@/assets/podcast-cover.jpg";
 
 function formatPlayTime(seconds: number): string {
   if (!Number.isFinite(seconds) || seconds < 0) return "0:00";
@@ -30,6 +32,77 @@ function formatPlayTime(seconds: number): string {
   const mins = Math.floor(total / 60);
   const secs = total % 60;
   return `${mins}:${secs.toString().padStart(2, "0")}`;
+}
+
+/**
+ * Studio podcast cover artwork (clean image, no material title overlaid)
+ * used in both the expanded podcast modal and the collapsed mini player.
+ */
+function PodcastCoverArt({
+  title,
+  size = "lg",
+  isPlaying = false,
+  onClick,
+}: {
+  title?: string;
+  size?: "sm" | "lg";
+  isPlaying?: boolean;
+  onClick?: () => void;
+}) {
+  const altText = title ? `${title} podcast cover` : "Podcast cover";
+
+  if (size === "sm") {
+    return (
+      <button
+        type="button"
+        onClick={onClick}
+        className="relative h-9 w-9 rounded-lg border border-border bg-muted overflow-hidden shrink-0 shadow-xs group cursor-pointer"
+        title="Expand podcast player"
+        aria-label="Expand podcast player"
+      >
+        <img
+          src={podcastCoverImg}
+          alt={altText}
+          className={`h-full w-full object-cover transition-transform duration-300 group-hover:scale-105 ${
+            isPlaying ? "scale-[1.03]" : ""
+          }`}
+        />
+        <img
+          src="/favicon.png"
+          alt="purelearn.ai"
+          className="absolute top-0.5 left-0.5 h-2.5 w-2.5 object-contain invert opacity-85 pointer-events-none"
+        />
+        {isPlaying && (
+          <span
+            className="absolute bottom-1 right-1 h-2 w-2 rounded-full bg-primary ring-2 ring-background animate-pulse"
+            aria-hidden="true"
+          />
+        )}
+      </button>
+    );
+  }
+
+  return (
+    <div
+      className={`relative w-44 h-44 sm:w-56 sm:h-56 rounded-2xl border border-border bg-muted shadow-xl overflow-hidden select-none shrink-0 transition-transform duration-500 ${
+        isPlaying ? "scale-[1.015]" : ""
+      }`}
+    >
+      <img
+        src={podcastCoverImg}
+        alt={altText}
+        className="h-full w-full object-cover"
+      />
+      {/* PureLearn logo subtly overlaid in the clean top-left studio negative space */}
+      <div className="absolute inset-x-0 top-0 pt-3 px-3 flex justify-start bg-gradient-to-b from-black/35 via-black/10 to-transparent pointer-events-none">
+        <img
+          src="/logo.png"
+          alt="purelearn.ai"
+          className="h-4 sm:h-5 w-auto object-contain invert brightness-110 opacity-90 drop-shadow-xs"
+        />
+      </div>
+    </div>
+  );
 }
 
 /**
@@ -62,51 +135,59 @@ export function SocraticAudioMiniPopup({
       aria-label="Audio Notes Player"
     >
       {/* Compact Main Controls & Status Row */}
-      <div className="flex items-center justify-between gap-2.5">
-        {/* Playback Navigation Buttons */}
-        <div className="flex items-center gap-1 shrink-0">
-          <button
-            type="button"
-            onClick={session.prevTurn}
-            disabled={session.currentTurnIndex === 0}
-            className="p-1 rounded-full text-muted-foreground hover:text-foreground hover:bg-muted disabled:opacity-25 transition cursor-pointer"
-            title="Previous section"
-            aria-label="Previous section"
-          >
-            <SkipBack className="h-3 w-3" />
-          </button>
-          <button
-            type="button"
-            onClick={session.togglePlay}
-            className="h-7 w-7 rounded-full bg-primary text-primary-foreground hover:opacity-90 transition flex items-center justify-center cursor-pointer shadow-xs shrink-0"
-            title={session.isPlaying ? "Pause" : "Play"}
-            aria-label={session.isPlaying ? "Pause" : "Play"}
-          >
-            {session.isSynthesizingAudio ? (
-              <Loader2 className="h-3 w-3 animate-spin" />
-            ) : session.isPlaying ? (
-              <Pause className="h-3 w-3" />
-            ) : (
-              <Play className="h-3 w-3 ml-0.5" />
-            )}
-          </button>
-          <button
-            type="button"
-            onClick={session.nextTurn}
-            disabled={session.currentTurnIndex >= session.turns.length - 1}
-            className="p-1 rounded-full text-muted-foreground hover:text-foreground hover:bg-muted disabled:opacity-25 transition cursor-pointer"
-            title="Next section"
-            aria-label="Next section"
-          >
-            <SkipForward className="h-3 w-3" />
-          </button>
+      <div className="flex items-center justify-between gap-2 sm:gap-2.5">
+        {/* Left: Mini Podcast Cover + Playback Navigation */}
+        <div className="flex items-center gap-2 shrink-0">
+          <PodcastCoverArt
+            title={session.materialTitle || "PureLearn Podcast"}
+            size="sm"
+            isPlaying={session.isPlaying && session.hasStartedSpeaking}
+            onClick={onExpand}
+          />
+          <div className="flex items-center gap-0.5 sm:gap-1">
+            <button
+              type="button"
+              onClick={session.prevTurn}
+              disabled={session.currentTurnIndex === 0}
+              className="p-1 rounded-full text-muted-foreground hover:text-foreground hover:bg-muted disabled:opacity-25 transition cursor-pointer hidden xs:inline-flex sm:inline-flex"
+              title="Previous section"
+              aria-label="Previous section"
+            >
+              <SkipBack className="h-3 w-3" />
+            </button>
+            <button
+              type="button"
+              onClick={session.togglePlay}
+              className="h-7 w-7 rounded-full bg-primary text-primary-foreground hover:opacity-90 transition flex items-center justify-center cursor-pointer shadow-xs shrink-0"
+              title={session.isPlaying ? "Pause" : "Play"}
+              aria-label={session.isPlaying ? "Pause" : "Play"}
+            >
+              {session.isSynthesizingAudio ? (
+                <Loader2 className="h-3 w-3 animate-spin" />
+              ) : session.isPlaying ? (
+                <Pause className="h-3 w-3" />
+              ) : (
+                <Play className="h-3 w-3 ml-0.5" />
+              )}
+            </button>
+            <button
+              type="button"
+              onClick={session.nextTurn}
+              disabled={session.currentTurnIndex >= session.turns.length - 1}
+              className="p-1 rounded-full text-muted-foreground hover:text-foreground hover:bg-muted disabled:opacity-25 transition cursor-pointer hidden xs:inline-flex sm:inline-flex"
+              title="Next section"
+              aria-label="Next section"
+            >
+              <SkipForward className="h-3 w-3" />
+            </button>
+          </div>
         </div>
 
-        {/* Center: Active Speaker Badge & Truncated Note Snippet (only after speaking starts) */}
+        {/* Center: Active Speaker Badge & Live Real-Time Subtitle (only after speaking starts) */}
         <div
           className="flex-1 min-w-0 flex items-center gap-2 cursor-pointer group"
           onClick={onExpand}
-          title="Click to expand audio notes breakdown"
+          title="Click to expand podcast player"
         >
           {session.hasStartedSpeaking ? (
             <>
@@ -126,14 +207,14 @@ export function SocraticAudioMiniPopup({
               </span>
 
               <p className="text-xs text-muted-foreground truncate group-hover:text-foreground transition-colors flex-1">
-                &ldquo;{currentTurn.text}&rdquo;
+                {session.activeSubtitle || currentTurn.text}
               </p>
             </>
           ) : (
-            <p className="text-xs text-muted-foreground truncate flex items-center gap-1.5 flex-1">
-              <Loader2 className="h-3 w-3 animate-spin shrink-0" />
-              <span>Preparing podcast audio…</span>
-            </p>
+            <div className="flex items-center gap-2 flex-1 min-w-0" aria-label="Preparing podcast audio">
+              <Skeleton className="h-5 w-14 rounded shrink-0" />
+              <Skeleton className="h-3.5 flex-1 max-w-[220px] rounded" />
+            </div>
           )}
         </div>
 
@@ -295,29 +376,72 @@ function SocraticAudioModalContent({
     return () => clearInterval(interval);
   }, [isPreparingAudio]);
 
+  // Keyboard playback shortcuts: Space (Play/Pause), Left Arrow (-5s), Right Arrow (+5s)
+  useEffect(() => {
+    const SEEK_STEP_SECONDS = 5;
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.metaKey || event.ctrlKey || event.altKey) return;
+
+      const target = event.target as HTMLElement | null;
+      if (target) {
+        const tag = target.tagName;
+        if (
+          tag === "TEXTAREA" ||
+          tag === "SELECT" ||
+          target.isContentEditable ||
+          (tag === "INPUT" && (target as HTMLInputElement).type !== "range")
+        ) {
+          return;
+        }
+      }
+
+      if (session.turns.length === 0 || session.isLoading) return;
+
+      if (event.code === "Space" || event.key === " ") {
+        event.preventDefault();
+        session.togglePlay();
+      } else if (event.key === "ArrowLeft") {
+        event.preventDefault();
+        if (session.durationSec > 0) {
+          session.seekToTime(Math.max(0, session.currentTimeSec - SEEK_STEP_SECONDS));
+        } else {
+          session.prevTurn();
+        }
+      } else if (event.key === "ArrowRight") {
+        event.preventDefault();
+        if (session.durationSec > 0) {
+          session.seekToTime(Math.min(session.durationSec, session.currentTimeSec + SEEK_STEP_SECONDS));
+        } else {
+          session.nextTurn();
+        }
+      }
+    };
+
+    window.addEventListener("keydown", handleKeyDown);
+    return () => window.removeEventListener("keydown", handleKeyDown);
+  }, [session]);
+
   const currentTurn = session.turns[session.currentTurnIndex];
   const activeStage = PODCAST_LOADING_STAGES[loadingStageIdx];
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-background/80 backdrop-blur-md animate-fade-in">
+    <div className="fixed inset-0 z-50 flex items-center justify-center p-2.5 sm:p-4 bg-background/80 backdrop-blur-md animate-fade-in">
       <div
-        className="relative w-full max-w-2xl bg-card border border-border shadow-2xl rounded-2xl flex flex-col max-h-[92vh] overflow-hidden text-card-foreground"
+        className="relative w-full max-w-lg sm:max-w-xl bg-card border border-border shadow-2xl rounded-2xl flex flex-col max-h-[92dvh] overflow-hidden text-card-foreground"
         role="dialog"
         aria-modal="true"
       >
         {/* Header - Styled with App Colors */}
-        <div className="flex items-center justify-between px-5 py-4 border-b border-border bg-muted/30">
-          <div className="flex items-center gap-3">
-            <div className="h-10 w-10 rounded-xl bg-primary/10 border border-primary/20 text-primary flex items-center justify-center shadow-xs">
-              <Headphones className="h-5 w-5" />
+        <div className="flex items-center justify-between gap-2 px-4 sm:px-5 py-3.5 border-b border-border bg-muted/30">
+          <div className="flex items-center gap-2.5 min-w-0">
+            <div className="h-9 w-9 rounded-xl bg-primary/10 border border-primary/20 text-primary flex items-center justify-center shadow-xs shrink-0">
+              <Headphones className="h-4 w-4" />
             </div>
-            <div>
-              <div className="flex items-center gap-2">
-                <h3 className="text-base font-bold text-foreground leading-tight">
-                  Fact-First Audio Podcast
-                </h3>
-              </div>
-              <p className="text-xs text-muted-foreground truncate max-w-sm sm:max-w-md mt-0.5 font-medium">
+            <div className="min-w-0">
+              <h3 className="text-sm sm:text-base font-bold text-foreground leading-tight truncate">
+                The Pure Learn
+              </h3>
+              <p className="text-[11px] sm:text-xs text-muted-foreground truncate mt-0.5 font-medium">
                 {session.materialTitle || "Active Study Material"}
               </p>
             </div>
@@ -360,137 +484,107 @@ function SocraticAudioModalContent({
           </div>
         </div>
 
-        {/* Body Content */}
-        <div className="flex-1 overflow-y-auto p-4 sm:p-6 space-y-4">
+        {/* Body Content: Centered Cover Art + Live Real-Time Subtitles */}
+        <div className="flex-1 overflow-y-auto px-4 py-6 sm:px-8 sm:py-8 flex flex-col items-center justify-center">
           {isPreparingAudio ? (
-            <div className="flex flex-col items-center justify-center py-16 text-center space-y-4">
-              <div className="p-3 rounded-full bg-primary/10 text-primary">
-                <Loader2 className="h-8 w-8 animate-spin" />
+            <div className="flex flex-col items-center justify-center text-center space-y-5 sm:space-y-6 w-full">
+              {/* Podcast Cover Skeleton matching the exact 1:1 cover dimensions */}
+              <div className="relative w-44 h-44 sm:w-56 sm:h-56 rounded-2xl border border-border/70 bg-muted/40 overflow-hidden p-3.5 flex flex-col justify-between shrink-0">
+                <Skeleton className="h-4 w-20 rounded-md" />
+                <div className="flex items-center justify-center my-auto">
+                  <Skeleton className="h-16 w-16 sm:h-20 sm:w-20 rounded-full" />
+                </div>
+                <Skeleton className="h-5 w-3/4 mx-auto rounded-md" />
               </div>
-              <div key={loadingStageIdx} className="space-y-1.5 animate-in fade-in duration-300">
-                <h4 className="text-sm font-bold text-foreground">{activeStage.title}</h4>
-                <p className="text-xs text-muted-foreground max-w-sm mx-auto">
-                  {activeStage.subtitle}
-                </p>
+
+              {/* Active Speaker Pill & Live Subtitle Skeleton */}
+              <div className="w-full max-w-md flex flex-col items-center space-y-3">
+                <Skeleton className="h-7 w-28 rounded-full" />
+                <div className="min-h-[4.5rem] sm:min-h-[5rem] w-full flex flex-col items-center justify-center gap-2.5 px-4">
+                  <Skeleton className="h-4 w-11/12 rounded-md" />
+                  <Skeleton className="h-4 w-3/4 rounded-md" />
+                  <p
+                    key={loadingStageIdx}
+                    className="text-[11px] font-medium text-muted-foreground pt-1 animate-in fade-in duration-300"
+                  >
+                    {activeStage.title}
+                  </p>
+                </div>
               </div>
             </div>
           ) : session.turns.length === 0 ? (
-            <div className="text-center py-12 space-y-3">
-              <p className="text-xs text-muted-foreground">No explanation generated yet.</p>
+            <div className="text-center py-10 space-y-3">
+              <p className="text-xs text-muted-foreground">No podcast generated yet.</p>
               <button
+                type="button"
                 onClick={session.regenerateDialogue}
                 className="px-4 py-2 rounded-full text-xs font-semibold bg-primary text-primary-foreground hover:opacity-90 cursor-pointer"
               >
-                Generate Audio Notes
+                Generate Podcast
               </button>
             </div>
           ) : (
-            <>
-              {/* Active Speaker Banner with Animated Wave */}
-              {currentTurn && (
-                <div className="p-4 rounded-xl border border-border bg-muted/30 flex items-center justify-between gap-4">
-                  <div className="flex items-center gap-3 min-w-0">
-                    <div
-                      className={`h-9 w-9 rounded-full flex items-center justify-center font-bold text-xs shrink-0 ${
+            <div className="flex flex-col items-center justify-center w-full space-y-5 sm:space-y-6">
+              {/* Dynamically Generated Podcast Cover */}
+              <PodcastCoverArt
+                title={session.materialTitle || "Active Study Material"}
+                size="lg"
+                isPlaying={session.isPlaying && session.hasStartedSpeaking}
+              />
+
+              {/* Active Speaker Pill + Live Real-Time Subtitle Caption */}
+              <div className="w-full max-w-md flex flex-col items-center text-center space-y-3">
+                {currentTurn && session.hasStartedSpeaking && (
+                  <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full border border-border bg-muted/40">
+                    <span
+                      className={`h-5 w-5 rounded-full flex items-center justify-center text-[10px] font-bold ${
                         currentTurn.speaker === "mentor"
-                          ? "bg-primary text-primary-foreground shadow-xs"
-                          : "bg-muted text-foreground border border-border"
+                          ? "bg-primary text-primary-foreground"
+                          : "bg-background text-foreground border border-border"
                       }`}
                     >
-                      {currentTurn.speaker === "mentor" ? (
-                        <GraduationCap className="h-4 w-4" />
-                      ) : (
-                        <User className="h-4 w-4" />
-                      )}
-                    </div>
-                    <div className="min-w-0">
-                      <div className="flex items-center gap-1.5">
-                        <span className="text-xs font-bold text-foreground">
-                          {currentTurn.roleName || (currentTurn.speaker === "mentor" ? "Cynthia" : "Joel")}
-                        </span>
-                        <span className="text-[10px] text-muted-foreground uppercase font-semibold">
-                          (Co-Host)
-                        </span>
-                      </div>
-                      <p className="text-xs text-muted-foreground truncate">
-                        Section {session.currentTurnIndex + 1} of {session.turns.length}
-                      </p>
-                    </div>
-                  </div>
-
-                  {/* Animated Wave Indicator */}
-                  <div className="flex items-center gap-1 px-3 py-1.5 rounded-lg bg-background border border-border">
-                    {[1, 2, 3, 4, 5].map((bar) => (
-                      <span
-                        key={bar}
-                        className={`w-1 rounded-full bg-primary transition-all duration-300 ${
-                          session.isPlaying
-                            ? bar % 2 === 0
-                              ? "h-4 animate-pulse"
-                              : "h-2.5 animate-bounce"
-                            : "h-1.5 opacity-30"
-                        }`}
-                      />
-                    ))}
-                  </div>
-                </div>
-              )}
-
-              {/* Spoken Explanation Transcript */}
-              <div className="space-y-2.5 pt-1">
-                <div className="flex items-center justify-between text-[11px] font-bold uppercase tracking-wider text-muted-foreground px-1">
-                  <span>Audio Explanation Transcript</span>
-                  <span>Click any line to play</span>
-                </div>
-                <div className="space-y-2 max-h-[300px] overflow-y-auto pr-1">
-                  {session.turns.map((t, idx) => {
-                    const isActive = idx === session.currentTurnIndex;
-                    const isMentor = t.speaker === "mentor";
-                    return (
-                      <div
-                        id={`audio-turn-${idx}`}
-                        key={idx}
-                        onClick={() => session.jumpToTurn(idx)}
-                        className={`p-3 rounded-xl border text-xs cursor-pointer transition-all duration-200 flex gap-3 ${
-                          isActive
-                            ? "bg-primary/5 border-primary/50 shadow-xs ring-1 ring-primary/20 scale-[1.005]"
-                            : "bg-background border-border/70 hover:border-border hover:bg-muted/30"
-                        }`}
-                      >
-                        <div
-                          className={`h-6 w-6 rounded-full flex items-center justify-center shrink-0 text-[10px] font-bold ${
-                            isMentor
-                              ? "bg-primary/10 text-primary border border-primary/20"
-                              : "bg-muted text-muted-foreground border border-border"
+                      {currentTurn.speaker === "mentor" ? "C" : "J"}
+                    </span>
+                    <span className="text-xs font-bold text-foreground">
+                      {currentTurn.roleName || (currentTurn.speaker === "mentor" ? "Cynthia" : "Joel")}
+                    </span>
+                    <div className="flex items-center gap-0.5 h-3" aria-hidden="true">
+                      {[1, 2, 3].map((bar) => (
+                        <span
+                          key={bar}
+                          className={`w-0.5 rounded-full bg-primary transition-all duration-300 ${
+                            session.isPlaying
+                              ? bar === 2
+                                ? "h-3 animate-pulse"
+                                : "h-2 animate-bounce"
+                              : "h-1 opacity-30"
                           }`}
-                        >
-                          {isMentor ? "C" : "J"}
-                        </div>
-                        <div className="flex-1 space-y-0.5">
-                          <div className="flex items-center justify-between">
-                            <span className="font-bold text-[11px] text-foreground">
-                              {t.roleName || (isMentor ? "Cynthia" : "Joel")}
-                            </span>
-                            {isActive && session.isPlaying && (
-                              <span className="flex items-center gap-1 text-[10px] font-semibold text-primary">
-                                <Volume2 className="h-3 w-3 animate-pulse" /> Speaking
-                              </span>
-                            )}
-                          </div>
-                          <p
-                            className={`leading-relaxed ${
-                              isActive ? "text-foreground font-medium" : "text-muted-foreground"
-                            }`}
-                          >
-                            {t.text}
-                          </p>
-                        </div>
-                      </div>
-                    );
-                  })}
+                        />
+                      ))}
+                    </div>
+                  </div>
+                )}
+
+                {/* Real-time subtitle display (fixed min-height prevents layout jump) */}
+                <div
+                  className="min-h-[4.5rem] sm:min-h-[5rem] w-full flex items-center justify-center px-2"
+                  aria-live="polite"
+                >
+                  {session.hasStartedSpeaking && (session.activeSubtitle || currentTurn?.text) ? (
+                    <p
+                      key={`${session.currentTurnIndex}-${session.activeSubtitle}`}
+                      className="text-sm sm:text-base font-medium text-foreground leading-relaxed animate-in fade-in duration-200"
+                    >
+                      {session.activeSubtitle || currentTurn?.text}
+                    </p>
+                  ) : (
+                    <p className="text-xs text-muted-foreground">
+                      Tap Play to listen to The Pure Learn with Cynthia &amp; Joel.
+                    </p>
+                  )}
                 </div>
               </div>
-            </>
+            </div>
           )}
         </div>
 
@@ -556,7 +650,7 @@ function SocraticAudioModalContent({
             );
           })()}
 
-          <div className="grid grid-cols-3 items-center gap-2">
+          <div className="grid grid-cols-[1fr_auto_1fr] items-center gap-1.5 sm:gap-2">
             {/* Left: Speed Dropdown */}
             <div className="justify-self-start relative" ref={speedMenuRef}>
               <button
@@ -632,7 +726,7 @@ function SocraticAudioModalContent({
                 onClick={session.togglePlay}
                 disabled={session.turns.length === 0 || session.isLoading}
                 className="h-11 w-11 rounded-full bg-primary text-primary-foreground hover:opacity-90 shadow-md flex items-center justify-center transition disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer"
-                title={session.isPlaying ? "Pause" : "Play"}
+                title={session.isPlaying ? "Pause (Space)" : "Play (Space)"}
               >
                 {session.isPlaying ? <Pause className="h-5 w-5" /> : <Play className="h-5 w-5 ml-0.5" />}
               </button>
