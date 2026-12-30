@@ -3946,301 +3946,291 @@ function AdminPortal() {
         {/* ── 7B. AI RESPONSE FEEDBACK TAB ── */}
         {activeTab === "feedback" && <AdminChatFeedback />}
 
-        {/* ── 8. APP SETTINGS MENU TAB (INTENTIONAL HIGH-AESTHETIC SYSTEM CONFIGURATION) ── */}
+        {/* ── 8. APP SETTINGS MENU TAB ── */}
         {activeTab === "settings" && (
-          <div className="space-y-6 w-full">
-            {/* Global Settings Hero Banner */}
-            <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 p-6 bg-background border border-border rounded-xl shadow-sm">
+          <div className="space-y-6 w-full max-w-5xl mx-auto">
+            {/* Clean Editorial Header */}
+            <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4 pb-5 border-b border-border">
               <div className="space-y-1">
-                <div className="flex items-center gap-2">
-                  <span className="px-2.5 py-0.5 rounded-full text-[10px] font-mono font-bold uppercase tracking-wider bg-foreground text-background">
-                    System Control
-                  </span>
-                  <span className="px-2.5 py-0.5 rounded-full text-[10px] font-mono font-bold uppercase tracking-wider border border-border bg-muted text-foreground">
-                    Supabase Live Sync
-                  </span>
-                </div>
-                <h3 className="text-sm font-mono font-bold uppercase tracking-wider text-foreground">
-                  Global System Settings & Database Configuration
-                </h3>
-                <p className="text-xs text-muted-foreground leading-relaxed max-w-2xl">
-                  Changes made here update the{" "}
-                  <code className="px-1.5 py-0.5 rounded bg-muted font-mono text-[11px]">
+                <h2 className="text-xl font-semibold tracking-tight text-foreground">
+                  App Settings
+                </h2>
+                <p className="text-xs text-muted-foreground leading-relaxed max-w-xl">
+                  Configure global AI engine parameters, educator policies, and platform safety
+                  controls. Changes sync live to{" "}
+                  <code className="px-1.5 py-0.5 rounded bg-muted/70 font-mono text-[11px] text-foreground">
                     system_settings
-                  </code>{" "}
-                  table in your Supabase database in real-time.
+                  </code>
+                  .
                 </p>
               </div>
 
               <button
+                type="button"
                 onClick={handleSaveAllSettings}
                 disabled={isSavingSettings}
-                className="px-5 py-2.5 rounded-full bg-foreground text-background text-xs font-bold hover:opacity-90 transition-opacity shrink-0 flex items-center gap-2 shadow-sm"
+                className="px-4 py-2 rounded-lg bg-primary text-primary-foreground text-xs font-medium hover:opacity-90 transition-opacity shrink-0 disabled:opacity-50"
               >
-                {isSavingSettings ? (
-                  <RefreshCw className="h-4 w-4 animate-spin" />
-                ) : (
-                  <Save className="h-4 w-4" />
-                )}
-                Save All Settings Live
+                {isSavingSettings ? "Saving..." : "Save changes"}
               </button>
             </div>
 
             <div className="grid grid-cols-1 lg:grid-cols-2 gap-6 w-full">
-              {/* Card 1: Gemini AI Engine & API Key */}
-              <Card className="p-6 bg-background border border-border rounded-xl space-y-4 shadow-sm flex flex-col justify-between">
-                <div className="space-y-4">
-                  <div className="flex items-center justify-between border-b border-border/60 pb-3">
+              {/* Card 1: AI Engine & API Key */}
+              <Card className="p-6 bg-card border border-border rounded-xl flex flex-col gap-5">
+                <div className="flex items-start justify-between gap-3 pb-4 border-b border-border/60">
+                  <div className="flex items-start gap-3">
+                    <div className="h-8 w-8 rounded-lg border border-border bg-background flex items-center justify-center shrink-0 mt-0.5">
+                      <Cpu className="h-4 w-4 text-muted-foreground" />
+                    </div>
                     <div>
-                      <h3 className="text-xs font-mono font-bold uppercase tracking-wider text-foreground">
-                        Gemini AI Engine & API Key
+                      <h3 className="text-sm font-semibold text-foreground">
+                        AI Engine &amp; API Key
                       </h3>
                       <p className="text-xs text-muted-foreground mt-0.5">
-                        Global key and model parameters powering the cognitive AI tutor.
+                        Global credentials and model defaults powering the AI tutor.
                       </p>
                     </div>
-                    <a
-                      href="https://aistudio.google.com/app/apikey"
-                      target="_blank"
-                      rel="noreferrer"
-                      className="text-xs font-semibold text-foreground underline font-sans shrink-0"
-                    >
-                      Google AI Studio →
-                    </a>
+                  </div>
+                  <a
+                    href="https://aistudio.google.com/app/apikey"
+                    target="_blank"
+                    rel="noreferrer"
+                    className="text-xs font-medium text-muted-foreground hover:text-foreground transition-colors inline-flex items-center gap-1 shrink-0"
+                  >
+                    AI Studio
+                    <ArrowUpRight className="h-3.5 w-3.5" />
+                  </a>
+                </div>
+
+                <div className="space-y-4">
+                  <div className="space-y-1.5">
+                    <label className="text-xs font-medium text-foreground block">
+                      Global Gemini API Key
+                    </label>
+                    <div className="flex gap-2">
+                      <input
+                        type="password"
+                        value={systemApiKey}
+                        onChange={(e) => setSystemApiKey(e.target.value)}
+                        placeholder="AIzaSy..."
+                        className="flex-1 min-w-0 px-3 py-2 rounded-lg border border-border bg-background text-foreground text-xs font-mono placeholder:text-muted-foreground/60 focus:outline-none focus:ring-1 focus:ring-primary/50"
+                      />
+                      <button
+                        type="button"
+                        onClick={handleSaveApiKey}
+                        disabled={isSavingKey}
+                        className="px-3.5 py-2 rounded-lg border border-border bg-background hover:bg-muted text-foreground text-xs font-medium transition-colors shrink-0 disabled:opacity-50"
+                      >
+                        {isSavingKey ? "Updating..." : "Update key"}
+                      </button>
+                    </div>
+                    {systemApiKey && (
+                      <p className="text-[11px] text-muted-foreground flex items-center gap-1.5 pt-0.5">
+                        {systemApiKey.trim().startsWith("AIzaSy") ? (
+                          <>
+                            <CheckCircle2 className="h-3.5 w-3.5 text-foreground shrink-0" />
+                            <span className="text-foreground font-medium">
+                              Valid Google AI Studio key format
+                            </span>
+                          </>
+                        ) : (
+                          <span>Official Google Gemini API keys start with &ldquo;AIzaSy&rdquo;.</span>
+                        )}
+                      </p>
+                    )}
                   </div>
 
-                  <div className="space-y-4 pt-1">
-                    <div>
-                      <label className="text-[11px] font-mono uppercase font-bold text-muted-foreground block mb-1.5">
-                        Global Gemini API Key
-                      </label>
-                      <div className="flex gap-2">
-                        <input
-                          type="password"
-                          value={systemApiKey}
-                          onChange={(e) => setSystemApiKey(e.target.value)}
-                          placeholder="AIzaSy..."
-                          className="flex-1 px-3.5 py-2 rounded-lg border border-border bg-background text-foreground text-xs font-mono focus:outline-none focus:ring-1 focus:ring-foreground"
-                        />
-                        <button
-                          onClick={handleSaveApiKey}
-                          disabled={isSavingKey}
-                          className="px-4 py-2 rounded-full border border-border bg-background hover:bg-muted text-foreground text-xs font-bold transition-colors shrink-0 flex items-center gap-1.5"
-                        >
-                          {isSavingKey ? (
-                            <RefreshCw className="h-3.5 w-3.5 animate-spin" />
-                          ) : (
-                            <Key className="h-3.5 w-3.5" />
-                          )}
-                          Save Key
-                        </button>
-                      </div>
-                      {systemApiKey && (
-                        <p className="text-[11px] mt-1.5 font-mono text-muted-foreground flex items-center gap-1">
-                          {systemApiKey.trim().startsWith("AIzaSy") ? (
-                            <span className="text-foreground font-semibold flex items-center gap-1">
-                              <CheckCircle2 className="h-3.5 w-3.5 text-foreground" /> Verified
-                              Google AI Studio API Key format
-                            </span>
-                          ) : (
-                            <span>Note: Official Google Gemini keys start with "AIzaSy".</span>
-                          )}
-                        </p>
-                      )}
-                    </div>
+                  <div className="space-y-1.5">
+                    <label className="text-xs font-medium text-foreground block">
+                      Default Model
+                    </label>
+                    <select
+                      value={aiModel}
+                      onChange={(e) => setAiModel(e.target.value)}
+                      className="w-full px-3 py-2 rounded-lg border border-border bg-background text-foreground text-xs font-medium focus:outline-none focus:ring-1 focus:ring-primary/50"
+                    >
+                      <option value="gemini-3.5-flash-lite">
+                        Gemini 3.5 Flash Lite (Recommended · Ultra Fast &lt;1s)
+                      </option>
+                      <option value="gemini-flash-lite-latest">
+                        Gemini Flash Lite Latest (Fast &amp; Responsive)
+                      </option>
+                      <option value="gemini-3.1-flash-lite">
+                        Gemini 3.1 Flash Lite (High Reliability)
+                      </option>
+                      <option value="gemini-3.5-flash">
+                        Gemini 3.5 Flash (Deep Multimodal Tutoring)
+                      </option>
+                    </select>
+                  </div>
 
-                    <div>
-                      <label className="text-[11px] font-mono uppercase font-bold text-muted-foreground block mb-1.5">
-                        AI Tutor Model Architecture
-                      </label>
-                      <select
-                        value={aiModel}
-                        onChange={(e) => setAiModel(e.target.value)}
-                        className="w-full px-3.5 py-2.5 rounded-lg border border-border bg-background text-foreground text-xs font-semibold focus:outline-none focus:ring-1 focus:ring-foreground"
-                      >
-                        <option value="gemini-3.5-flash-lite">
-                          Gemini 3.5 Flash Lite (Recommended • Ultra Fast &lt;1s Latency)
-                        </option>
-                        <option value="gemini-flash-lite-latest">
-                          Gemini Flash Lite Latest (Fast &amp; Responsive)
-                        </option>
-                        <option value="gemini-3.1-flash-lite">
-                          Gemini 3.1 Flash Lite (High Reliability)
-                        </option>
-                        <option value="gemini-3.5-flash">
-                          Gemini 3.5 Flash (Deep Multimodal Tutoring)
-                        </option>
-                      </select>
-                    </div>
-
-                    <div>
-                      <label className="text-[11px] font-mono uppercase font-bold text-muted-foreground block mb-1.5">
-                        AI Response Creativity & Temperature
-                      </label>
-                      <select
-                        value={aiTemperature}
-                        onChange={(e) => setAiTemperature(e.target.value)}
-                        className="w-full px-3.5 py-2.5 rounded-lg border border-border bg-background text-foreground text-xs font-semibold focus:outline-none focus:ring-1 focus:ring-foreground"
-                      >
-                        <option value="0.2">0.2 — Strict & Deterministic (Academic & Exact)</option>
-                        <option value="0.7">0.7 — Balanced Tutor (Standard Recommendation)</option>
-                        <option value="0.9">0.9 — Creative & Conversational</option>
-                      </select>
-                    </div>
+                  <div className="space-y-1.5">
+                    <label className="text-xs font-medium text-foreground block">
+                      Response Temperature
+                    </label>
+                    <select
+                      value={aiTemperature}
+                      onChange={(e) => setAiTemperature(e.target.value)}
+                      className="w-full px-3 py-2 rounded-lg border border-border bg-background text-foreground text-xs font-medium focus:outline-none focus:ring-1 focus:ring-primary/50"
+                    >
+                      <option value="0.2">0.2 — Strict &amp; Deterministic (Academic)</option>
+                      <option value="0.7">0.7 — Balanced Tutor (Recommended)</option>
+                      <option value="0.9">0.9 — Creative &amp; Conversational</option>
+                    </select>
                   </div>
                 </div>
               </Card>
 
-              {/* Card 2: Educator Access & Approval Policy */}
-              <Card className="p-6 bg-background border border-border rounded-xl space-y-4 shadow-sm flex flex-col justify-between">
-                <div className="space-y-4">
-                  <div className="border-b border-border/60 pb-3">
-                    <h3 className="text-xs font-mono font-bold uppercase tracking-wider text-foreground">
-                      Educator Access & Registration Policy
+              {/* Card 2: Educator & Classroom Policy */}
+              <Card className="p-6 bg-card border border-border rounded-xl flex flex-col gap-5">
+                <div className="flex items-start gap-3 pb-4 border-b border-border/60">
+                  <div className="h-8 w-8 rounded-lg border border-border bg-background flex items-center justify-center shrink-0 mt-0.5">
+                    <Users className="h-4 w-4 text-muted-foreground" />
+                  </div>
+                  <div>
+                    <h3 className="text-sm font-semibold text-foreground">
+                      Educator &amp; Classroom Policy
                     </h3>
                     <p className="text-xs text-muted-foreground mt-0.5">
-                      Define approval workflows and classroom capacity limits for registered
-                      educators.
+                      Registration approval workflow, accessibility defaults, and class size caps.
+                    </p>
+                  </div>
+                </div>
+
+                <div className="space-y-4">
+                  <div className="space-y-1.5">
+                    <label className="text-xs font-medium text-foreground block">
+                      Educator Signup Approval
+                    </label>
+                    <select
+                      value={teacherApprovalMode}
+                      onChange={(e) => setTeacherApprovalMode(e.target.value)}
+                      className="w-full px-3 py-2 rounded-lg border border-border bg-background text-foreground text-xs font-medium focus:outline-none focus:ring-1 focus:ring-primary/50"
+                    >
+                      <option value="manual">
+                        Manual admin verification required (pending queue)
+                      </option>
+                      <option value="auto">Auto-approve all educator signups immediately</option>
+                    </select>
+                  </div>
+
+                  <div className="space-y-1.5">
+                    <label className="text-xs font-medium text-foreground block">
+                      Default Student Cognitive Profile
+                    </label>
+                    <select
+                      value={defaultCognitiveProfile}
+                      onChange={(e) => setDefaultCognitiveProfile(e.target.value)}
+                      className="w-full px-3 py-2 rounded-lg border border-border bg-background text-foreground text-xs font-medium focus:outline-none focus:ring-1 focus:ring-primary/50"
+                    >
+                      <option value="standard">Standard Cognitive Learning</option>
+                      <option value="adhd">ADHD Focused (Visual pacing &amp; contrast)</option>
+                      <option value="dyslexia">Dyslexia Friendly (OpenDyslexic &amp; spacing)</option>
+                      <option value="sensory">Sensory Friendly (Calm palette)</option>
+                    </select>
+                  </div>
+
+                  <div className="space-y-1.5">
+                    <label className="text-xs font-medium text-foreground block">
+                      Classroom Enrollment Limit
+                    </label>
+                    <select
+                      value={maxClassEnrollment}
+                      onChange={(e) => setMaxClassEnrollment(e.target.value)}
+                      className="w-full px-3 py-2 rounded-lg border border-border bg-background text-foreground text-xs font-medium focus:outline-none focus:ring-1 focus:ring-primary/50"
+                    >
+                      <option value="30">30 students per classroom</option>
+                      <option value="50">50 students per classroom (Default)</option>
+                      <option value="100">100 students per classroom</option>
+                      <option value="unlimited">Unlimited capacity</option>
+                    </select>
+                  </div>
+                </div>
+              </Card>
+
+              {/* Card 3: Maintenance & Safety Controls */}
+              <Card className="p-6 bg-card border border-border rounded-xl lg:col-span-2 flex flex-col gap-5">
+                <div className="flex items-start gap-3 pb-4 border-b border-border/60">
+                  <div className="h-8 w-8 rounded-lg border border-border bg-background flex items-center justify-center shrink-0 mt-0.5">
+                    <Shield className="h-4 w-4 text-muted-foreground" />
+                  </div>
+                  <div>
+                    <h3 className="text-sm font-semibold text-foreground">
+                      Maintenance &amp; Safety Controls
+                    </h3>
+                    <p className="text-xs text-muted-foreground mt-0.5">
+                      Platform availability banner, document upload thresholds, and audit telemetry.
+                    </p>
+                  </div>
+                </div>
+
+                {/* Maintenance Mode Switch Row */}
+                <div className="flex items-center justify-between gap-4 p-4 rounded-lg border border-border bg-background/60">
+                  <div className="space-y-0.5 min-w-0">
+                    <div className="flex items-center gap-2">
+                      <span className="text-xs font-semibold text-foreground">
+                        Maintenance Mode
+                      </span>
+                      <span className="text-[11px] font-medium px-2 py-0.5 rounded-full border border-border bg-muted/60 text-muted-foreground">
+                        {maintenanceMode ? "Active" : "Off"}
+                      </span>
+                    </div>
+                    <p className="text-xs text-muted-foreground leading-relaxed">
+                      {maintenanceMode
+                        ? "Non-admin users currently see a maintenance notice banner across the app."
+                        : "Platform is operating normally and accessible to all users."}
                     </p>
                   </div>
 
-                  <div className="space-y-4 pt-1">
-                    <div>
-                      <label className="text-[11px] font-mono uppercase font-bold text-muted-foreground block mb-1.5">
-                        Teacher Signup Approval Workflow
-                      </label>
-                      <select
-                        value={teacherApprovalMode}
-                        onChange={(e) => setTeacherApprovalMode(e.target.value)}
-                        className="w-full px-3.5 py-2.5 rounded-lg border border-border bg-background text-foreground text-xs font-semibold focus:outline-none focus:ring-1 focus:ring-foreground"
-                      >
-                        <option value="manual">
-                          Manual Admin Verification Required (Pending Queue)
-                        </option>
-                        <option value="auto">Auto-Approve All Educator Signups Immediately</option>
-                      </select>
-                    </div>
-
-                    <div>
-                      <label className="text-[11px] font-mono uppercase font-bold text-muted-foreground block mb-1.5">
-                        Default Student Cognitive Profile Preset
-                      </label>
-                      <select
-                        value={defaultCognitiveProfile}
-                        onChange={(e) => setDefaultCognitiveProfile(e.target.value)}
-                        className="w-full px-3.5 py-2.5 rounded-lg border border-border bg-background text-foreground text-xs font-semibold focus:outline-none focus:ring-1 focus:ring-foreground"
-                      >
-                        <option value="standard">Standard Cognitive Learning</option>
-                        <option value="adhd">ADHD Focused (Visual Pacing & High Contrast)</option>
-                        <option value="dyslexia">Dyslexia Friendly (OpenDyslexic & Spacing)</option>
-                        <option value="sensory">Sensory Friendly (Calm Palette)</option>
-                      </select>
-                    </div>
-
-                    <div>
-                      <label className="text-[11px] font-mono uppercase font-bold text-muted-foreground block mb-1.5">
-                        Classroom Enrollment Capacity Limit
-                      </label>
-                      <select
-                        value={maxClassEnrollment}
-                        onChange={(e) => setMaxClassEnrollment(e.target.value)}
-                        className="w-full px-3.5 py-2.5 rounded-lg border border-border bg-background text-foreground text-xs font-semibold focus:outline-none focus:ring-1 focus:ring-foreground"
-                      >
-                        <option value="30">30 Students per Classroom</option>
-                        <option value="50">50 Students per Classroom (Default)</option>
-                        <option value="100">100 Students per Classroom</option>
-                        <option value="unlimited">Unlimited Capacity</option>
-                      </select>
-                    </div>
-                  </div>
-                </div>
-              </Card>
-
-              {/* Card 3: Platform Maintenance & Safety Controls */}
-              <Card className="p-6 bg-background border border-border rounded-xl space-y-4 shadow-sm lg:col-span-2">
-                <div className="border-b border-border/60 pb-3">
-                  <h3 className="text-xs font-mono font-bold uppercase tracking-wider text-foreground">
-                    System Maintenance & Security Policy Controls
-                  </h3>
-                  <p className="text-xs text-muted-foreground mt-0.5">
-                    Manage platform maintenance mode banners, document upload limits, and audit log
-                    telemetry.
-                  </p>
+                  <button
+                    type="button"
+                    role="switch"
+                    aria-checked={maintenanceMode}
+                    aria-label="Toggle maintenance mode"
+                    onClick={() => setMaintenanceMode(!maintenanceMode)}
+                    className={`relative inline-flex h-6 w-11 shrink-0 cursor-pointer items-center rounded-full border border-transparent transition-colors focus:outline-none focus:ring-2 focus:ring-primary/40 ${
+                      maintenanceMode ? "bg-primary" : "bg-muted"
+                    }`}
+                  >
+                    <span
+                      className={`pointer-events-none inline-block h-4 w-4 rounded-full bg-background shadow-sm transition-transform ${
+                        maintenanceMode ? "translate-x-5" : "translate-x-1"
+                      }`}
+                    />
+                  </button>
                 </div>
 
-                <div className="grid grid-cols-1 md:grid-cols-3 gap-5 pt-1">
-                  <div className="p-4 border border-border/80 rounded-xl space-y-2 bg-muted/20 flex flex-col justify-between">
-                    <div>
-                      <div className="flex items-center justify-between">
-                        <span className="text-xs font-mono font-bold uppercase text-foreground">
-                          Maintenance Mode
-                        </span>
-                        <input
-                          type="checkbox"
-                          checked={maintenanceMode}
-                          onChange={(e) => setMaintenanceMode(e.target.checked)}
-                          className="h-4 w-4 accent-foreground rounded border-border cursor-pointer"
-                        />
-                      </div>
-                      <p className="text-[11px] text-muted-foreground mt-2 leading-relaxed">
-                        {maintenanceMode
-                          ? "Enabled — Non-admin users see maintenance notice banner."
-                          : "Normal Operation — Platform is fully accessible."}
-                      </p>
-                    </div>
-                  </div>
-
-                  <div>
-                    <label className="text-[11px] font-mono uppercase font-bold text-muted-foreground block mb-1.5">
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                  <div className="space-y-1.5">
+                    <label className="text-xs font-medium text-foreground block">
                       Max Document Upload Size
                     </label>
                     <select
                       value={maxUploadSize}
                       onChange={(e) => setMaxUploadSize(e.target.value)}
-                      className="w-full px-3.5 py-2.5 rounded-lg border border-border bg-background text-foreground text-xs font-semibold focus:outline-none focus:ring-1 focus:ring-foreground"
+                      className="w-full px-3 py-2 rounded-lg border border-border bg-background text-foreground text-xs font-medium focus:outline-none focus:ring-1 focus:ring-primary/50"
                     >
-                      <option value="10">10 MB Max per Document</option>
-                      <option value="25">25 MB Max per Document (Default)</option>
-                      <option value="50">50 MB Max per Document</option>
-                      <option value="100">100 MB Max per Document</option>
+                      <option value="10">10 MB max per document</option>
+                      <option value="25">25 MB max per document (Default)</option>
+                      <option value="50">50 MB max per document</option>
+                      <option value="100">100 MB max per document</option>
                     </select>
                   </div>
 
-                  <div>
-                    <label className="text-[11px] font-mono uppercase font-bold text-muted-foreground block mb-1.5">
-                      Audit Security Logging Detail
+                  <div className="space-y-1.5">
+                    <label className="text-xs font-medium text-foreground block">
+                      Audit Logging Detail
                     </label>
                     <select
                       value={loggingLevel}
                       onChange={(e) => setLoggingLevel(e.target.value)}
-                      className="w-full px-3.5 py-2.5 rounded-lg border border-border bg-background text-foreground text-xs font-semibold focus:outline-none focus:ring-1 focus:ring-foreground"
+                      className="w-full px-3 py-2 rounded-lg border border-border bg-background text-foreground text-xs font-medium focus:outline-none focus:ring-1 focus:ring-primary/50"
                     >
-                      <option value="standard">Standard Security Audit</option>
-                      <option value="verbose">Verbose Query & Telemetry Logging</option>
+                      <option value="standard">Standard security audit</option>
+                      <option value="verbose">Verbose query &amp; telemetry logging</option>
                     </select>
                   </div>
-                </div>
-
-                <div className="pt-3 flex items-center justify-between border-t border-border/60">
-                  <span className="text-[11px] font-mono text-muted-foreground">
-                    Database Target:{" "}
-                    <code className="px-1.5 py-0.5 rounded bg-muted font-bold text-foreground">
-                      public.system_settings
-                    </code>
-                  </span>
-
-                  <button
-                    onClick={handleSaveAllSettings}
-                    disabled={isSavingSettings}
-                    className="px-5 py-2.5 rounded-full bg-foreground text-background text-xs font-bold hover:opacity-90 transition-opacity flex items-center gap-2 shadow-sm"
-                  >
-                    {isSavingSettings ? (
-                      <RefreshCw className="h-4 w-4 animate-spin" />
-                    ) : (
-                      <Save className="h-4 w-4" />
-                    )}
-                    Save All Settings Live
-                  </button>
                 </div>
               </Card>
             </div>
