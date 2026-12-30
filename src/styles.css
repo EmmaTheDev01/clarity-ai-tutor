@@ -80,27 +80,72 @@
   --ring: oklch(0.93 0 0);
 }
 
-.low-light {
-  --background: oklch(0.18 0.025 75);
-  --foreground: oklch(0.88 0.04 80);
-  --elevated: oklch(0.21 0.025 75);
-  --card: oklch(0.20 0.025 75);
-  --card-foreground: oklch(0.88 0.04 80);
-  --popover: oklch(0.21 0.025 75);
-  --popover-foreground: oklch(0.88 0.04 80);
-  --primary: oklch(0.72 0.09 60);
-  --primary-foreground: oklch(0.14 0.02 80);
-  --secondary: oklch(0.23 0.025 75);
-  --secondary-foreground: oklch(0.88 0.04 80);
-  --muted: oklch(0.23 0.025 75);
-  --muted-foreground: oklch(0.65 0.03 80);
-  --accent: oklch(0.23 0.025 75);
-  --accent-foreground: oklch(0.88 0.04 80);
-  --destructive: oklch(0.50 0.12 27);
-  --destructive-foreground: oklch(0.88 0.04 80);
-  --border: oklch(0.27 0.025 75);
-  --input: oklch(0.27 0.025 75);
-  --ring: oklch(0.72 0.09 60);
+/* Light + Low Light (warm low-glare paper palette) */
+.low-light:not(.dark) {
+  --w: var(--low-light-warmth, 0.5);
+  --background: oklch(calc(0.975 - 0.06 * var(--w)) calc(0.008 + 0.05 * var(--w)) calc(82 - 6 * var(--w)));
+  --foreground: oklch(calc(0.22 + 0.02 * var(--w)) calc(0.02 + 0.02 * var(--w)) calc(65 - 13 * var(--w)));
+  --elevated: oklch(calc(0.96 - 0.07 * var(--w)) calc(0.01 + 0.052 * var(--w)) calc(82 - 7 * var(--w)));
+  --card: oklch(calc(0.985 - 0.05 * var(--w)) calc(0.007 + 0.045 * var(--w)) calc(82 - 6 * var(--w)));
+  --card-foreground: var(--foreground);
+  --popover: var(--card);
+  --popover-foreground: var(--foreground);
+  --primary: oklch(calc(0.20 + 0.05 * var(--w)) calc(0.02 + 0.025 * var(--w)) calc(60 - 10 * var(--w)));
+  --primary-foreground: oklch(calc(0.98 - 0.04 * var(--w)) calc(0.008 + 0.037 * var(--w)) calc(82 - 4 * var(--w)));
+  --secondary: oklch(calc(0.955 - 0.065 * var(--w)) calc(0.01 + 0.05 * var(--w)) calc(81 - 6 * var(--w)));
+  --secondary-foreground: var(--foreground);
+  --muted: oklch(calc(0.945 - 0.07 * var(--w)) calc(0.01 + 0.052 * var(--w)) calc(81 - 7 * var(--w)));
+  --muted-foreground: oklch(calc(0.45 + 0.01 * var(--w)) calc(0.025 + 0.02 * var(--w)) calc(70 - 10 * var(--w)));
+  --accent: var(--muted);
+  --accent-foreground: var(--foreground);
+  --destructive: oklch(0.55 0.19 27);
+  --destructive-foreground: oklch(0.98 0.01 80);
+  --border: oklch(calc(0.89 - 0.075 * var(--w)) calc(0.012 + 0.046 * var(--w)) calc(80 - 6 * var(--w)));
+  --input: var(--border);
+  --ring: var(--primary);
+}
+
+/* Dark + Low Light (warm low-blue-light sepia dark palette) */
+.dark.low-light {
+  --w: var(--low-light-warmth, 0.5);
+  --background: oklch(calc(0.145 + 0.02 * var(--w)) calc(0.012 + 0.018 * var(--w)) calc(78 - 8 * var(--w)));
+  --foreground: oklch(calc(0.92 - 0.04 * var(--w)) calc(0.01 + 0.035 * var(--w)) calc(82 - 6 * var(--w)));
+  --elevated: oklch(calc(0.185 + 0.02 * var(--w)) calc(0.012 + 0.018 * var(--w)) calc(78 - 8 * var(--w)));
+  --card: oklch(calc(0.165 + 0.02 * var(--w)) calc(0.012 + 0.018 * var(--w)) calc(78 - 8 * var(--w)));
+  --card-foreground: var(--foreground);
+  --popover: var(--elevated);
+  --popover-foreground: var(--foreground);
+  --primary: oklch(calc(0.90 - 0.08 * var(--w)) calc(0.015 + 0.065 * var(--w)) calc(78 - 14 * var(--w)));
+  --primary-foreground: oklch(0.15 0.02 72);
+  --secondary: oklch(calc(0.205 + 0.02 * var(--w)) calc(0.012 + 0.018 * var(--w)) calc(78 - 8 * var(--w)));
+  --secondary-foreground: var(--foreground);
+  --muted: oklch(calc(0.225 + 0.015 * var(--w)) calc(0.012 + 0.018 * var(--w)) calc(78 - 8 * var(--w)));
+  --muted-foreground: oklch(calc(0.64 - 0.02 * var(--w)) calc(0.012 + 0.024 * var(--w)) calc(80 - 6 * var(--w)));
+  --accent: var(--muted);
+  --accent-foreground: var(--foreground);
+  --destructive: oklch(0.54 0.17 27);
+  --destructive-foreground: var(--foreground);
+  --border: oklch(calc(0.245 + 0.02 * var(--w)) calc(0.012 + 0.018 * var(--w)) calc(78 - 8 * var(--w)));
+  --input: var(--border);
+  --ring: var(--primary);
+}
+
+/* Subtle warm optical tint in Low Light mode so white images, PDFs, and charts soften too */
+html.low-light::after {
+  content: "";
+  position: fixed;
+  inset: 0;
+  z-index: 9999;
+  pointer-events: none;
+  background-color: rgb(255, 194, 108);
+  mix-blend-mode: multiply;
+  opacity: calc(0.02 + 0.13 * var(--low-light-warmth, 0.5));
+  transition: opacity 150ms ease-out;
+}
+
+html.dark.low-light::after {
+  background-color: rgb(255, 178, 92);
+  opacity: calc(0.04 + 0.16 * var(--low-light-warmth, 0.5));
 }
 
 /* In dark mode, invert the logo so the black logo becomes white */

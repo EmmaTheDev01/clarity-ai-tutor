@@ -126,9 +126,18 @@ function SignIn() {
 
           const validThemes = ["light", "dark", "system", "low-light"];
           const savedTheme = themeData?.theme_preference;
-          const themeToApply = savedTheme && validThemes.includes(savedTheme) ? savedTheme : "light";
+          const isLegacyLowLight = savedTheme === "low-light";
+          const themeToApply = isLegacyLowLight
+            ? "light"
+            : savedTheme && validThemes.includes(savedTheme)
+              ? savedTheme
+              : "light";
 
           localStorage.setItem("purelearn-theme", themeToApply);
+          if (isLegacyLowLight) {
+            localStorage.setItem("purelearn-low-light", "true");
+          }
+          const lowLightEnabled = localStorage.getItem("purelearn-low-light") === "true";
 
           // Apply the theme immediately so there's no flash after redirect
           const root = document.documentElement;
@@ -137,6 +146,9 @@ function SignIn() {
             root.classList.add(window.matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light");
           } else {
             root.classList.add(themeToApply);
+          }
+          if (lowLightEnabled) {
+            root.classList.add("low-light");
           }
         } catch (themeErr) {
           // Fall back to light mode

@@ -1138,15 +1138,63 @@ function AdminPortal() {
 
   const chartColors = useMemo(() => {
     return {
-      grid: isDarkTheme ? "oklch(0.24 0.01 260)" : isLowLightTheme ? "oklch(0.27 0.025 75)" : "oklch(0.91 0.005 260)",
-      axisText: isDarkTheme ? "oklch(0.62 0.01 260)" : isLowLightTheme ? "oklch(0.65 0.03 80)" : "oklch(0.44 0.02 260)",
-      cursorFill: isDarkTheme ? "rgba(255, 255, 255, 0.06)" : isLowLightTheme ? "rgba(240, 200, 140, 0.08)" : "rgba(0, 0, 0, 0.04)",
-      primary: isDarkTheme ? "oklch(0.94 0.005 260)" : isLowLightTheme ? "oklch(0.88 0.03 80)" : "oklch(0.18 0.01 260)",
-      secondary: isDarkTheme ? "oklch(0.62 0.01 260)" : isLowLightTheme ? "oklch(0.62 0.025 80)" : "oklch(0.52 0.01 260)",
-      accent: isDarkTheme ? "oklch(0.42 0.01 260)" : isLowLightTheme ? "oklch(0.44 0.02 80)" : "oklch(0.74 0.008 260)",
-      warning: isDarkTheme ? "oklch(0.74 0.01 260)" : isLowLightTheme ? "oklch(0.72 0.025 80)" : "oklch(0.38 0.01 260)",
+      grid: isDarkTheme
+        ? isLowLightTheme
+          ? "oklch(0.26 0.022 74)"
+          : "oklch(0.24 0.01 260)"
+        : isLowLightTheme
+          ? "oklch(0.85 0.035 78)"
+          : "oklch(0.91 0.005 260)",
+      axisText: isDarkTheme
+        ? isLowLightTheme
+          ? "oklch(0.64 0.026 78)"
+          : "oklch(0.62 0.01 260)"
+        : isLowLightTheme
+          ? "oklch(0.45 0.035 65)"
+          : "oklch(0.44 0.02 260)",
+      cursorFill: isDarkTheme
+        ? isLowLightTheme
+          ? "rgba(255, 210, 140, 0.07)"
+          : "rgba(255, 255, 255, 0.06)"
+        : isLowLightTheme
+          ? "rgba(120, 85, 40, 0.06)"
+          : "rgba(0, 0, 0, 0.04)",
+      primary: isDarkTheme
+        ? isLowLightTheme
+          ? "oklch(0.88 0.045 74)"
+          : "oklch(0.94 0.005 260)"
+        : isLowLightTheme
+          ? "oklch(0.23 0.035 58)"
+          : "oklch(0.18 0.01 260)",
+      secondary: isDarkTheme
+        ? isLowLightTheme
+          ? "oklch(0.62 0.03 76)"
+          : "oklch(0.62 0.01 260)"
+        : isLowLightTheme
+          ? "oklch(0.50 0.035 65)"
+          : "oklch(0.52 0.01 260)",
+      accent: isDarkTheme
+        ? isLowLightTheme
+          ? "oklch(0.44 0.025 74)"
+          : "oklch(0.42 0.01 260)"
+        : isLowLightTheme
+          ? "oklch(0.72 0.035 74)"
+          : "oklch(0.74 0.008 260)",
+      warning: isDarkTheme
+        ? isLowLightTheme
+          ? "oklch(0.74 0.035 74)"
+          : "oklch(0.74 0.01 260)"
+        : isLowLightTheme
+          ? "oklch(0.38 0.035 62)"
+          : "oklch(0.38 0.01 260)",
       danger: "var(--destructive)",
-      barHover: isDarkTheme ? "oklch(0.85 0.005 260)" : "oklch(0.28 0.01 260)",
+      barHover: isDarkTheme
+        ? isLowLightTheme
+          ? "oklch(0.82 0.045 74)"
+          : "oklch(0.85 0.005 260)"
+        : isLowLightTheme
+          ? "oklch(0.30 0.035 58)"
+          : "oklch(0.28 0.01 260)",
     };
   }, [isDarkTheme, isLowLightTheme]);
 

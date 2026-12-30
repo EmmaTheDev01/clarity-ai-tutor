@@ -1053,7 +1053,7 @@ export function AppShell({
                       className="fixed inset-0 z-30"
                       onClick={() => setShowNotifications(false)}
                     />
-                    <div className="absolute right-0 mt-2.5 w-[calc(100vw-2rem)] sm:w-88 lg:w-96 max-w-sm rounded-2xl border border-border/80 bg-popover text-popover-foreground shadow-[0_20px_50px_rgba(0,0,0,0.3)] dark:shadow-[0_25px_60px_rgba(0,0,0,0.85)] low-light:shadow-[0_25px_60px_rgba(0,0,0,0.9)] ring-1 ring-border/40 overflow-hidden z-40 animate-fade-in origin-top-right">
+                    <div className="absolute right-0 mt-2.5 w-[calc(100vw-2rem)] sm:w-88 lg:w-96 max-w-sm rounded-2xl border border-border/80 bg-popover text-popover-foreground shadow-[0_20px_50px_rgba(0,0,0,0.3)] dark:shadow-[0_25px_60px_rgba(0,0,0,0.85)] low-light:shadow-[0_20px_50px_rgba(60,40,10,0.18)] ring-1 ring-border/40 overflow-hidden z-40 animate-fade-in origin-top-right">
                       <div className="flex items-center justify-between px-4 pt-3.5 pb-2.5 border-b border-border/40">
                         <span className="text-[13px] font-bold text-foreground">
                           Notifications
@@ -1150,7 +1150,7 @@ export function AppShell({
                       className="fixed inset-0 z-30"
                       onClick={() => setShowCognitiveDropdown(false)}
                     />
-                    <div className="absolute right-0 mt-2.5 w-[calc(100vw-2rem)] sm:w-72 lg:w-80 max-w-xs rounded-2xl border border-border/80 bg-popover text-popover-foreground shadow-[0_20px_50px_rgba(0,0,0,0.3)] dark:shadow-[0_25px_60px_rgba(0,0,0,0.85)] low-light:shadow-[0_25px_60px_rgba(0,0,0,0.9)] ring-1 ring-border/40 p-5 z-40 animate-fade-in origin-top-right">
+                    <div className="absolute right-0 mt-2.5 w-[calc(100vw-2rem)] sm:w-72 lg:w-80 max-w-xs rounded-2xl border border-border/80 bg-popover text-popover-foreground shadow-[0_20px_50px_rgba(0,0,0,0.3)] dark:shadow-[0_25px_60px_rgba(0,0,0,0.85)] low-light:shadow-[0_20px_50px_rgba(60,40,10,0.18)] ring-1 ring-border/40 p-5 z-40 animate-fade-in origin-top-right">
                       <div className="pb-3 border-b border-border/40">
                         <span className="text-sm font-semibold text-foreground">
                           Cognitive Profiles

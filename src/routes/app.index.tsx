@@ -2954,56 +2954,61 @@ ${baseContent || "None provided."}
           <div className="flex min-w-0 flex-1 flex-col h-full overflow-hidden">
             <Card className="flex h-full flex-col overflow-hidden transition-all duration-300">
               {/* Chat Context Header */}
-              <div className={`flex items-center justify-between border-b px-5 py-3 transition-colors ${activeDoc ? "bg-primary/10 border-primary/20" : "bg-elevated/30 border-border"
-                }`}>
-                <div className="flex items-center gap-2.5 min-w-0">
-
-                  <div className="min-w-0">
-                    <div className="flex items-center gap-2 flex-wrap">
-                      <h3 className="break-words whitespace-normal text-xs font-semibold text-foreground leading-snug">
-                        {activeDoc ? `Working on: ${activeDoc.title}` : "General Library Chat"}
-                      </h3>
-                      {activeDoc && (() => {
-                        const attachments = getMaterialAttachments(activeDoc.content);
-                        if (attachments.length === 0) return null;
-                        return (
-                          <button
-                            type="button"
-                            onClick={() => setIsContextModalOpen(true)}
-                            className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[10px] font-semibold bg-primary/20 hover:bg-primary/30 text-primary border border-primary/30 transition cursor-pointer"
-                            title="Click to view attached documents and extracted text"
-                          >
-                            <Paperclip className="h-3 w-3" />
-                            <span>{attachments.length} attached {attachments.length === 1 ? "file" : "files"}</span>
-                          </button>
-                        );
-                      })()}
-                    </div>
-                    <p className="text-xs break-words whitespace-normal text-muted-foreground">
-                      {activeDoc
-                        ? `Grounded in ${activeDoc.type} source`
-                        : "Synthesizing across all materials"}
-                    </p>
-                  </div>
+              <div className="flex items-center justify-between gap-3 border-b border-border/60 bg-card px-4 py-2.5">
+                <div className="flex items-center gap-2 min-w-0">
+                  <h3
+                    className="truncate text-sm font-medium text-foreground"
+                    title={activeDoc ? activeDoc.title : "All materials"}
+                  >
+                    {activeDoc ? activeDoc.title : "All materials"}
+                  </h3>
+                  {activeDoc ? (
+                    (() => {
+                      const attachments = getMaterialAttachments(activeDoc.content);
+                      return (
+                        <div className="hidden sm:flex items-center gap-1.5 text-xs text-muted-foreground shrink-0">
+                          <span className="text-border">·</span>
+                          <span>{activeDoc.type}</span>
+                          {attachments.length > 0 && (
+                            <>
+                              <span className="text-border">·</span>
+                              <button
+                                type="button"
+                                onClick={() => setIsContextModalOpen(true)}
+                                className="hover:text-foreground transition-colors cursor-pointer"
+                                title="View attached documents and extracted text"
+                              >
+                                {attachments.length} {attachments.length === 1 ? "file" : "files"}
+                              </button>
+                            </>
+                          )}
+                        </div>
+                      );
+                    })()
+                  ) : (
+                    <span className="hidden sm:inline text-xs text-muted-foreground shrink-0">
+                      · Library chat
+                    </span>
+                  )}
                 </div>
+
                 {activeDoc && (
-                  <div className="flex items-center gap-2 shrink-0">
+                  <div className="flex items-center gap-1 shrink-0">
                     <button
                       type="button"
                       onClick={() => setIsContextModalOpen(true)}
-                      className="inline-flex items-center gap-1.5 rounded-full border border-border bg-background hover:bg-muted text-foreground px-2.5 py-1 text-xs font-semibold transition cursor-pointer"
+                      className="rounded-md px-2.5 py-1 text-xs font-medium text-muted-foreground hover:text-foreground hover:bg-muted/70 transition-colors cursor-pointer"
                       title="Inspect extracted notes and attached files"
                     >
-                      <BookOpen className="h-3.5 w-3.5" />
-                      <span className="hidden sm:inline">View Context & Notes</span>
-                      <span className="sm:hidden">Context</span>
+                      Context
                     </button>
                     <button
                       type="button"
                       onClick={() => setActiveDoc(null)}
-                      className="rounded-full border border-primary/30 bg-background text-foreground hover:bg-muted px-2.5 py-1 text-xs font-semibold transition"
+                      className="rounded-md px-2 py-1 text-xs font-medium text-muted-foreground hover:text-foreground hover:bg-muted/70 transition-colors cursor-pointer"
+                      title="Return to general library chat"
                     >
-                      Clear focus
+                      Clear
                     </button>
                   </div>
                 )}

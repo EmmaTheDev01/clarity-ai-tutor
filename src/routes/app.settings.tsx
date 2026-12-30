@@ -1364,7 +1364,16 @@ function Toggle({ defaultOn = false }: { defaultOn?: boolean }) {
 }
 
 function AppearanceSection() {
-  const { theme, setTheme, scaling, setScaling } = useTheme();
+  const {
+    theme,
+    setTheme,
+    scaling,
+    setScaling,
+    lowLight,
+    setLowLight,
+    lowLightIntensity,
+    setLowLightIntensity,
+  } = useTheme();
 
   const handleThemeChange = async (newTheme: Theme) => {
     setTheme(newTheme);
@@ -1374,13 +1383,16 @@ function AppearanceSection() {
     }
   };
 
+  const kelvinEstimate = Math.round(5800 - (lowLightIntensity / 100) * 3100);
+  const warmthLabel =
+    lowLightIntensity <= 30 ? "Soft" : lowLightIntensity <= 70 ? "Warm" : "Deep amber";
+
   return (
-    <Section title="Appearance" description="Choose your theme palette and interface text scaling.">
-      <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
+    <Section title="Appearance" description="Choose your theme mode, low-light warmth, and interface scaling.">
+      <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
         {[
           { id: "light" as Theme, title: "Light", desc: "Crisp and bright." },
           { id: "dark" as Theme, title: "Dark", desc: "High-contrast dark." },
-          { id: "low-light" as Theme, title: "Low Light", desc: "Warm and muted." },
           { id: "system" as Theme, title: "System", desc: "Matches your OS." },
         ].map((t) => (
           <button
@@ -1397,6 +1409,95 @@ function AppearanceSection() {
             <div className="text-xs text-muted-foreground mt-1 leading-relaxed">{t.desc}</div>
           </button>
         ))}
+      </div>
+
+      {/* Independent Low Light (Night Shift) Filter for both Light & Dark modes */}
+      <div className="rounded-xl border border-border bg-card p-5 space-y-4">
+        <div className="flex items-start justify-between gap-4">
+          <div className="space-y-0.5">
+            <div className="flex items-center gap-2">
+              <h4 className="text-sm font-semibold text-foreground">Low Light</h4>
+              {lowLight && (
+                <span className="px-2 py-0.5 rounded-full border border-border bg-background text-[11px] font-medium text-foreground tabular-nums">
+                  {lowLightIntensity}% · {kelvinEstimate}K
+                </span>
+              )}
+            </div>
+            <p className="text-xs text-muted-foreground leading-relaxed">
+              Reduce blue light with a warm color temperature filter across both Light and Dark modes.
+            </p>
+          </div>
+
+          <button
+            type="button"
+            role="switch"
+            aria-checked={lowLight}
+            aria-label="Toggle low light warm filter"
+            onClick={() => setLowLight(!lowLight)}
+            className={`relative inline-flex h-6 w-11 shrink-0 cursor-pointer items-center rounded-full border border-transparent transition-colors focus:outline-none focus:ring-2 focus:ring-primary/40 ${
+              lowLight ? "bg-primary" : "bg-muted"
+            }`}
+          >
+            <span
+              className={`pointer-events-none inline-block h-4 w-4 rounded-full bg-background shadow-sm transition-transform ${
+                lowLight ? "translate-x-5" : "translate-x-1"
+              }`}
+            />
+          </button>
+        </div>
+
+        {lowLight && (
+          <div className="pt-4 border-t border-border/60 space-y-4">
+            <div className="flex items-center justify-between text-xs">
+              <span className="font-medium text-foreground">Temperature intensity</span>
+              <span className="text-muted-foreground tabular-nums">{warmthLabel}</span>
+            </div>
+
+            <div className="space-y-2">
+              <input
+                type="range"
+                min={0}
+                max={100}
+                step={1}
+                value={lowLightIntensity}
+                onChange={(e) => setLowLightIntensity(Number(e.target.value))}
+                aria-label="Low light color temperature intensity"
+                className="w-full h-2 rounded-full appearance-none cursor-pointer accent-foreground"
+                style={{
+                  background:
+                    "linear-gradient(to right, oklch(0.95 0.01 82), oklch(0.90 0.045 78), oklch(0.82 0.085 72))",
+                }}
+              />
+              <div className="flex items-center justify-between text-[11px] text-muted-foreground">
+                <span>Cooler · Subtle</span>
+                <span>Balanced</span>
+                <span>Warmer · Deep</span>
+              </div>
+            </div>
+
+            <div className="flex flex-wrap items-center gap-2">
+              {[
+                { label: "Soft", value: 25 },
+                { label: "Balanced", value: 50 },
+                { label: "Warm", value: 75 },
+                { label: "Deep", value: 95 },
+              ].map((preset) => (
+                <button
+                  key={preset.label}
+                  type="button"
+                  onClick={() => setLowLightIntensity(preset.value)}
+                  className={`px-3 py-1 rounded-full text-xs font-medium border transition-colors ${
+                    lowLightIntensity === preset.value
+                      ? "border-foreground bg-foreground text-background"
+                      : "border-border bg-background text-muted-foreground hover:text-foreground hover:border-foreground/30"
+                  }`}
+                >
+                  {preset.label}
+                </button>
+              ))}
+            </div>
+          </div>
+        )}
       </div>
 
       <div className="space-y-1.5">

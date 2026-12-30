@@ -157,17 +157,53 @@ function AnalyticsPage() {
   }, [theme]);
 
   const chartColors = {
-    grid: isDarkTheme ? "oklch(0.24 0.01 260)" : isLowLightTheme ? "oklch(0.27 0.025 75)" : "oklch(0.91 0.005 260)",
-    axisText: isDarkTheme ? "oklch(0.62 0.01 260)" : isLowLightTheme ? "oklch(0.65 0.03 80)" : "oklch(0.44 0.02 260)",
-    cursorFill: isDarkTheme ? "rgba(255, 255, 255, 0.06)" : isLowLightTheme ? "rgba(240, 200, 140, 0.08)" : "rgba(0, 0, 0, 0.04)",
+    grid: isDarkTheme
+      ? isLowLightTheme
+        ? "oklch(0.26 0.022 74)"
+        : "oklch(0.24 0.01 260)"
+      : isLowLightTheme
+        ? "oklch(0.85 0.035 78)"
+        : "oklch(0.91 0.005 260)",
+    axisText: isDarkTheme
+      ? isLowLightTheme
+        ? "oklch(0.64 0.026 78)"
+        : "oklch(0.62 0.01 260)"
+      : isLowLightTheme
+        ? "oklch(0.45 0.035 65)"
+        : "oklch(0.44 0.02 260)",
+    cursorFill: isDarkTheme
+      ? isLowLightTheme
+        ? "rgba(255, 210, 140, 0.07)"
+        : "rgba(255, 255, 255, 0.06)"
+      : isLowLightTheme
+        ? "rgba(120, 85, 40, 0.06)"
+        : "rgba(0, 0, 0, 0.04)",
     getBarFill: (hours: number, isPeak: boolean) => {
       if (hours <= 0) {
-        return isDarkTheme ? "oklch(0.22 0.01 260)" : isLowLightTheme ? "oklch(0.24 0.025 75)" : "oklch(0.92 0.005 260)";
+        return isDarkTheme
+          ? isLowLightTheme
+            ? "oklch(0.23 0.02 74)"
+            : "oklch(0.22 0.01 260)"
+          : isLowLightTheme
+            ? "oklch(0.89 0.03 78)"
+            : "oklch(0.92 0.005 260)";
       }
       if (isPeak) {
-        return isDarkTheme ? "oklch(0.93 0 0)" : isLowLightTheme ? "oklch(0.72 0.09 60)" : "oklch(0.21 0.02 260)";
+        return isDarkTheme
+          ? isLowLightTheme
+            ? "oklch(0.86 0.05 72)"
+            : "oklch(0.93 0 0)"
+          : isLowLightTheme
+            ? "oklch(0.24 0.035 58)"
+            : "oklch(0.21 0.02 260)";
       }
-      return isDarkTheme ? "oklch(0.60 0.01 260)" : isLowLightTheme ? "oklch(0.52 0.06 65)" : "oklch(0.50 0.02 260)";
+      return isDarkTheme
+        ? isLowLightTheme
+          ? "oklch(0.58 0.035 74)"
+          : "oklch(0.60 0.01 260)"
+        : isLowLightTheme
+          ? "oklch(0.50 0.04 65)"
+          : "oklch(0.50 0.02 260)";
     },
   };
 
