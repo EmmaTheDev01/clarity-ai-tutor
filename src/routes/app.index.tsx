@@ -280,9 +280,8 @@ function Dashboard() {
   const [currentUserId, setCurrentUserId] = useState<string | null>(null);
   const [isCurrentUserAdmin, setIsCurrentUserAdmin] = useState(false);
 
-  // Admin-only download permission strictly scoped to the admin's own uploaded materials
-  const canDownloadOwnMaterialPodcast = (doc?: LearningMaterial | null): boolean =>
-    Boolean(isCurrentUserAdmin && currentUserId && doc?.uploadedBy && doc.uploadedBy === currentUserId);
+  // Allow all users to download generated podcasts
+  const canDownloadOwnMaterialPodcast = (_doc?: LearningMaterial | null): boolean => true;
   const [userAvatarUrl, setUserAvatarUrl] = useState<string | null>(null);
   const [focusedMsgIndex, setFocusedMsgIndex] = useState<number | null>(null);
 

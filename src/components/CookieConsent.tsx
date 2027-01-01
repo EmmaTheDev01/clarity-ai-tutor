@@ -10,18 +10,50 @@ export interface CookiePreferences {
 }
 
 export const COOKIE_CONSENT_KEY = "purelearn_cookie_consent_v1";
+const COOKIE_MAX_AGE_SECONDS = 315360000; // 10 years
+
+export function hasSavedCookieConsent(): boolean {
+  if (typeof window === "undefined") return true;
+  try {
+    if (window.localStorage.getItem(COOKIE_CONSENT_KEY)) return true;
+  } catch {
+    // ignore storage errors
+  }
+  try {
+    if (document.cookie.includes(`${COOKIE_CONSENT_KEY}=`)) return true;
+  } catch {
+    // ignore cookie errors
+  }
+  return false;
+}
 
 export function getSavedCookieConsent(): CookiePreferences | null {
   if (typeof window === "undefined") return null;
   try {
     const raw = window.localStorage.getItem(COOKIE_CONSENT_KEY);
-    if (!raw) return null;
-    const parsed = JSON.parse(raw);
-    if (parsed && parsed.essential === true) {
-      return parsed as CookiePreferences;
+    if (raw) {
+      const parsed = JSON.parse(raw);
+      if (parsed && parsed.essential === true) {
+        return parsed as CookiePreferences;
+      }
     }
   } catch {
     // ignore invalid JSON
+  }
+  try {
+    const cookieMatch = document.cookie
+      .split("; ")
+      .find((entry) => entry.startsWith(`${COOKIE_CONSENT_KEY}=`));
+    if (cookieMatch) {
+      const val = decodeURIComponent(cookieMatch.slice(COOKIE_CONSENT_KEY.length + 1));
+      const parsed = JSON.parse(val);
+      if (parsed && parsed.essential === true) {
+        return parsed as CookiePreferences;
+      }
+      return { essential: true, preferences: false, analytics: false, updatedAt: "" };
+    }
+  } catch {
+    // ignore cookie parse errors
   }
   return null;
 }
@@ -30,6 +62,7 @@ export function resetCookieConsent() {
   if (typeof window === "undefined") return;
   try {
     window.localStorage.removeItem(COOKIE_CONSENT_KEY);
+    document.cookie = `${COOKIE_CONSENT_KEY}=; path=/; max-age=0; SameSite=Lax`;
     window.dispatchEvent(new CustomEvent("purelearn:cookie-consent-reset"));
   } catch {
     // ignore
@@ -37,16 +70,14 @@ export function resetCookieConsent() {
 }
 
 export function CookieConsent() {
-  const [visible, setVisible] = useState(false);
+  const [visible, setVisible] = useState(() => !hasSavedCookieConsent());
   const [showCustomize, setShowCustomize] = useState(false);
   const [preferencesOn, setPreferencesOn] = useState(true);
   const [analyticsOn, setAnalyticsOn] = useState(true);
 
   useEffect(() => {
-    const existing = getSavedCookieConsent();
-    if (!existing) {
-      const timer = window.setTimeout(() => setVisible(true), 450);
-      return () => window.clearTimeout(timer);
+    if (hasSavedCookieConsent()) {
+      setVisible(false);
     }
   }, []);
 
@@ -68,10 +99,16 @@ export function CookieConsent() {
       analytics,
       updatedAt: new Date().toISOString(),
     };
+    const serialized = JSON.stringify(payload);
     try {
-      window.localStorage.setItem(COOKIE_CONSENT_KEY, JSON.stringify(payload));
+      window.localStorage.setItem(COOKIE_CONSENT_KEY, serialized);
     } catch {
       // ignore quota errors
+    }
+    try {
+      document.cookie = `${COOKIE_CONSENT_KEY}=${encodeURIComponent(serialized)}; path=/; max-age=${COOKIE_MAX_AGE_SECONDS}; SameSite=Lax`;
+    } catch {
+      // ignore cookie errors
     }
     setVisible(false);
   };

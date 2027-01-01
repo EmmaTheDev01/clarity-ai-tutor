@@ -1,103 +1,120 @@
 import React, { useState, useEffect, useCallback, useRef } from "react";
 import { supabase } from "@/lib/supabase";
 import {
-  Bot,
+  LayoutGrid,
   Library,
   FileText,
   PenTool,
   Layers,
   Gamepad2,
+  BarChart3,
+  Settings,
   Search,
-  ChevronRight,
-  ChevronLeft,
   X,
-  Check,
-  ArrowUp,
-  ArrowLeft,
-  ArrowDown,
-  ArrowRight,
 } from "lucide-react";
 
 export interface TourStep {
   id: string;
   targetSelector?: string;
+  isSidebarIcon?: boolean;
   title: string;
   description: string;
   icon: React.ComponentType<{ className?: string }>;
-  badge: string;
 }
 
 const TOUR_STEPS: TourStep[] = [
   {
     id: "step_dashboard",
     targetSelector: 'a[href="/app"]',
-    title: "AI Tutor & Study Dashboard",
-    badge: "Step 1 of 7",
+    isSidebarIcon: true,
+    title: "AI Tutor & Workspace",
     description:
-      "Your core learning command center. Chat with your Socratic AI Tutor, upload learning materials, receive step-by-step guided hints, and master tough concepts without just being spoon-fed answers.",
-    icon: Bot,
+      "Chat with your Socratic AI tutor, attach documents or YouTube links, generate quizzes, and listen to podcast breakdowns of any material.",
+    icon: LayoutGrid,
   },
   {
     id: "step_library",
     targetSelector: 'a[href="/app/library"]',
-    title: "Course Materials & Library",
-    badge: "Step 2 of 7",
+    isSidebarIcon: true,
+    title: "Materials Library",
     description:
-      "Upload course syllabi, textbooks, research PDFs, or YouTube lecture links. PureLearn autonomously parses the content to generate interactive quizzes and structured curriculum guides.",
+      "Browse all your uploaded PDFs, notebooks, slides, and links in one place. Open any document to review its structured outline, summary, or launch a podcast.",
     icon: Library,
   },
   {
     id: "step_notes",
     targetSelector: 'a[href="/app/notes"]',
-    title: "Digital Notebook & Summaries",
-    badge: "Step 3 of 7",
+    isSidebarIcon: true,
+    title: "Study Notes",
     description:
-      "Organize notes with pristine Markdown and KaTeX mathematical notation. Share notes with study partners, pin critical summaries, and export study guides.",
+      "Capture and organize study guides with Markdown and math equations, or jump straight back into the AI chat where a note originated.",
     icon: FileText,
   },
   {
     id: "step_notepad",
     targetSelector: 'a[href="/app/notepad"]',
-    title: "Tablet Notepad & Apple Pencil Scratchpad",
-    badge: "Step 4 of 7",
+    isSidebarIcon: true,
+    title: "Handwriting Notepad",
     description:
-      "Designed specifically for iPads and tablets. Write naturally with Apple Pencil or stylus using adaptive pressure sensitivity, Bézier curve smoothing, and palm rejection. Socratic AI Vision will inspect your handwriting and turn it into a study guide!",
+      "Sketch diagrams or write naturally with a stylus or mouse. Ask the AI tutor to read your handwritten work and turn it into clear study notes.",
     icon: PenTool,
   },
   {
     id: "step_flashcards",
     targetSelector: 'a[href="/app/flashcards"]',
-    title: "Spaced Retrieval Flashcards",
-    badge: "Step 5 of 7",
+    isSidebarIcon: true,
+    title: "Spaced Repetition Flashcards",
     description:
-      "Train active recall through scientifically backed spaced repetition. Flip cards, rate conceptual difficulty, and reinforce memory before exams.",
+      "Practice active recall with auto-generated or custom flashcard decks. Rate each card to lock key concepts into long-term memory.",
     icon: Layers,
   },
   {
     id: "step_teasers",
     targetSelector: 'a[href="/app/teasers"]',
-    title: "Brain Teasers & Cognitive Challenges",
-    badge: "Step 6 of 7",
+    isSidebarIcon: true,
+    title: "Brain Teasers",
     description:
-      "Keep your mind sharp every day with curated mathematical puzzles, logic riddles, and daily streak quests. Earn mastery XP and unlock achievement badges.",
+      "Sharpen your reasoning with quick daily logic and math challenges while building your study streak and earning XP.",
     icon: Gamepad2,
+  },
+  {
+    id: "step_analytics",
+    targetSelector: 'a[href="/app/analytics"]',
+    isSidebarIcon: true,
+    title: "Learning Analytics",
+    description:
+      "Track your study hours, quiz mastery, XP progress, and weekly consistency across all of your courses.",
+    icon: BarChart3,
+  },
+  {
+    id: "step_settings",
+    targetSelector: 'a[href="/app/settings"]',
+    isSidebarIcon: true,
+    title: "Settings & Appearance",
+    description:
+      "Customize Light or Dark mode, adjust Low Light color temperature, set daily study reminders, and manage your cognitive reading preferences.",
+    icon: Settings,
   },
   {
     id: "step_search",
     targetSelector: "#global-search-input",
-    title: "Global Command Palette (Cmd + K)",
-    badge: "Step 7 of 7",
+    isSidebarIcon: false,
+    title: "Quick Search (⌘K)",
     description:
-      "Instant navigation across your entire learning space. Press Cmd+K or Ctrl+K anywhere to jump between notes, flashcard decks, course documents, and settings.",
+      "Press Cmd+K or Ctrl+K from anywhere to search your materials, notes, and flashcards instantly.",
     icon: Search,
   },
 ];
 
+let tourCompletedInMemory = false;
+
 export function isTourPermanentlyCompleted(): boolean {
+  if (tourCompletedInMemory) return true;
   if (typeof window === "undefined") return true;
   try {
     if (localStorage.getItem("purelearn_tour_completed") === "true") return true;
     if (localStorage.getItem("purelearn_tour_dismissed") === "true") return true;
+    if (localStorage.getItem("purelearn_tour_skipped") === "true") return true;
     if (sessionStorage.getItem("purelearn_tour_completed") === "true") return true;
     if (document.cookie.includes("purelearn_tour_completed=true")) return true;
   } catch {
@@ -107,10 +124,12 @@ export function isTourPermanentlyCompleted(): boolean {
 }
 
 export function markTourAsPermanentlyCompleted() {
+  tourCompletedInMemory = true;
   if (typeof window !== "undefined") {
     try {
       localStorage.setItem("purelearn_tour_completed", "true");
       localStorage.setItem("purelearn_tour_dismissed", "true");
+      localStorage.setItem("purelearn_tour_skipped", "true");
       sessionStorage.setItem("purelearn_tour_completed", "true");
       document.cookie = "purelearn_tour_completed=true; path=/; max-age=315360000; SameSite=Lax";
     } catch {
@@ -127,6 +146,7 @@ export function markTourAsPermanentlyCompleted() {
           data: {
             has_completed_tour: true,
             tour_completed: true,
+            tour_skipped: true,
             tour_dismissed_at: new Date().toISOString(),
           },
         });
@@ -151,33 +171,46 @@ export function InteractiveAppTour() {
 
   // Check if tour should auto-start on first ever visit
   useEffect(() => {
-    // 1. If already completed or closed locally, never show it again
+    // 1. If already completed or skipped locally, never show it again
     if (isTourPermanentlyCompleted()) {
       return;
     }
 
-    // 2. Also check remote Supabase account metadata in case user previously completed/closed on another device
+    // 2. Also check remote Supabase account metadata in case user previously completed/skipped on another device
     let isCancelled = false;
-    let timer: NodeJS.Timeout | null = null;
+    let timer: ReturnType<typeof setTimeout> | null = null;
 
     supabase.auth.getUser().then(({ data }) => {
       if (isCancelled) return;
       const meta = data?.user?.user_metadata;
-      if (meta?.has_completed_tour || meta?.tour_completed || meta?.tour_dismissed_at) {
+      if (
+        meta?.has_completed_tour ||
+        meta?.tour_completed ||
+        meta?.tour_skipped ||
+        meta?.tour_dismissed_at
+      ) {
         markTourAsPermanentlyCompleted();
         return;
       }
 
-      // Only if truly never completed or closed anywhere, schedule auto-start
+      // Only if truly never completed or skipped anywhere, schedule auto-start after page finishes loading
       if (!isTourPermanentlyCompleted()) {
-        timer = setTimeout(() => {
-          if (!isCancelled && !isTourPermanentlyCompleted()) {
-            setIsOpen(true);
-          }
-        }, 1500);
+        const launch = () => {
+          if (isCancelled || isTourPermanentlyCompleted()) return;
+          timer = setTimeout(() => {
+            if (!isCancelled && !isTourPermanentlyCompleted()) {
+              setIsOpen(true);
+            }
+          }, 1500);
+        };
+        if (document.readyState === "complete") {
+          launch();
+        } else {
+          window.addEventListener("load", launch, { once: true });
+        }
       }
     }).catch(() => {
-      // Offline fallback: check local storage again
+      // Offline fallback: never re-show if already completed or skipped
       if (!isCancelled && !isTourPermanentlyCompleted()) {
         timer = setTimeout(() => {
           if (!isCancelled && !isTourPermanentlyCompleted()) {
@@ -277,7 +310,6 @@ export function InteractiveAppTour() {
 
   // Compute smart tooltip card placement relative to targetRect
   let cardStyle: React.CSSProperties = {};
-  let pointerDirection: "left" | "top" | "center" = "center";
 
   if (targetRect && typeof window !== "undefined") {
     const vw = window.innerWidth;
@@ -285,184 +317,144 @@ export function InteractiveAppTour() {
     const isDesktop = vw >= 768;
 
     if (isDesktop) {
-      // If target is in the left sidebar
       if (targetRect.left < vw * 0.35) {
-        pointerDirection = "left";
-        const topPos = Math.max(20, Math.min(vh - 360, targetRect.top - 20));
+        const topPos = Math.max(20, Math.min(vh - 260, targetRect.top - 16));
         cardStyle = {
           position: "fixed",
-          left: `${targetRect.right + 28}px`,
+          left: `${targetRect.right + 20}px`,
           top: `${topPos}px`,
         };
       } else {
-        // Target is at the top (e.g. search bar)
-        pointerDirection = "top";
-        const leftPos = Math.max(20, Math.min(vw - 440, targetRect.left));
+        const leftPos = Math.max(20, Math.min(vw - 380, targetRect.left));
         cardStyle = {
           position: "fixed",
           left: `${leftPos}px`,
-          top: `${targetRect.bottom + 24}px`,
+          top: `${targetRect.bottom + 18}px`,
         };
       }
     } else {
-      // Mobile: station near bottom
       cardStyle = {
         position: "fixed",
-        bottom: "24px",
+        bottom: "20px",
         left: "16px",
         right: "16px",
       };
     }
   }
 
+  const isSidebarSpotlight = Boolean(currentStep.isSidebarIcon && targetRect);
+
   return (
     <div className="fixed inset-0 z-[9999] pointer-events-auto overflow-hidden">
-      {/* 
-        True Spotlight Cutout:
-        If targetRect exists, we use a box-shadow cutout so the element inside is 100% VISIBLE
-        and NOT dimmed by the dark backdrop!
-      */}
       {targetRect ? (
-        <>
-          {/* Spotlight cutout container */}
-          <div
-            onClick={handleClose}
-            className="fixed pointer-events-auto transition-all duration-300 rounded-xl"
-            style={{
-              left: Math.max(0, targetRect.left - 6),
-              top: Math.max(0, targetRect.top - 6),
-              width: targetRect.width + 12,
-              height: targetRect.height + 12,
-              boxShadow: "0 0 0 9999px rgba(0, 0, 0, 0.72)",
-            }}
-          >
-            {/* Glowing active ring around the highlighted element */}
-            <div className="w-full h-full rounded-xl ring-4 ring-primary/50 border-2 border-primary animate-pulse" />
-
-            {/* Visible Animated Pointer Beacon on the target */}
-            <div className="absolute -top-3 -right-3 flex items-center justify-center z-50">
-              <span className="relative flex h-6 w-6">
-                <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-primary opacity-75" />
-                <span className="relative inline-flex rounded-full h-6 w-6 bg-primary text-primary-foreground text-[10px] font-black items-center justify-center shadow-lg">
-                  {currentStepIdx + 1}
-                </span>
-              </span>
-            </div>
-          </div>
-        </>
-      ) : (
-        /* Fallback dark overlay if targetRect is not found */
         <div
-          className="fixed inset-0 bg-black/70 backdrop-blur-xs transition-opacity duration-300"
+          onClick={handleClose}
+          className={`fixed pointer-events-auto transition-all duration-200 flex items-center justify-center ${
+            isSidebarSpotlight
+              ? "rounded-full bg-neutral-950 text-white ring-2 ring-white/85 shadow-xl"
+              : "rounded-xl ring-2 ring-white/80"
+          }`}
+          style={{
+            left: Math.max(0, targetRect.left - (isSidebarSpotlight ? 4 : 6)),
+            top: Math.max(0, targetRect.top - (isSidebarSpotlight ? 4 : 6)),
+            width: targetRect.width + (isSidebarSpotlight ? 8 : 12),
+            height: targetRect.height + (isSidebarSpotlight ? 8 : 12),
+            boxShadow: "0 0 0 9999px rgba(0, 0, 0, 0.68)",
+          }}
+        >
+          {isSidebarSpotlight && (
+            <IconComponent className="h-4 w-4 text-white shrink-0" />
+          )}
+        </div>
+      ) : (
+        <div
+          className="fixed inset-0 bg-black/65 backdrop-blur-[2px] transition-opacity duration-200"
           onClick={handleClose}
         />
       )}
 
-      {/* Interactive Tour Tooltip Card */}
+      {/* Minimal Tour Card */}
       <div
         ref={cardRef}
         style={targetRect ? cardStyle : undefined}
-        className={`z-50 w-full max-w-md bg-card text-card-foreground border-2 border-border shadow-[0_25px_60px_rgba(0,0,0,0.5)] rounded-2xl p-5 sm:p-6 animate-in fade-in zoom-in-95 duration-200 ${
+        className={`z-50 w-[calc(100vw-2rem)] sm:w-[360px] bg-card text-card-foreground border border-border shadow-2xl rounded-2xl p-5 animate-in fade-in zoom-in-95 duration-200 ${
           !targetRect ? "fixed top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2" : ""
         }`}
       >
-        {/* Visible Directional Arrow pointer attached to the card pointing at the target */}
-        {targetRect && pointerDirection === "left" && (
-          <div className="hidden md:flex absolute -left-3.5 top-8 items-center text-primary filter drop-shadow-md">
-            <div className="w-0 h-0 border-t-[8px] border-t-transparent border-b-[8px] border-b-transparent border-r-[14px] border-r-card" />
-          </div>
-        )}
-        {targetRect && pointerDirection === "top" && (
-          <div className="hidden md:flex absolute -top-3.5 left-8 items-center text-primary filter drop-shadow-md">
-            <div className="w-0 h-0 border-l-[8px] border-l-transparent border-r-[8px] border-r-transparent border-b-[14px] border-b-card" />
-          </div>
-        )}
-
-        {/* Card Header */}
-        <div className="flex items-start justify-between gap-3 mb-3">
-          <div className="flex items-center gap-3">
-            <div className="p-2.5 rounded-xl bg-primary text-primary-foreground shadow-xs shrink-0">
-              <IconComponent className="w-5 h-5" />
-            </div>
-            <div>
-              <span className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground">
-                {currentStep.badge}
-              </span>
-              <h3 className="text-base sm:text-lg font-bold text-foreground leading-tight">
-                {currentStep.title}
-              </h3>
-            </div>
-          </div>
-
-          <button
-            type="button"
-            onClick={handleClose}
-            className="p-1.5 rounded-full text-muted-foreground hover:text-foreground hover:bg-muted transition-colors"
-            title="Close Tour (Esc)"
-          >
-            <X className="w-4 h-4" />
-          </button>
-        </div>
-
-        {/* Description */}
-        <p className="text-xs sm:text-sm text-muted-foreground leading-relaxed mb-5">
-          {currentStep.description}
-        </p>
-
-        {/* Step dots & Controls */}
-        <div className="flex items-center justify-between pt-4 border-t border-border">
-          {/* Progress dots & Don't show again link */}
-          <div className="flex items-center gap-3">
-            <div className="flex items-center gap-1.5">
-              {TOUR_STEPS.map((_, idx) => (
-                <button
-                  key={idx}
-                  type="button"
-                  onClick={() => setCurrentStepIdx(idx)}
-                  className={`h-2 rounded-full transition-all cursor-pointer ${
-                    idx === currentStepIdx
-                      ? "w-6 bg-primary"
-                      : "w-2 bg-muted hover:bg-muted-foreground/40"
-                  }`}
-                  title={`Jump to step ${idx + 1}`}
-                />
-              ))}
-            </div>
-
+        {/* Top Row: Step counter + Skip + Close */}
+        <div className="flex items-center justify-between gap-2 mb-3">
+          <span className="text-[11px] font-medium text-muted-foreground tabular-nums">
+            Step {currentStepIdx + 1} of {TOUR_STEPS.length}
+          </span>
+          <div className="flex items-center gap-1">
             <button
               type="button"
               onClick={handleClose}
-              className="text-[11px] text-muted-foreground/75 hover:text-foreground underline underline-offset-2 transition-colors cursor-pointer hidden sm:inline-block"
-              title="Close tour and don't show it again"
+              className="px-2 py-1 rounded-md text-[11px] font-medium text-muted-foreground hover:text-foreground hover:bg-muted transition-colors cursor-pointer"
             >
-              Don't show again
+              Skip
+            </button>
+            <button
+              type="button"
+              onClick={handleClose}
+              className="p-1 rounded-md text-muted-foreground hover:text-foreground hover:bg-muted transition-colors cursor-pointer"
+              aria-label="Close tour"
+              title="Close (Esc)"
+            >
+              <X className="w-3.5 h-3.5" />
             </button>
           </div>
+        </div>
 
-          {/* Navigation buttons */}
-          <div className="flex items-center gap-2">
+        {/* Title + Crisp White-on-Black Icon */}
+        <div className="flex items-center gap-3 mb-2.5">
+          <div className="h-8 w-8 rounded-lg bg-neutral-950 text-white flex items-center justify-center shrink-0">
+            <IconComponent className="w-4 h-4 text-white" />
+          </div>
+          <h3 className="text-sm font-semibold text-foreground leading-snug">
+            {currentStep.title}
+          </h3>
+        </div>
+
+        {/* Concise Description */}
+        <p className="text-xs text-muted-foreground leading-relaxed mb-4">
+          {currentStep.description}
+        </p>
+
+        {/* Footer: Progress Dots + Back / Next */}
+        <div className="flex items-center justify-between pt-3.5 border-t border-border/60">
+          <div className="flex items-center gap-1">
+            {TOUR_STEPS.map((step, idx) => (
+              <button
+                key={step.id}
+                type="button"
+                onClick={() => setCurrentStepIdx(idx)}
+                className={`h-1.5 rounded-full transition-all cursor-pointer ${
+                  idx === currentStepIdx
+                    ? "w-4 bg-foreground"
+                    : "w-1.5 bg-muted-foreground/30 hover:bg-muted-foreground/60"
+                }`}
+                aria-label={`Go to step ${idx + 1}`}
+              />
+            ))}
+          </div>
+
+          <div className="flex items-center gap-1.5">
             {currentStepIdx > 0 && (
               <button
                 type="button"
                 onClick={handlePrev}
-                className="px-3 py-1.5 rounded-full text-xs font-semibold text-muted-foreground hover:text-foreground hover:bg-muted transition-colors flex items-center gap-1 cursor-pointer"
+                className="px-3 py-1.5 rounded-lg text-xs font-medium text-muted-foreground hover:text-foreground hover:bg-muted transition-colors cursor-pointer"
               >
-                <ChevronLeft className="w-3.5 h-3.5" />
-                <span>Back</span>
+                Back
               </button>
             )}
-
             <button
               type="button"
               onClick={handleNext}
-              className="px-4 py-2 rounded-full text-xs font-bold text-primary-foreground bg-primary hover:opacity-90 transition-all flex items-center gap-1.5 shadow-xs cursor-pointer"
+              className="px-3.5 py-1.5 rounded-lg text-xs font-medium bg-primary text-primary-foreground hover:opacity-90 transition-opacity cursor-pointer"
             >
-              <span>{isLast ? "Done" : "Next"}</span>
-              {isLast ? (
-                <Check className="w-3.5 h-3.5" />
-              ) : (
-                <ChevronRight className="w-3.5 h-3.5" />
-              )}
+              {isLast ? "Finish" : "Next"}
             </button>
           </div>
         </div>

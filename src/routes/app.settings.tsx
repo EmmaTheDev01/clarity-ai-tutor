@@ -1217,10 +1217,14 @@ function DangerSection() {
     try {
       const tourCompleted = localStorage.getItem("purelearn_tour_completed");
       const tourDismissed = localStorage.getItem("purelearn_tour_dismissed");
+      const tourSkipped = localStorage.getItem("purelearn_tour_skipped");
+      const cookieConsent = localStorage.getItem("purelearn_cookie_consent_v1");
       await supabase.auth.signOut();
       localStorage.clear();
       if (tourCompleted) localStorage.setItem("purelearn_tour_completed", tourCompleted);
       if (tourDismissed) localStorage.setItem("purelearn_tour_dismissed", tourDismissed);
+      if (tourSkipped) localStorage.setItem("purelearn_tour_skipped", tourSkipped);
+      if (cookieConsent) localStorage.setItem("purelearn_cookie_consent_v1", cookieConsent);
       toast.success("Signed out successfully.");
       window.location.href = "/auth/sign-in";
     } catch {

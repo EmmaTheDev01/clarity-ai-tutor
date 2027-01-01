@@ -258,8 +258,10 @@ The server tries models in order within a 22s total Edge budget (20s per-model t
    - Show podcast cover art (`src/assets/podcast-cover.jpg`) with small app logo top-left, plus mini cover on the collapsed mini-player.
    - Centered play/pause/skip controls with a playback speed selector (`0.75x`, `1x`, `1.25x`, `1.5x`, `1.75x`, `2x`).
    - Use layout skeletons while script/audio is loading.
-7. **Admin-Only Own-Material Podcast Download (Lossless WAV Stitching)**:
-   - Only show Download when the user is an Admin viewing their own material.
+7. **Quota Exceeded (`429`) Error Handling**:
+   - If `/api/tts` returns HTTP `429` or a response body matching `/exceeded|quota|resource_exhausted|billing/i`, stop playback cleanly and display `"You do not have enough credits to listen to podcasts."`.
+8. **Podcast Download (All Users — Lossless WAV Stitching)**:
+   - Available to all users once the podcast turns are generated.
    - Strip the 44-byte RIFF/WAVE header from each segment, concatenate all PCM byte arrays, and prepend one new 44-byte RIFF/WAVE header (24,000 Hz, 1 channel, 16-bit PCM) with the combined `dataSize`.
 
 ---

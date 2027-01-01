@@ -113,8 +113,86 @@ function RootShell({ children }: { children: ReactNode }) {
   );
 }
 
+import { Suspense, lazy, useEffect, useState } from "react";
 import { Toaster } from "@/components/ui/sonner";
-import { CookieConsent } from "@/components/CookieConsent";
+
+const COOKIE_CONSENT_STORAGE_KEY = "purelearn_cookie_consent_v1";
+const LazyCookieConsent = lazy(() =>
+  import("@/components/CookieConsent").then((m) => ({ default: m.CookieConsent })),
+);
+
+function hasCookieDecision(): boolean {
+  if (typeof window === "undefined") return true;
+  try {
+    if (window.localStorage.getItem(COOKIE_CONSENT_STORAGE_KEY)) return true;
+  } catch {
+    // ignore
+  }
+  try {
+    if (document.cookie.includes(`${COOKIE_CONSENT_STORAGE_KEY}=`)) return true;
+  } catch {
+    // ignore
+  }
+  return false;
+}
+
+/**
+ * Only loads and renders the cookie consent banner AFTER the page has finished loading
+ * (and only when no decision has ever been saved in this browser).
+ */
+function DeferredCookieConsent() {
+  const [shouldMount, setShouldMount] = useState(false);
+
+  useEffect(() => {
+    const handleReset = () => setShouldMount(true);
+    window.addEventListener("purelearn:cookie-consent-reset", handleReset);
+
+    if (hasCookieDecision()) {
+      return () => window.removeEventListener("purelearn:cookie-consent-reset", handleReset);
+    }
+
+    let cancelled = false;
+    let idleId: number | null = null;
+    let timeoutId: number | null = null;
+
+    const scheduleMount = () => {
+      if (cancelled || hasCookieDecision()) return;
+      const ric = (window as unknown as { requestIdleCallback?: (cb: () => void, opts?: { timeout: number }) => number }).requestIdleCallback;
+      if (typeof ric === "function") {
+        idleId = ric(() => {
+          if (!cancelled && !hasCookieDecision()) setShouldMount(true);
+        }, { timeout: 2000 });
+      } else {
+        timeoutId = window.setTimeout(() => {
+          if (!cancelled && !hasCookieDecision()) setShouldMount(true);
+        }, 1200);
+      }
+    };
+
+    if (document.readyState === "complete") {
+      scheduleMount();
+    } else {
+      window.addEventListener("load", scheduleMount, { once: true });
+    }
+
+    return () => {
+      cancelled = true;
+      window.removeEventListener("purelearn:cookie-consent-reset", handleReset);
+      window.removeEventListener("load", scheduleMount);
+      const cic = (window as unknown as { cancelIdleCallback?: (id: number) => void }).cancelIdleCallback;
+      if (idleId !== null && typeof cic === "function") cic(idleId);
+      if (timeoutId !== null) window.clearTimeout(timeoutId);
+    };
+  }, []);
+
+  if (!shouldMount) return null;
+
+  return (
+    <Suspense fallback={null}>
+      <LazyCookieConsent />
+    </Suspense>
+  );
+}
 
 function RootComponent() {
   const { queryClient } = Route.useRouteContext();
@@ -125,7 +203,7 @@ function RootComponent() {
         <QueryClientProvider client={queryClient}>
           {/* Required: nested routes render here. Removing <Outlet /> breaks all child routes. */}
           <Outlet />
-          <CookieConsent />
+          <DeferredCookieConsent />
           <Toaster />
         </QueryClientProvider>
       </CognitiveModeProvider>

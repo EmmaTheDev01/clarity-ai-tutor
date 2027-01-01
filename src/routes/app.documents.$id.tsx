@@ -150,14 +150,11 @@ function DocumentWorkspace() {
   const handleLaunchPodcast = () => {
     if (!material) return;
     const cleanSource = formatSummaryMarkdown(material.content || "");
-    const canDownload = Boolean(
-      isCurrentUserAdmin && currentUserId && material.uploadedBy && material.uploadedBy === currentUserId,
-    );
     audioSession.openModal({
       title: material.title || "Study Material",
       content: cleanSource || material.title || "Core Study Material",
       id: material.id,
-      canDownload,
+      canDownload: true,
     });
   };
 

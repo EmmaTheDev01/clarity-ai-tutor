@@ -809,7 +809,7 @@ export function useSocraticAudio() {
   const [materialTitle, setMaterialTitle] = useState("");
   const [materialContent, setMaterialContent] = useState("");
   const [materialId, setMaterialId] = useState<string | null>(null);
-  const [canDownloadPodcast, setCanDownloadPodcast] = useState(false);
+  const [canDownloadPodcast, setCanDownloadPodcast] = useState(true);
   const [isDownloadingPodcast, setIsDownloadingPodcast] = useState(false);
   const [downloadProgress, setDownloadProgress] = useState<{ completed: number; total: number } | null>(null);
 
@@ -1385,7 +1385,7 @@ export function useSocraticAudio() {
       setMaterialTitle(material.title || "Active Study Material");
       setMaterialContent(material.content || "");
       setMaterialId(material.id || null);
-      setCanDownloadPodcast(Boolean(material.canDownload));
+      setCanDownloadPodcast(material.canDownload ?? true);
       setIsModalOpen(true);
       setIsPopupVisible(true);
       void generateDialogue(material.title, material.content, material.id);
