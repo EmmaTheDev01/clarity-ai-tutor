@@ -11,6 +11,20 @@ export const Route = createFileRoute("/changelog")({
 function ChangelogPage() {
   const releases = [
     {
+      version: "v2.1.0",
+      date: "January 2027",
+      title: "The Pure Learn Podcasts, YouTube AI Parsing, Adjustable Low Light & Minimalist Overhaul",
+      changes: [
+        "Launched 'The Pure Learn' interactive study podcasts with co-hosts Cynthia & Joel, warm conversational humor, fast-start audio playback, persistent audio caching, real-time synced subtitles, custom cover art, keyboard controls (Space / ← / →), and downloadable .wav episodes for all users.",
+        "Added clear insufficient-credits messaging when podcast audio limits are reached while keeping playback seamless whenever credits are available.",
+        "Added instant, non-blocking background document uploads across the app, secure Jupyter Notebook (.ipynb) parsing, server-side YouTube & web link parsing with full video understanding, and instant link recognition previews in chat.",
+        "Upgraded the Library document view with sanitized summary rendering, clean numeric outline badges, a header 'Make Podcast' button covering full document context, and direct Chat tab routing back to the active material.",
+        "Redesigned Low Light as an independent warm color-temperature filter that works on both Light and Dark modes, complete with a 0–100% temperature intensity slider (live Kelvin readout) and Soft / Balanced / Warm / Deep presets.",
+        "Restyled Brain Teasers (/app/teasers), the Material Chat header, and the entire Admin Dashboard—including unified app-color Recharts analytics, material creators, clickable User Details & Uploaded Documents modals, user XP tracking, detailed System Logs, and a centered minimalist App Settings tab.",
+        "Deferred Cookie Consent into a post-load lazy chunk so it never slows initial page load and stays permanently dismissed once accepted or rejected; upgraded the Interactive App Tour to a cleaner 9-step walkthrough with white-on-black sidebar spotlight icons and permanent completion/skip persistence.",
+      ],
+    },
+    {
       version: "v2.0.0",
       date: "December 2026",
       title: "AI Feedback Hub, Local Currency Pricing, Excel Exports, Feature Pages & 90% Faster Loads",
