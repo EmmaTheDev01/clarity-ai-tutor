@@ -367,67 +367,60 @@ const PlayStoreIcon = () => (
   <svg viewBox="0 0 29 32" fill="none" xmlns="http://www.w3.org/2000/svg" className="h-6 w-6 shrink-0">
     <path
       d="M.12 2.66a3.46 3.46 0 0 0-.12.92v24.84a3.66 3.66 0 0 0 .12.92L14 15.64Z"
-      fill="currentColor"
-      fillOpacity="0.95"
+      fill="#4285F4"
     />
     <path
       d="m13.64 16 6.94-6.85L5.5.51A3.72 3.72 0 0 0 3.63 0 3.64 3.64 0 0 0 .12 2.65Z"
-      fill="currentColor"
-      fillOpacity="0.75"
+      fill="#34A853"
     />
     <path
       d="M13.54 15.28.12 29.34a3.64 3.64 0 0 0 5.33 2.16l15.1-8.6z"
-      fill="currentColor"
-      fillOpacity="0.75"
+      fill="#EA4335"
     />
     <path
       d="m27.11 12.89-6.53-3.74-7.35 6.45 7.38 7.28 6.48-3.7a3.55 3.55 0 0 0 0-6.29z"
-      fill="currentColor"
-      fillOpacity="0.55"
+      fill="#FBBC04"
     />
   </svg>
 );
 
 function AppDownloadCTA() {
   return (
-    <section className="bg-white text-neutral-900 py-24 text-center border-none shadow-none relative">
-      <div className="mx-auto max-w-4xl px-6">
-        <ScrollReveal animation="crazy-reveal" duration={800}>
-          <span className="inline-flex items-center gap-1.5 rounded-full bg-neutral-100 px-3 py-1 text-xs font-semibold text-neutral-600 border border-neutral-200/50">
-            Pure Anywhere
-          </span>
-          <h2 className="mt-6 text-3xl font-bold tracking-tight sm:text-4xl md:text-5xl text-neutral-900 leading-tight">
-            Learn on the go. <br className="hidden sm:inline" /> Download the PureLearn app.
+    <section className="bg-background py-20 sm:py-24 text-center">
+      <div className="mx-auto max-w-3xl px-6">
+        <ScrollReveal animation="fade-up" duration={700}>
+          <h2 className="text-3xl font-semibold tracking-[-0.025em] sm:text-4xl text-foreground leading-tight">
+            Learn on the go. Download PureLearn.
           </h2>
-          <p className="mt-4 text-sm md:text-base text-neutral-600 leading-relaxed max-w-xl mx-auto">
-            Available on iOS, Android, macOS, and Windows. Sync your documents, highlight citations,
-            and review study cards seamlessly across all your devices.
+          <p className="mt-3 text-sm sm:text-base text-muted-foreground leading-relaxed max-w-lg mx-auto">
+            Available on iOS, Android, macOS, and Windows. Sync your materials, podcasts, and study
+            cards across every device.
           </p>
-          <div className="mt-10 flex flex-wrap items-center justify-center gap-4">
+          <div className="mt-8 flex flex-wrap items-center justify-center gap-3">
             <a
               href="#"
-              className="inline-flex min-w-[210px] items-center justify-center gap-3.5 rounded-full bg-neutral-900 px-6 py-3 text-white transition-all hover:bg-neutral-800 hover:scale-[1.03] duration-250 active:scale-[0.98]"
+              className="inline-flex min-w-[200px] items-center justify-center gap-3 rounded-full bg-neutral-950 px-6 py-2.5 text-white transition-opacity hover:opacity-90"
             >
               <AppleIcon />
               <span className="flex flex-col items-start text-left leading-none">
-                <span className="text-[10px] font-medium uppercase tracking-wider text-white/75">
+                <span className="text-[10px] font-medium uppercase tracking-wider text-white/70">
                   GET IT ON
                 </span>
-                <span className="mt-0.5 text-base font-semibold tracking-tight text-white">
+                <span className="mt-0.5 text-sm font-semibold tracking-tight text-white">
                   App Store
                 </span>
               </span>
             </a>
             <a
               href="#"
-              className="inline-flex min-w-[210px] items-center justify-center gap-3.5 rounded-full bg-neutral-900 px-6 py-3 text-white transition-all hover:bg-neutral-800 hover:scale-[1.03] duration-250 active:scale-[0.98]"
+              className="inline-flex min-w-[200px] items-center justify-center gap-3 rounded-full bg-neutral-950 px-6 py-2.5 text-white transition-opacity hover:opacity-90"
             >
               <PlayStoreIcon />
               <span className="flex flex-col items-start text-left leading-none">
-                <span className="text-[10px] font-medium uppercase tracking-wider text-white/75">
+                <span className="text-[10px] font-medium uppercase tracking-wider text-white/70">
                   GET IT ON
                 </span>
-                <span className="mt-0.5 text-base font-semibold tracking-tight text-white">
+                <span className="mt-0.5 text-sm font-semibold tracking-tight text-white">
                   Play Store
                 </span>
               </span>
@@ -478,25 +471,25 @@ const testimonials = [
 
 function Testimonials() {
   return (
-    <section className="">
-      <div className="mx-auto max-w-7xl px-6 py-24">
+    <section className="py-24">
+      <div className="mx-auto max-w-6xl px-6">
         <ScrollReveal animation="fade-up">
           <div className="mx-auto max-w-2xl text-center">
-            <h2 className="text-3xl font-semibold tracking-tight text-foreground sm:text-4xl">
+            <h2 className="text-3xl font-semibold tracking-[-0.025em] text-foreground sm:text-4xl">
               Trusted by learners everywhere.
             </h2>
           </div>
         </ScrollReveal>
-        <div className="mt-14 grid grid-cols-1 gap-6 md:grid-cols-2 xl:grid-cols-3">
+        <div className="mt-14 grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-3">
           {testimonials.map((t, i) => (
-            <ScrollReveal key={t.name} animation="crazy-reveal" delay={(i % 3) * 150} className="flex">
-              <figure className="flex flex-col justify-between rounded-lg border border-border bg-background p-6 w-full">
-                <blockquote className="text-base leading-relaxed text-foreground">
+            <ScrollReveal key={t.name} animation="fade-up" delay={(i % 3) * 100} className="flex">
+              <figure className="flex flex-col justify-between rounded-2xl border border-border/70 bg-card/50 p-6 sm:p-7 w-full">
+                <blockquote className="text-sm sm:text-[15px] leading-relaxed text-foreground/90">
                   &ldquo;{t.quote}&rdquo;
                 </blockquote>
-                <figcaption className="mt-6 border-t border-border pt-4">
-                  <div className="text-sm font-medium text-foreground">{t.name}</div>
-                  <div className="text-sm text-muted-foreground">{t.title}</div>
+                <figcaption className="mt-6">
+                  <div className="text-xs font-semibold text-foreground">{t.name}</div>
+                  <div className="text-xs text-muted-foreground mt-0.5">{t.title}</div>
                 </figcaption>
               </figure>
             </ScrollReveal>
@@ -593,28 +586,61 @@ function FinalCTA({ userCountLabel }: { userCountLabel: string }) {
     <section className="">
       <div className="mx-auto max-w-6xl px-6 py-24">
         <ScrollReveal animation="crazy-reveal">
-          <div className="rounded-lg border border-border bg-elevated px-8 py-16 text-center">
-            <h2 className="mx-auto max-w-2xl text-4xl font-bold tracking-tight text-foreground sm:text-5xl">
-              Your smarter study session starts now.
-            </h2>
-            <p className="mx-auto mt-4 max-w-xl text-base text-muted-foreground">
-              Join {userCountLabel} learners turning static material into interactive understanding.
-            </p>
-            <div className="mt-8 flex flex-col items-center justify-center gap-3 sm:flex-row w-full max-w-[224px] sm:max-w-none mx-auto">
-              <Link
-                to="/auth/sign-up"
-                className="inline-flex w-full sm:w-56 h-10 items-center justify-center gap-1.5 rounded-full bg-primary px-4 text-sm font-medium text-primary-foreground transition hover:opacity-90 shadow-sm whitespace-nowrap"
-              >
-                Start learning 
-                <ArrowRight className="h-4 w-4 shrink-0" />
-              </Link>
-              <Link
-                to="/request-demo"
-                className="inline-flex w-full sm:w-56 h-10 items-center justify-center gap-1.5 rounded-full border border-border bg-background px-4 text-sm font-medium text-foreground transition hover:bg-muted cursor-pointer shadow-sm hover:scale-[1.02] active:scale-[0.98] duration-200 whitespace-nowrap"
-              >
-                Book Demo
-                <ArrowRight className="h-4 w-4 shrink-0" />
-              </Link>
+          <div className="relative overflow-hidden rounded-3xl border border-border/80 bg-card px-8 py-20 sm:px-14 sm:py-24 text-center shadow-[0_24px_70px_-32px_rgba(0,0,0,0.14)]">
+            {/* Subtle top hairline accent */}
+            <div
+              aria-hidden="true"
+              className="pointer-events-none absolute inset-x-12 top-0 h-px bg-gradient-to-r from-transparent via-foreground/20 to-transparent"
+            />
+
+            {/* Stylish radial-faded dot matrix background */}
+            <div
+              aria-hidden="true"
+              className="pointer-events-none absolute inset-0"
+              style={{
+                backgroundImage:
+                  "radial-gradient(circle, rgba(15, 23, 42, 0.16) 1.15px, transparent 1.15px)",
+                backgroundSize: "20px 20px",
+                maskImage:
+                  "radial-gradient(ellipse 80% 78% at 50% 50%, black 42%, transparent 100%)",
+                WebkitMaskImage:
+                  "radial-gradient(ellipse 80% 78% at 50% 50%, black 42%, transparent 100%)",
+              }}
+            />
+
+            {/* Soft center readability veil so text stays razor-sharp over the dots */}
+            <div
+              aria-hidden="true"
+              className="pointer-events-none absolute inset-0"
+              style={{
+                background:
+                  "radial-gradient(ellipse 52% 52% at 50% 50%, color-mix(in srgb, var(--card) 92%, transparent) 0%, transparent 100%)",
+              }}
+            />
+
+            <div className="relative z-10">
+              <h2 className="mx-auto max-w-2xl text-4xl font-bold tracking-[-0.03em] text-foreground sm:text-5xl leading-[1.08]">
+                Your smarter study session starts now.
+              </h2>
+              <p className="mx-auto mt-4 max-w-xl text-base text-muted-foreground leading-relaxed">
+                Join {userCountLabel} learners turning static material into interactive understanding.
+              </p>
+              <div className="mt-9 flex flex-col items-center justify-center gap-3 sm:flex-row w-full max-w-[230px] sm:max-w-none mx-auto">
+                <Link
+                  to="/auth/sign-up"
+                  className="inline-flex w-full sm:w-52 h-11 items-center justify-center gap-1.5 rounded-full bg-primary px-6 text-sm font-medium text-primary-foreground transition hover:opacity-90 shadow-sm whitespace-nowrap"
+                >
+                  Start learning
+                  <ArrowRight className="h-4 w-4 shrink-0" />
+                </Link>
+                <Link
+                  to="/request-demo"
+                  className="inline-flex w-full sm:w-52 h-11 items-center justify-center gap-1.5 rounded-full border border-border bg-background/90 backdrop-blur-xs px-6 text-sm font-medium text-foreground transition hover:bg-muted cursor-pointer shadow-sm whitespace-nowrap"
+                >
+                  Book Demo
+                  <ArrowRight className="h-4 w-4 shrink-0" />
+                </Link>
+              </div>
             </div>
           </div>
         </ScrollReveal>

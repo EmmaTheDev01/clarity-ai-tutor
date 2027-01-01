@@ -3013,12 +3013,10 @@ ${baseContent || "None provided."}
                 )}
               </div>
 
-              {/* Frictionless 1-Tap Action Launchpad (Hook Cycle) */}
-              <div className="flex items-center gap-2 overflow-x-auto px-4 py-2 border-b border-border/50 bg-muted/20 hide-scrollbar shrink-0">
-                <span className="text-[10px] uppercase font-bold tracking-wider text-muted-foreground shrink-0 flex items-center gap-1">
-                  Quick Launch:
-                </span>
+              {/* Minimal Action Toolbar */}
+              <div className="flex items-center gap-1 overflow-x-auto px-3 py-1.5 border-b border-border/50 bg-card/60 hide-scrollbar shrink-0">
                 <button
+                  type="button"
                   onClick={() => {
                     setQuizModalMaterial({
                       title: activeDoc?.title || "Active Discussion",
@@ -3027,26 +3025,24 @@ ${baseContent || "None provided."}
                     });
                     setIsQuizModalOpen(true);
                   }}
-                  className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-semibold bg-primary/10 border border-primary/30 text-primary hover:bg-primary/20 transition shrink-0 cursor-pointer"
+                  className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md text-xs font-medium text-muted-foreground hover:text-foreground hover:bg-muted/70 transition-colors shrink-0 cursor-pointer"
                 >
-
-                  <span>Material Quiz</span>
+                  <span>Quiz</span>
                 </button>
                 <Link
                   to="/app/flashcards"
-                  className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-semibold bg-background border border-border/70 hover:border-primary/50 text-foreground hover:bg-muted transition shrink-0"
+                  className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md text-xs font-medium text-muted-foreground hover:text-foreground hover:bg-muted/70 transition-colors shrink-0"
                 >
-
-                  <span>Flashcards Practice</span>
+                  <span>Flashcards</span>
                 </Link>
                 <Link
                   to="/app/notes"
-                  className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-semibold bg-background border border-border/70 hover:border-primary/50 text-foreground hover:bg-muted transition shrink-0"
+                  className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md text-xs font-medium text-muted-foreground hover:text-foreground hover:bg-muted/70 transition-colors shrink-0"
                 >
-
-                  <span>Resume Recent Note</span>
+                  <span>Notes</span>
                 </Link>
                 <button
+                  type="button"
                   onClick={() => {
                     const docId = activeDoc?.id || "general";
                     const history = chatHistories[docId] || [];
@@ -3063,11 +3059,11 @@ ${baseContent || "None provided."}
                       canDownload: canDownloadOwnMaterialPodcast(activeDoc),
                     });
                   }}
-                  className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-semibold bg-background border border-border/70 hover:border-primary/50 text-foreground hover:bg-muted transition shrink-0 cursor-pointer"
-                  title="Listen to notes and concepts in spoken audio breakdown"
+                  className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md text-xs font-medium text-muted-foreground hover:text-foreground hover:bg-muted/70 transition-colors shrink-0 cursor-pointer"
+                  title="Listen to notes and concepts as a podcast"
                 >
-                  <Headphones className="h-3 w-3 text-foreground" />
-                  <span>Listen to Notes</span>
+                  <Headphones className="h-3.5 w-3.5" />
+                  <span>Podcast</span>
                 </button>
               </div>
 

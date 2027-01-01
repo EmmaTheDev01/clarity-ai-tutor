@@ -1,109 +1,82 @@
 import { Link } from "@tanstack/react-router";
 import { ScrollReveal } from "@/components/ScrollReveal";
-import { Upload, Compass, FileCheck2 } from "lucide-react";
+import { ArrowRight } from "lucide-react";
 
 export function HowItWorks() {
   const steps = [
     {
       step: "01",
-      title: "Grounded Multimodal Ingestion",
-      tagline: "Zero Hallucinations",
+      title: "Upload or paste anything",
       description:
-        "Drop in 200-page textbooks, lecture audio recordings, YouTube links, or slide decks. PureLearn parses concepts into grounded vector nodes with exact source citations.",
-      icon: Upload,
-      preview: null
+        "Drop in textbooks, slides, notebooks, or YouTube links. PureLearn structures your material into a grounded study workspace with source citations.",
     },
     {
       step: "02",
-      title: "Adaptive Socratic Dialogue",
-      tagline: "Cognitive Scaffolding",
+      title: "Learn through Socratic guidance",
       description:
-        "Instead of handing you passive answers, PureLearn asks targeted probing questions. It adapts pacing to your cognitive profile—supporting ADHD focus and dyslexia spacing.",
-      icon: Compass,
-      preview: null
+        "Instead of passive answers, PureLearn walks you through reasoning step by step—adapting pacing and formatting to your cognitive reading style.",
     },
     {
       step: "03",
-      title: "Precision Mastery & Exam Synthesis",
-      tagline: "Continuous Telemetry",
+      title: "Turn notes into lasting mastery",
       description:
-        "Generate custom quizzes calibrated directly to your weak points. Track mastery curves, review step-by-step rationales, and close gaps before exam day.",
-      icon: FileCheck2,
-      preview: null
+        "Generate technical quizzes, spaced-repetition flashcards, and spoken study podcasts calibrated to your weak spots before exam day.",
     },
   ];
 
   return (
-    <section className="bg-elevated/30 py-24 sm:py-32">
-      <div className="mx-auto max-w-7xl px-6">
-        <div className="mx-auto max-w-3xl text-center">
-          <ScrollReveal animation="fade-up">
-            <span className="inline-flex items-center gap-1.5 rounded-full bg-primary/10 px-3 py-1 text-xs font-semibold text-primary border border-primary/20">
-              The PureLearn Architecture
-            </span>
-            <h2 className="mt-6 text-3xl font-bold tracking-tight text-foreground sm:text-4xl md:text-5xl">
+    <section className="bg-background py-24 sm:py-28">
+      <div className="mx-auto max-w-6xl px-6">
+        <ScrollReveal animation="fade-up">
+          <div className="max-w-2xl">
+            <h2 className="text-3xl font-semibold tracking-[-0.025em] text-foreground sm:text-4xl">
               How PureLearn works.
             </h2>
-            <p className="mt-4 text-base leading-relaxed text-muted-foreground sm:text-lg">
-              A closed-loop cognitive cycle designed to convert static study materials into deep, permanent conceptual mastery.
+            <p className="mt-3 text-base leading-relaxed text-muted-foreground">
+              A focused workflow that turns static study materials into lasting understanding.
             </p>
-          </ScrollReveal>
-        </div>
+          </div>
+        </ScrollReveal>
 
-        <div className="mt-16 grid grid-cols-1 gap-8 md:grid-cols-3">
+        {/* Minimal hairline-divided 3-column editorial strip */}
+        <div className="mt-14 grid grid-cols-1 divide-y divide-border/70 border-y border-border/70 md:grid-cols-3 md:divide-x md:divide-y-0">
           {steps.map((s, i) => (
             <ScrollReveal
               key={s.step}
-              animation="crazy-reveal"
-              delay={i * 180}
-              className="h-full"
+              animation="fade-up"
+              delay={i * 100}
+              className="py-8 md:py-10 md:px-8 first:md:pl-0 last:md:pr-0"
             >
-              <div className="flex h-full flex-col justify-between rounded-2xl border border-border bg-card p-8 transition-all duration-300 hover:-translate-y-1 hover:border-primary/40 hover:shadow-xl group">
-                <div>
-                  <div className="flex items-center justify-between">
-                    <span className="font-mono text-2xl font-black text-muted-foreground/50 group-hover:text-primary transition-colors">
-                      {s.step}
-                    </span>
-                    <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-primary/10 text-primary border border-primary/20 group-hover:scale-105 transition-transform">
-                      <s.icon className="h-5 w-5" strokeWidth={1.75} />
-                    </div>
-                  </div>
-
-                  <span className="mt-4 inline-block text-[11px] font-bold uppercase tracking-wider text-primary">
-                    {s.tagline}
-                  </span>
-                  <h3 className="mt-1 text-xl font-bold text-foreground tracking-tight">
-                    {s.title}
-                  </h3>
-                  <p className="mt-3 text-sm leading-relaxed text-muted-foreground">
-                    {s.description}
-                  </p>
-                </div>
-
-                <div className="mt-8">
-                  {s.preview}
-                </div>
-              </div>
+              <span className="font-mono text-xs font-medium text-muted-foreground tabular-nums">
+                {s.step}
+              </span>
+              <h3 className="mt-3 text-lg font-semibold tracking-tight text-foreground">
+                {s.title}
+              </h3>
+              <p className="mt-2.5 text-sm leading-relaxed text-muted-foreground">
+                {s.description}
+              </p>
             </ScrollReveal>
           ))}
         </div>
 
-        {/* Institutional Demo Callout Banner */}
-        <ScrollReveal animation="fade-up" delay={200} className="mt-16">
-          <div className="flex flex-col sm:flex-row items-center justify-between gap-6 rounded-2xl border border-border bg-elevated p-8 sm:p-10 shadow-sm">
-            <div className="text-center sm:text-left">
-              <h4 className="text-xl font-bold text-foreground">
-                Deploying PureLearn for your school or classroom?
+        {/* Minimal Institutional Callout Row */}
+        <ScrollReveal animation="fade-up" delay={150} className="mt-10">
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 rounded-2xl border border-border/70 bg-card/60 px-6 py-5">
+            <div className="space-y-0.5">
+              <h4 className="text-sm font-semibold text-foreground">
+                Deploying PureLearn for a school or classroom?
               </h4>
-              <p className="mt-1.5 text-sm text-muted-foreground max-w-xl">
-                Experience institutional gradebooks, multi-student cognitive isolation, and automated curriculum quiz generation with a personalized walk-through.
+              <p className="text-xs text-muted-foreground leading-relaxed">
+                Get institutional gradebooks, student workspaces, and curriculum-aligned quizzes.
               </p>
             </div>
             <Link
               to="/request-demo"
-              className="inline-flex shrink-0 items-center justify-center rounded-full bg-primary px-6 py-3.5 text-sm font-semibold text-primary-foreground shadow-sm hover:opacity-90 hover:scale-[1.02] active:scale-[0.98] transition-all cursor-pointer"
+              className="inline-flex shrink-0 items-center gap-1.5 rounded-full border border-border bg-background px-4 py-2 text-xs font-medium text-foreground hover:bg-muted transition-colors self-start sm:self-center"
             >
-              Request Live Demo
+              Request demo
+              <ArrowRight className="h-3.5 w-3.5" />
             </Link>
           </div>
         </ScrollReveal>
